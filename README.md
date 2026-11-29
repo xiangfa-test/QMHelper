@@ -35,7 +35,7 @@
 ## Telegram 频道
 
 - 原作者频道 [@bb_show](https://t.me/bb_show)
-- 维护者频道 [@xiangfa_channel](https://t.me/xiangfa_channel) 和 [@onelazyfish](https://t.me/onelazyfish)
+- 维护者频道 [Q音助手 New](https://t.me/QMhelper_new)
 
 ## 许可证
 
