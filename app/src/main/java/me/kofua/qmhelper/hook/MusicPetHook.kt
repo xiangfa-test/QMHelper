@@ -3,7 +3,6 @@ package me.kofua.qmhelper.hook
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.host.HostFeatureHook
-import me.kofua.qmhelper.host.MethodLocator
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.sPrefs
 import java.util.concurrent.atomic.AtomicBoolean
@@ -20,14 +19,6 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 object MusicPetHook : HostFeatureHook("MusicPetHook") {
 
-    private const val CLS_PET = "com.tencent.qqmusic.business.musicpet.x"
-    private const val CLS_PLAYER_STYLE =
-        "com.tencent.qqmusic.business.playernew.interactor.playerstyle.d5"
-    private const val CLS_STYLE_ENUM =
-        "com.tencent.qqmusic.business.playernew.interactor.playerstyle.PlayerStyle"
-    private const val CLS_3D_MODEL =
-        "com.tencent.qqmusic.business.playernew.view.playersong.tme3dplayer.Tme3dPlayerViewModel"
-
     private val switchHit = AtomicBoolean(false)
     private val styleHit = AtomicBoolean(false)
     private val sceneHit = AtomicBoolean(false)
@@ -39,7 +30,7 @@ object MusicPetHook : HostFeatureHook("MusicPetHook") {
 
         // 播放页宠物总开关。
         if (host.replace(
-                MethodLocator(CLS_PET, "r0", emptyList(), "播放页宠物显示开关"),
+                QmLocators.musicPetEnabled,
             ) {
                 if (switchHit.compareAndSet(false, true)) Log.w("音乐宠物：播放页宠物开关已按隐藏处理")
                 false
@@ -48,7 +39,7 @@ object MusicPetHook : HostFeatureHook("MusicPetHook") {
 
         // 播放样式判定。
         if (host.replace(
-                MethodLocator(CLS_PLAYER_STYLE, "Z0", listOf(CLS_STYLE_ENUM), "播放样式是否支持宠物"),
+                QmLocators.playerStyleSupportsPet,
             ) {
                 if (styleHit.compareAndSet(false, true)) Log.w("音乐宠物：当前播放样式按不支持宠物处理")
                 false
@@ -57,7 +48,7 @@ object MusicPetHook : HostFeatureHook("MusicPetHook") {
 
         // 3D 场景宠物状态。
         if (host.replace(
-                MethodLocator(CLS_3D_MODEL, "j7", emptyList(), "3D 场景宠物状态序号"),
+                QmLocators.musicPetSceneState,
             ) {
                 if (sceneHit.compareAndSet(false, true)) Log.w("音乐宠物：3D 场景已按无宠物状态处理")
                 null

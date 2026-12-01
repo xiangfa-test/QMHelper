@@ -6,10 +6,7 @@ import me.kofua.qmhelper.host.MethodLocator
 /**
  * 宿主定位锚点配置表。
  *
- * 所有 `类名 / 方法签名` 集中写在这里，业务代码只引用常量：
- * 宿主升级后先看这张表改锚点，不用在 hook 逻辑里翻字符串。
- *
- * 已经迁移到 host 层的功能（锁屏、eKey）用这里的配置；还没迁移的老 hook 仍各自持有字符串。
+ * 按功能记录宿主类名、方法签名和适用版本，供 Hook 安装时使用。
  */
 object QmLocators {
 
@@ -81,5 +78,47 @@ object QmLocators {
         methodName = "insertOrUpdate",
         parameterTypes = listOf(String::class.java, String::class.java),
         note = "insertOrUpdate(filePath, eKey)",
+    )
+
+    // 播放页与搜索页净化
+    const val PLAYER_TOP_ENTRANCES_HOST_VERSION = 7758
+
+    val playerEarningEntrance = MethodLocator(
+        "com.tencent.qqmusic.business.playernew.view.v4", "L5", listOf("int"), "播放页赚钱入口",
+    )
+    private const val TOP_AREA = "com.tencent.qqmusic.business.playernew.view.do"
+    val playerSkinView = MethodLocator(TOP_AREA, "w5", emptyList(), "播放页换肤容器")
+    val playerSkinGuide = MethodLocator(TOP_AREA, "r5", emptyList(), "播放页换肤引导动画")
+    val playerSkinUpdates = listOf(
+        MethodLocator(TOP_AREA, "n4", emptyList(), "绑定播放页顶部控件"),
+        MethodLocator(TOP_AREA, "Q7", emptyList(), "更新播放页换肤入口"),
+    )
+
+    val musicPetEnabled = MethodLocator(
+        "com.tencent.qqmusic.business.musicpet.x", "r0", emptyList(), "播放页宠物显示开关",
+    )
+    val playerStyleSupportsPet = MethodLocator(
+        "com.tencent.qqmusic.business.playernew.interactor.playerstyle.d5",
+        "Z0",
+        listOf("com.tencent.qqmusic.business.playernew.interactor.playerstyle.PlayerStyle"),
+        "播放样式是否支持宠物",
+    )
+    val musicPetSceneState = MethodLocator(
+        "com.tencent.qqmusic.business.playernew.view.playersong.tme3dplayer.Tme3dPlayerViewModel",
+        "j7", emptyList(), "3D 场景宠物状态序号",
+    )
+
+    val searchShortcuts = MethodLocator(
+        "com.tencent.qqmusic.fragment.search.view.SearchFunctionView",
+        "setData", listOf(List::class.java), "搜索页快捷入口",
+    )
+    val searchYuanbao = MethodLocator(
+        "com.tencent.qqmusic.fragment.search.OnlineSearchFragment",
+        "U4", emptyList(), "搜索页元宝入口",
+    )
+    const val SEARCH_YUANBAO_VIEW_FIELD = "C0"
+    val desktopSearchYuanbao = MethodLocator(
+        "com.tencent.qqmusic.ui.desktopheader.BaseDesktopHeaderNew",
+        "S", listOf("boolean"), "首页和我的页搜索栏元宝入口",
     )
 }
