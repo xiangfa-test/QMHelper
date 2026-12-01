@@ -1,5 +1,7 @@
 package me.kofua.qmhelper.hook
 
+import android.content.SharedPreferences
+import android.net.Uri
 import me.kofua.qmhelper.from
 import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.host.AdapterResult
@@ -8,9 +10,10 @@ import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.host.RobustReflection
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.sPrefs
+import org.json.JSONObject
 
 /**
- * 屏蔽带「广告」标记的三方推广。
+ * 过滤带广告标记的推广，以及单独下发的广告卡片和弹窗。
  *
  * 判定沿用宿主自己的字段：`creative.option.isShowAdMark` 或 `madAdInfo.adTag == "广告"`。
  * 字段读取全部走 [RobustReflection]，某个版本少一个字段也只是少一条判定，不会打断整条 hook。
@@ -18,6 +21,7 @@ import me.kofua.qmhelper.utils.sPrefs
 object CommonAdsHook : HostFeatureHook("CommonAdsHook") {
 
     private const val KEY = "block_common_ads"
+    private const val FREE_LISTEN_PROMO_PAGE = "dialog_advip_countdown"
 
     override fun install(host: HostApi): AdapterResult {
         val prefs = sPrefs
@@ -38,9 +42,41 @@ object CommonAdsHook : HostFeatureHook("CommonAdsHook") {
                 if (prefs.getBoolean(KEY, false)) it.result = null
             }) installed++
 
+        if (HostProfile.hostVersionCode == QmLocators.MINE_ADS_HOST_VERSION) {
+            installed += hookSeparatePromotions(host, prefs)
+        }
+
         if (installed > 0) Log.done("三方推广：已接管 $installed 处")
         return AdapterResult.ok(installed)
     }
+
+    private fun hookSeparatePromotions(host: HostApi, prefs: SharedPreferences): Int {
+        var installed = listOf(QmLocators.mineMiddleAd, QmLocators.mineAdBanner, QmLocators.freeListenPromoDialog)
+            .count { locator ->
+                host.hookBefore(locator) { param ->
+                    if (prefs.getBoolean(KEY, false)) param.result = null
+                }
+            }
+
+        // 同一个免费试听推广页也可由服务端配置通过 Kuikly 路由打开。
+        if (host.hookBefore(QmLocators.kuiklyRoute) { param ->
+                val route = param.args.getOrNull(1) as? String ?: return@hookBefore
+                if (FREE_LISTEN_PROMO_PAGE in route && prefs.getBoolean(KEY, false) && isFreeListenPromo(route)) {
+                    param.result = null
+                }
+            }
+        ) installed++
+        return installed
+    }
+
+    private fun isFreeListenPromo(route: String): Boolean = runCatching {
+        val uri = Uri.parse(route)
+        if (uri.scheme != "qqmusic" || uri.host != "qq.com" || uri.path != "/ui/openKuikly") {
+            return false
+        }
+        val pageOptions = uri.getQueryParameter("p") ?: return false
+        JSONObject(pageOptions).optString("page_name") == FREE_LISTEN_PROMO_PAGE
+    }.getOrDefault(false)
 
     /** 从广告列表里摘掉带标记的条目。 */
     private fun filterAds(result: Any?) {

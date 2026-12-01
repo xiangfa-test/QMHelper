@@ -80,6 +80,24 @@ object QmLocators {
         note = "insertOrUpdate(filePath, eKey)",
     )
 
+    // 「我的」页广告与免费试听推广
+    const val MINE_ADS_HOST_VERSION = 7758
+
+    private const val MINE_AD_MANAGER = "com.tencent.qqmusic.fragment.mymusic.recommend.MergeMyMusicAdManager"
+    val mineMiddleAd = MethodLocator(
+        MINE_AD_MANAGER, "M", listOf(ArrayList::class.java, "int"), "插入我的页信息流广告",
+    )
+    val mineAdBanner = MethodLocator(MINE_AD_MANAGER, "m", emptyList(), "构建我的页广告横幅")
+    val freeListenPromoDialog = MethodLocator(
+        "com.tencent.qqmusic.advip.mgr.c", "h",
+        listOf("android.content.Context", String::class.java, "com.tencent.qqmusic.ui.dialog.i"),
+        "展示免费试听推广弹窗",
+    )
+    val kuiklyRoute = MethodLocator(
+        "com.tencent.qqmusic.fragment.jump.k", "H", listOf("android.content.Context", String::class.java),
+        "打开宿主内路由",
+    )
+
     // 播放页与搜索页净化
     const val PLAYER_TOP_ENTRANCES_HOST_VERSION = 7758
 

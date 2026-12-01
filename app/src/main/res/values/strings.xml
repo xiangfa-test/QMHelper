@@ -151,7 +151,7 @@
     <string name="prefs_purify_share_guide_title">隐藏分享引导</string>
     <string name="prefs_purify_share_guide_summary">隐藏右上角的分享引导动画。</string>
     <string name="prefs_block_common_ads_title">屏蔽第三方推广</string>
-    <string name="prefs_block_common_ads_summary">屏蔽轮播图、播放页封面和锁屏等位置带广告标记的推广。</string>
+    <string name="prefs_block_common_ads_summary">同时隐藏「我的」页短剧广告和看广告免费听歌弹窗。</string>
     <string name="prefs_global_light_effect_title">关闭律动光效</string>
     <string name="prefs_unlock_theme_title">解锁所有装扮</string>
     <string name="prefs_daily_sign_in_title">金币中心自动签到</string>
