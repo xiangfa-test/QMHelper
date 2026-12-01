@@ -45,6 +45,8 @@ class XposedInit : XposedModule() {
     }
 
     /** 包的默认 classloader 出现时触发（老 Android 上先于 onPackageReady）。 */
+    // libxposed 的 PackageLoadedParam#defaultClassLoader 被 lint 误判成 SDK 29 的 API，这里显式放行
+    @android.annotation.SuppressLint("NewApi")
     override fun onPackageLoaded(param: PackageLoadedParam) {
         if (param.packageName != TARGET_PACKAGE) return
         HookEnv.attach(this, HookEnv.processName)

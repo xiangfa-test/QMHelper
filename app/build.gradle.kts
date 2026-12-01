@@ -32,7 +32,9 @@ android {
 
     defaultConfig {
         applicationId = "io.github.xiangfa_test.qmhelper"
-        minSdk = 23
+        // libxposed API 102 只支持 Android 8.0+（LSPosed 更是 9+），minSdk 跟着提上来，
+        // 顺带避免在 API 23 上误用 java.lang.reflect.Executable 这类 26+ 的 API
+        minSdk = 26
         targetSdk = 34
         versionCode = gitCommitCount
         versionName = appVerName

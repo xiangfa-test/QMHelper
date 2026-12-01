@@ -108,7 +108,7 @@ object HookReporter {
         appendLine("成功 $ok / 异常 $bad / 跳过 $skipped")
         for (r in lastResults) {
             appendLine("${r.feature}：${r.status.name}（installed=${r.installed}）" +
-                if (r.locator.isNotEmpty()) " $r.locator" else "")
+                if (r.locator.isNotEmpty()) " ${r.locator}" else "")
         }
     }
 
