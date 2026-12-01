@@ -173,6 +173,12 @@ class SettingPack {
             R.string.prefs_purify_share_guide_summary
         )?.let { add(it) }
         Setting.switch(
+            "hide_music_pet",
+            R.string.prefs_hide_music_pet_title,
+            R.string.prefs_hide_music_pet_summary,
+            defValue = true,
+        )?.let { add(it) }
+        Setting.switch(
             "block_common_ads",
             R.string.prefs_block_common_ads_title,
             R.string.prefs_block_common_ads_summary

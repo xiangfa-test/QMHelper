@@ -146,6 +146,8 @@
     <string name="prefs_unlock_lyric_kinetic_title">解锁所有歌词动效</string>
     <string name="prefs_hide_song_list_guide_title">隐藏“新建/导入歌单”引导</string>
     <string name="prefs_hide_song_list_guide_summary">作用于「我的」页的自建歌单区，依赖客户端实验配置。</string>
+    <string name="prefs_hide_music_pet_title">屏蔽播放页音乐宠物</string>
+    <string name="prefs_hide_music_pet_summary">不再显示播放页的领养音乐盆栽入口和宠物动画，含 3D 播放样式里的宠物</string>
     <string name="prefs_disable_lock_screen_title">强制关闭锁屏图片</string>
     <string name="prefs_disable_lock_screen_summary">将「使用 QQ 音乐锁屏」保持关闭，避免客户端自行恢复该设置。</string>
     <string name="module_entry_summary">模块设置（去广告 / 净化界面 / 复制歌词等）</string>
