@@ -55,6 +55,8 @@
     <string name="prefs_hide_mine_profile_cash_title">隐藏「我的」页领现金入口</string>
     <string name="prefs_hide_mine_profile_coin_title">隐藏「我的」页金币余额</string>
     <string name="prefs_hide_mine_profile_streak_title">隐藏「我的」页连续听歌</string>
+    <string name="prefs_hide_mine_card_art_title">隐藏「我的」页卡片背景图</string>
+    <string name="prefs_hide_mine_card_art_summary">清掉卡片里尺寸超出卡片的大张背景水印，只保留底色</string>
     <string name="prefs_purify_live_guide_title">屏蔽直播入口</string>
     <string name="prefs_purify_live_guide_summary">屏蔽播放页的直播引导和当前收听标签</string>
     <string name="prefs_forbid_slide_title">禁止播放页上划看视频</string>

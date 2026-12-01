@@ -1,6 +1,7 @@
 package me.kofua.qmhelper.hook
 
 import android.view.View
+import android.widget.ImageView
 import me.kofua.qmhelper.host.ClassLocator
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.utils.dp
@@ -14,7 +15,8 @@ internal object MineProfileCard {
         val hideCash = sPrefs.getBoolean("hide_mine_profile_cash", false)
         val hideCoin = sPrefs.getBoolean("hide_mine_profile_coin", false)
         val hideStreak = sPrefs.getBoolean("hide_mine_profile_streak", false)
-        if (!hideVip && !hideCash && !hideCoin && !hideStreak) return 0
+        val hideBackgroundArt = sPrefs.getBoolean("hide_mine_card_art", true)
+        if (!hideVip && !hideCash && !hideCoin && !hideStreak && !hideBackgroundArt) return 0
 
         val owner = host.clazz(ClassLocator(
             "com.tencent.qqmusic.fragment.mymusic.userinfo.p0", "我的页个人卡片",
@@ -56,10 +58,20 @@ internal object MineProfileCard {
                         card.layoutParams = params
                     }
                 }
+                if (hideBackgroundArt) hideCardArt(card)
             }
             card.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> apply() }
             apply()
         }
         return if (installed) 1 else 0
+    }
+    /**
+     * 隐藏卡片里的大张装扮背景图（水印）与角落装饰，只保留底色。
+     */
+    private fun hideCardArt(card: View) {
+        for (id in listOf("nn_", "nn9")) {
+            val view = card.findViewById<View>(getResId(id, "id")) ?: continue
+            if (view is ImageView) view.setImageDrawable(null) else view.visibility = View.GONE
+        }
     }
 }

@@ -112,6 +112,14 @@ class SettingPack {
             add(Setting.switch("hide_mine_profile_cash", R.string.prefs_hide_mine_profile_cash_title))
             add(Setting.switch("hide_mine_profile_coin", R.string.prefs_hide_mine_profile_coin_title))
             add(Setting.switch("hide_mine_profile_streak", R.string.prefs_hide_mine_profile_streak_title))
+            add(
+                Setting.switch(
+                    "hide_mine_card_art",
+                    R.string.prefs_hide_mine_card_art_title,
+                    R.string.prefs_hide_mine_card_art_summary,
+                    defValue = true,
+                )
+            )
         }
         Setting.switch(
             "purify_live_guide",
