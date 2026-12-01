@@ -180,6 +180,9 @@ class Setting {
         val hostType = hostTypeValue(settingClass, type.key) ?: return null
         builder.callMethod("type", hostType)
         builder.callMethod("title", title ?: "")
+        summary?.takeIf { it.isNotBlank() }?.let {
+            builder.callMethodOrNull("bottomTitle", it)
+        }
         rightDesc?.let { runCatching { builder.callMethod("subRightDesc", it) } }
         if (type == Type.SWITCH) {
             // 原生页的开关：挂宿主 SettingView$d 代理（读/写 sPrefs）

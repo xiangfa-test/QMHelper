@@ -61,12 +61,16 @@
         <item>搜索页推广</item>
         <item>搜索页推荐热词</item>
         <item>搜索页热词分类列表</item>
+        <item>搜索页快捷入口</item>
+        <item>搜索框左侧元宝</item>
     </array>
     <array name="purify_search_values" translatable="false">
         <item>scroll</item>
         <item>ads</item>
         <item>rcmd</item>
         <item>rcmd-list</item>
+        <item>shortcuts</item>
+        <item>yuanbao</item>
     </array>
 
     <array name="block_cover_ads_entries">

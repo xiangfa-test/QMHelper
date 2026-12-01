@@ -75,7 +75,6 @@ class SettingPack {
         )?.let { add(it) }
         Setting.button(
             R.string.prefs_purify_home_top_tab_title,
-            R.string.prefs_purify_home_top_tab_summary
         ) {
             onPurifyHomeTopTabClicked()
         }?.let { add(it) }
@@ -91,20 +90,26 @@ class SettingPack {
             onPurifyMorePageClicked()
         }?.let { add(it) }
         Setting.switch(
-            "hide_music_world",
-            R.string.prefs_hide_music_world_title,
-            R.string.prefs_hide_music_world_summary,
-        )?.let { add(it) }
-        Setting.switch(
             "hide_vip_bubble",
             R.string.prefs_hide_vip_bubble_title,
             R.string.prefs_hide_vip_bubble_summary,
         )?.let { add(it) }
         if (HomePageHook.supportsMinePullRemoval) {
+            Setting.switch(
+                "hide_home_earning_entry",
+                R.string.prefs_hide_home_earning_entry_title,
+            )?.let { add(it) }
+            Setting.switch(
+                "hide_mine_calendar_entry",
+                R.string.prefs_hide_mine_calendar_entry_title,
+            )?.let { add(it) }
+            Setting.switch(
+                "hide_mine_skin_entry",
+                R.string.prefs_hide_mine_skin_entry_title,
+            )?.let { add(it) }
             add(Setting.switch(
                 "hide_mine_pull_entrance",
                 R.string.prefs_hide_mine_pull_entrance_title,
-                R.string.prefs_hide_mine_pull_entrance_summary,
             ))
         }
         Setting.switch(
@@ -120,6 +125,7 @@ class SettingPack {
         Setting.switch(
             "block_live",
             R.string.prefs_block_live_title,
+            R.string.prefs_block_live_summary,
         )?.let { add(it) }
         Setting.button(R.string.prefs_purify_search_title) {
             onPurifySearchClicked()
@@ -179,11 +185,6 @@ class SettingPack {
             }
         )?.also { add(it) }
         Setting.switch(
-            "move_down_recently",
-            R.string.prefs_move_down_recently_title,
-            R.string.prefs_move_down_recently_summary
-        )?.also { add(it) }
-        Setting.switch(
             "hide_song_list_guide",
             R.string.prefs_hide_song_list_guide_title,
             R.string.prefs_hide_song_list_guide_summary
@@ -211,9 +212,13 @@ class SettingPack {
             R.string.prefs_allow_save_to_sdcard_extern_summary,
         )?.let { add(it) }
         Setting.switch(
-            "auto_cover_download",
             R.string.prefs_auto_cover_download_title,
             R.string.prefs_auto_cover_download_summary,
+            isSwitchOn = { sPrefs.getBoolean("auto_cover_download", false) },
+            onSwitchChanged = { enabled ->
+                sPrefs.edit { putBoolean("auto_cover_download", enabled) }
+                if (enabled) CoverSweeper.onHostResumed()
+            },
         )?.let { add(it) }
 
         if (sPrefs.getBoolean("hidden", false)) {
@@ -303,9 +308,13 @@ class SettingPack {
         Setting.category(R.string.prefs_category_settings)
             ?.let { add(it) }
         Setting.switch(
-            "save_log",
             string(R.string.prefs_save_log_title),
             string(R.string.prefs_save_log_summary, logFile.absolutePath),
+            isSwitchOn = { shouldSaveLog },
+            onSwitchChanged = { enabled ->
+                sPrefs.edit { putBoolean("save_log", enabled) }
+                FileLog.setEnabled(enabled)
+            },
         )?.let { add(it) }
         Setting.button(R.string.prefs_share_log_title) {
             onShareLogClicked()
@@ -561,7 +570,7 @@ class SettingPack {
     }
 
     private fun onShareLogClicked() {
-        if ((!logFile.exists() && !oldLogFile.exists()) || !shouldSaveLog) {
+        if (!logFile.exists() && !oldLogFile.exists() && !FileLog.rotatedFile.exists()) {
             BannerTips.failed(R.string.not_found_log_file)
             return
         }
@@ -570,10 +579,10 @@ class SettingPack {
             .setItems(
                 arrayOf(
                     "log.txt",
-                    string(R.string.old_log_item, "old_log.txt")
+                    string(R.string.old_log_item, FileLog.rotatedFile.takeIf { it.exists() }?.name ?: oldLogFile.name)
                 )
             ) { _, which ->
-                val toShareLog = if (which == 0) logFile else oldLogFile
+                val toShareLog = if (which == 0) logFile else FileLog.rotatedFile.takeIf { it.exists() } ?: oldLogFile
                 if (toShareLog.exists()) {
                     toShareLog.copyTo(
                         File(activity?.cacheDir, "com_qq_e_download/log.txt"),

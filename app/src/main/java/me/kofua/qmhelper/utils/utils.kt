@@ -96,7 +96,7 @@ val sCaches
 fun getResId(name: String, type: String) =
     currentContext.resources.getIdentifier(name, type, currentContext.packageName)
 
-val shouldSaveLog get() = sPrefs.getBoolean("save_log", true)
+val shouldSaveLog get() = sPrefs.getBoolean("save_log", false)
 
 fun Any?.reflexToString() = this?.javaClass?.declaredFields?.joinToString {
     "${it.name}: ${

@@ -5,6 +5,8 @@ import android.app.Instrumentation
 import android.content.res.Resources
 import android.os.Build
 import io.github.libxposed.api.XposedModule
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import io.github.libxposed.api.XposedModuleInterface.ModuleLoadedParam
 import io.github.libxposed.api.XposedModuleInterface.PackageLoadedParam
 import io.github.libxposed.api.XposedModuleInterface.PackageReadyParam
@@ -88,7 +90,7 @@ class XposedInit : XposedModule() {
             if (!HookEnv.processName.contains(":")) {
                 // 广告 CGI 记录只在主进程开一份会话文件，子进程不重复建
                 AdCgiDump.startIfEnabled()
-                if (shouldSaveLog) startLog()
+                if (shouldSaveLog) FileLog.setEnabled(true)
 
                 Log.step("QQMusic process launched ...")
                 Log.done("QMHelper version: ${BuildConfig.VERSION_NAME}(${BuildConfig.VERSION_CODE}) from ${HookEnv.moduleApkPath}${if (isBuiltIn) " (BuiltIn)" else ""}")
@@ -107,7 +109,9 @@ class XposedInit : XposedModule() {
                 }
                 preloadProxyClasses()
                 startHook(allHooks())
-                CoverSweeper.start()
+                if (sPrefs.getBoolean("daily_sign_in", false)) {
+                    handler.post(8000L) { mainScope.launch(Dispatchers.IO) { CoinCenterSignIn.run() } }
+                }
             } else {
                 // 子进程：锁屏开关的读写闸门 + eKey 采集（播放/下载都发生在这里）。
                 try {
@@ -138,7 +142,10 @@ class XposedInit : XposedModule() {
         android.app.Activity::class.java
             .getDeclaredMethod("onResume")
             .apply { isAccessible = true }
-            .hookAfter { param -> (param.thisObject as? android.app.Activity)?.let(HookEnv::recordActivity) }
+            .hookAfter { param ->
+                (param.thisObject as? android.app.Activity)?.let(HookEnv::recordActivity)
+                if (!HookEnv.processName.contains(":")) CoverSweeper.onHostResumed()
+            }
         Log.step("已挂 Activity#onResume（用于定位模块设置面板的宿主窗口）")
     }.onFailure { Log.w("挂 Activity#onResume 失败：${it.message}") }
 
@@ -160,6 +167,7 @@ class XposedInit : XposedModule() {
             HomeTopTabHook,
             HomePageHook,
             CgiHook,
+            SearchPageHook,
             CopyHook,
             MiscHook,
             CommonAdsHook,
@@ -204,20 +212,6 @@ class XposedInit : XposedModule() {
         if (failed.isNotEmpty()) {
             BannerTips.error(string(R.string.hook_error, failed.first().toLogLine(HostProfile.hostVersionCode, HostProfile.targetVersionCode)))
         }
-    }
-
-    private fun startLog() = try {
-        if (logFile.exists()) {
-            if (oldLogFile.exists())
-                oldLogFile.delete()
-            logFile.renameTo(oldLogFile)
-        }
-        logFile.delete()
-        logFile.createNewFile()
-        Runtime.getRuntime().exec(arrayOf("logcat", "-T", "100", "-f", logFile.absolutePath))
-    } catch (e: Throwable) {
-        Log.e(e)
-        null
     }
 
     /**

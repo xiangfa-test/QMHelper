@@ -20,7 +20,6 @@ object CgiHook : HostFeatureHook("CgiHook") {
         val blockCommentBanners = sPrefs.getBoolean("block_comment_banners", false)
         val removeCommentRecommend = sPrefs.getBoolean("remove_comment_recommend", false)
         val removeMineKol = sPrefs.getBoolean("remove_mine_kol", false)
-        val moveDownRecently = sPrefs.getBoolean("move_down_recently", false)
         val unlockTheme = sPrefs.getBoolean("unlock_theme", false)
         val unlockFont = sPrefs.getBoolean("unlock_font", false)
         val unlockLyricKinetic = sPrefs.getBoolean("unlock_lyric_kinetic", false)
@@ -34,10 +33,10 @@ object CgiHook : HostFeatureHook("CgiHook") {
         val installed = if (host.hookBefore(method) out@{ param ->
             val path = param.args[1] as? String
             if (AdCgiDump.recording && path != null) {
-                // 记录到内存缓冲（设置里点「导出广告 CGI 日志」才写成文件），与日志级别无关
+                // 交给诊断线程写文件，与日志级别无关
                 AdCgiDump.record(path, param.args[2]?.toString())
             }
-            if (BuildConfig.DEBUG && path != "traceid") {
+            if (BuildConfig.DEBUG && Log.level >= Log.LEVEL_FULL && path != "traceid") {
                 val json = param.args[2]?.toString() ?: return@out
                 Log.d("net.cgi, path: $path, json: $json")
             }
@@ -58,7 +57,7 @@ object CgiHook : HostFeatureHook("CgiHook") {
                     param.args[2] = jo.toString().fromJson(qmPackage.jsonObjectClass) ?: return@out
                 }
             } else if (path == "music.musicsearch.HotkeyService.GetHotkeyAllBusinessForQQMusicMobile"
-                && purifySearch.any { it != "scroll" }
+                && ("ads" in purifySearch || "rcmd" in purifySearch || "rcmd-list" in purifySearch)
             ) {
                 val json = param.args[2]?.toString() ?: return@out
                 val jo = json.runCatchingOrNull { toJSONObject() } ?: return@out
@@ -109,32 +108,6 @@ object CgiHook : HostFeatureHook("CgiHook") {
                     data.put("ShowFlashMsg", false) // for GetFlashMsg
                     param.args[2] = jo.toString().fromJson(qmPackage.jsonObjectClass) ?: return@out
                 }
-            } else if (path == "music.individuation.Recommend.GetRecommend" && moveDownRecently) {
-                val json = param.args[2]?.toString() ?: return@out
-                val jo = json.runCatchingOrNull { toJSONObject() } ?: return@out
-                val data = jo.optJSONObject(path)?.optJSONObject("data") ?: return@out
-                val shelfList = data.optJSONArray("v_shelf") ?: return@out
-                var recentJson: JSONObject? = null
-                val newShelf = JSONArray()
-                val songListTitle = shelfList.asSequence<JSONObject>()
-                    .map { it.optString("title_content") }.toList()
-                    .let { tl -> tl.find { it == "收藏歌单" } ?: tl.find { it == "自建歌单" } }
-                    ?: return@out
-                for (item in shelfList) {
-                    val title = item.optString("title_content")
-                    if (title != "最近播放" && title != songListTitle) {
-                        newShelf.put(item)
-                    } else if (title == "最近播放") {
-                        recentJson = item
-                    } else {
-                        newShelf.put(item)
-                        recentJson?.also {
-                            newShelf.put(it)
-                        } ?: return@out
-                    }
-                }
-                data.put("v_shelf", newShelf)
-                param.args[2] = jo.toString().fromJson(qmPackage.jsonObjectClass) ?: return@out
             } else if (path == "Personal.PersonalCenterV2.get_subject_info" && hidden && unlockTheme) {
                 val json = param.args[2]?.toString() ?: return@out
                 val jo = json.runCatchingOrNull { toJSONObject() } ?: return@out

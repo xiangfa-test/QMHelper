@@ -25,10 +25,7 @@ import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.host.MethodLocator
 import me.kofua.qmhelper.host.RobustReflection
 import me.kofua.qmhelper.utils.*
-import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Date
-import java.util.Locale
 import java.util.TimeZone
 
 /**
@@ -36,7 +33,7 @@ import java.util.TimeZone
  *  - 往「我的 → 更多」里插「Q音助手」入口（原生设置页 / Dialog 兜底）
  *  - 设置项行高、单行、点击节流等外观修正
  *  - 红点清除、抽屉快捷入口隐藏、创作者中心移除
- *  - 自动签到（每日签到 + 会员星动福利站）
+ *  - 会员星动福利站自动签到
  */
 object SettingsHook : HostFeatureHook("SettingsHook") {
 
@@ -54,9 +51,6 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
             ?.declaredFields?.filter { it.type == TextView::class.java }
             ?.map { it.name } ?: listOf()
     }
-
-    private val todayFormat: String
-        get() = SimpleDateFormat("yyyy-MM-dd", Locale.CHINA).format(Date())
 
     override fun install(host: HostApi): AdapterResult {
         var installed = 0
@@ -129,9 +123,6 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
         activity.addModuleAssets()
         settingPack.activity = activity
         settingPack.checkUpdate(dialog = false)
-        if (sPrefs.getBoolean("daily_sign_in", false)) {
-            handler.post(8000L) { mainScope.launch(Dispatchers.IO) { dailySignIn() } }
-        }
         if (uiMode == UiMode.NORMAL && !sPrefs.getBoolean("ui_mode_hint", false)) {
             handler.post(2000L) {
                 activity.showMessageDialog(
@@ -420,40 +411,5 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
             }
             sCaches.edit { putString(recordKey, dateKey) }
         }.onFailure { Log.w("会员星动福利站：签到检查失败（${it.javaClass.simpleName}）") }
-    }
-
-    private fun dailySignIn(check: Boolean = true) {
-        val recordKey = "${uin()}_daily_sign_in_record"
-        if (!isLogin() || sCaches.getString(recordKey, null) == todayFormat) return
-        runCatching {
-            webJsonPost(
-                "https://u.y.qq.com/cgi-bin/musics.fcg?_webcgikey=doSignIn",
-                "music.actCenter.DaysignactSvr",
-                "doSignIn",
-                mapOf("date" to ""),
-            )
-        }.onFailure {
-            Log.e(it)
-        }.onSuccess { json ->
-            val response = json?.runCatchingOrNull { toJSONObject() } ?: return
-            val code = response.optJSONObject("req_0")?.optJSONObject("data")?.optInt("code")
-                ?: return
-            if (code == 0) {
-                if (check) {
-                    runCatching {
-                        webHtmlGet("https://i.y.qq.com/n2/m/client/day_sign/index.html")
-                    }.onFailure {
-                        Log.e(it)
-                    }.onSuccess {
-                        dailySignIn(false)
-                    }
-                } else {
-                    sCaches.edit { putString(recordKey, todayFormat) }
-                    BannerTips.success(R.string.daily_sign_in_success)
-                }
-            } else if (code == 2) {
-                sCaches.edit { putString(recordKey, todayFormat) }
-            }
-        }
     }
 }

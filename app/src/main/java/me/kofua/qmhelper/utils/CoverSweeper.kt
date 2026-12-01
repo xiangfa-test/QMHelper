@@ -2,65 +2,63 @@ package me.kofua.qmhelper.utils
 
 import me.kofua.qmhelper.classLoader
 import java.io.File
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
+import android.os.SystemClock
 
 /**
  * 给没有加密的音乐文件补专辑封面。
  *
  * 只处理明文文件（flac / mp3），加密文件跳过。
- * 触发：挂宿主下载完成回调后扫一遍；挂不上时每 15 秒轮询；启动 20 秒后也扫一次。
+ * 下载完成后合并扫描。没有下载回调的版本在返回前台时补扫。
  */
 object CoverSweeper {
 
     private const val KEY_SWITCH = "auto_cover_download"
 
-    /** 明文音频扩展名。加密格式（mflac、mgg、qmc 系列）不在这里面，天然被排除。 */
-    private val PLAIN_EXTS = setOf("flac", "mp3", "ogg", "m4a", "mp4", "wav")
-
-    /** 只支持写封面的容器。 */
-    private val SUPPORTED_EXTS = setOf("flac", "mp3")
-
-    private const val POLL_INTERVAL_MS = 15_000L
+    private val supportedExts = setOf("flac", "mp3")
     private const val SETTLE_MS = 5_000L
+    private const val RESUME_INTERVAL_MS = 60_000L
     private const val MAX_DONE = 3000
 
-    private val started = AtomicBoolean(false)
-    private val running = AtomicBoolean(false)
+    private val worker = ScheduledThreadPoolExecutor(1) { work ->
+        Thread(work, "QMHelper-CoverSweeper").apply { isDaemon = true }
+    }.apply { removeOnCancelPolicy = true }
+    private var pending: ScheduledFuture<*>? = null
+    private var hooked: Boolean? = null
+    private var lastResumeScan: Long? = null
 
-    /** 已处理文件的指纹：`路径|大小|修改时间`。 */
-    private val done = ConcurrentHashMap.newKeySet<String>()
+    // 仅在 worker 上访问。
+    private val done = LinkedHashSet<String>()
+    private var loaded = false
+    private var dirty = false
 
-    fun start() {
-        if (!started.compareAndSet(false, true)) return
-        loadDone()
-
-        val hooked = installDownloadHooks()
-        if (hooked) {
-            Log.done("补封面：已挂下载完成回调")
-        } else {
-            Log.w("补封面：没挂上下载回调，退回每 ${POLL_INTERVAL_MS / 1000}s 轮询")
+    @Synchronized
+    fun onHostResumed() {
+        if (!sPrefs.getBoolean(KEY_SWITCH, false)) return
+        if (hooked == null) {
+            hooked = installDownloadHooks()
+            if (hooked == true) Log.done("补封面：已挂下载完成回调")
+            else Log.w("补封面：下载回调不可用，返回前台时补扫")
+            lastResumeScan = SystemClock.elapsedRealtime()
+            schedule(SETTLE_MS, "启动扫描")
+        } else if (hooked == false) {
+            val now = SystemClock.elapsedRealtime()
+            if (now - (lastResumeScan ?: now) < RESUME_INTERVAL_MS) return
+            lastResumeScan = now
+            schedule(0, "返回前台")
         }
-
-        Thread({
-            // 启动后先扫一遍，再按需轮询
-            sleep(20_000)
-            sweep("启动扫描")
-            if (!hooked) {
-                while (!Thread.currentThread().isInterrupted) {
-                    sleep(POLL_INTERVAL_MS)
-                    sweep("轮询")
-                }
-            }
-        }, "QMHelper-CoverSweeper").apply { isDaemon = true }.start()
     }
 
-    /** 下载完成：等文件落定再扫，避免读到写了一半的东西。 */
     private fun onDownloadFinished() {
-        Thread({
-            sleep(3_000)
-            sweep("下载完成")
-        }, "QMHelper-CoverSweeper-trigger").apply { isDaemon = true }.start()
+        if (sPrefs.getBoolean(KEY_SWITCH, false)) schedule(SETTLE_MS, "下载完成")
+    }
+
+    @Synchronized
+    private fun schedule(delay: Long, reason: String) {
+        pending?.cancel(false)
+        pending = worker.schedule({ sweep(reason) }, delay, TimeUnit.MILLISECONDS)
     }
 
     private fun installDownloadHooks(): Boolean {
@@ -68,16 +66,17 @@ object CoverSweeper {
         runCatching {
             val listener = "com.tencent.qqmusic.business.musicdownload.u".from(classLoader)
             if (listener != null) {
-                listener.hookAfterMethod("onFinish", Any::class.java) { onDownloadFinished() }
-                hooked = true
+                hooked = listener.hookAfterMethod("onFinish", Any::class.java) {
+                    onDownloadFinished()
+                } != null
             }
         }.onFailure { Log.w("补封面：挂 onFinish 失败 ${it.message}") }
         runCatching {
             val manager = "com.tencent.qqmusic.business.musicdownload.t".from(classLoader)
             val taskClass = "com.tencent.qqmusic.business.musicdownload.DownloadSongTask".from(classLoader)
             if (manager != null && taskClass != null) {
-                manager.hookAfterMethod("M0", taskClass) { onDownloadFinished() }
-                hooked = true
+                val handle = manager.hookAfterMethod("M0", taskClass) { onDownloadFinished() }
+                hooked = hooked || handle != null
             }
         }.onFailure { Log.w("补封面：挂 M0 失败 ${it.message}") }
         return hooked
@@ -85,29 +84,31 @@ object CoverSweeper {
 
     private fun sweep(reason: String) {
         if (!sPrefs.getBoolean(KEY_SWITCH, false)) return
-        if (!running.compareAndSet(false, true)) return
         try {
+            if (!loaded) {
+                loadDone()
+                loaded = true
+            }
             var handled = 0
             for (file in plainSongs()) {
+                if (!sPrefs.getBoolean(KEY_SWITCH, false)) break
                 if (attach(file)) handled++
             }
             if (handled > 0) Log.done("补封面（$reason）：处理了 $handled 个文件")
         } catch (t: Throwable) {
             Log.w("补封面（$reason）异常：${t.message}")
         } finally {
-            running.set(false)
+            if (dirty) saveDone()
         }
     }
 
     /** 扫描目录里的明文音频。 */
-    private fun plainSongs(): List<File> = Decryptor.songDirs()
-        .flatMap { dir -> dir.listFiles()?.toList() ?: listOf() }
-        .filter { it.isFile && extOf(it) != null }
-        .sortedBy { it.name.lowercase() }
+    private fun plainSongs(): Sequence<File> = Decryptor.songDirs().asSequence()
+        .flatMap { dir -> dir.listFiles()?.asSequence() ?: emptySequence() }
+        .filter { extOf(it) != null && it.isFile }
 
     private fun attach(file: File): Boolean {
         val ext = extOf(file) ?: return false
-        if (ext !in SUPPORTED_EXTS) return false
         val fingerprint = "${file.absolutePath}|${file.length()}|${file.lastModified()}"
         if (fingerprint in done) return false
         // 还在写：最近几秒内被改过就先跳过
@@ -127,22 +128,13 @@ object CoverSweeper {
 
     private fun extOf(file: File): String? {
         val ext = file.name.substringAfterLast('.', "").lowercase()
-        return ext.takeIf { it in PLAIN_EXTS }
+        return ext.takeIf { it in supportedExts }
     }
-
-    private fun sleep(millis: Long) {
-        try {
-            Thread.sleep(millis)
-        } catch (_: InterruptedException) {
-        }
-    }
-
-    // ------------------------------------------------------------------ 记录
 
     private fun remember(fingerprint: String) {
-        if (done.size > MAX_DONE) done.clear()
-        done.add(fingerprint)
-        saveDone()
+        if (!done.add(fingerprint)) return
+        if (done.size > MAX_DONE) done.remove(done.first())
+        dirty = true
     }
 
     private fun storeFile(): File? = runCatching {
@@ -155,7 +147,10 @@ object CoverSweeper {
         if (!file.isFile) return
         runCatching {
             file.forEachLine { line ->
-                if (line.isNotBlank() && !line.startsWith("#")) done.add(line)
+                if (line.isNotBlank() && !line.startsWith("#")) {
+                    done.add(line)
+                    if (done.size > MAX_DONE) done.remove(done.first())
+                }
             }
         }.onFailure { Log.w("补封面：读取处理记录失败 ${it.message}") }
     }
@@ -167,6 +162,7 @@ object CoverSweeper {
                 writer.write("# path|size|mtime\n")
                 done.forEach { writer.write("$it\n") }
             }
+            dirty = false
         }.onFailure { Log.w("补封面：保存处理记录失败 ${it.message}") }
     }
 }

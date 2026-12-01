@@ -1,6 +1,7 @@
 package me.kofua.qmhelper.hook
 
 import android.view.View
+import android.view.ViewGroup
 import me.kofua.qmhelper.from
 import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.data.method
@@ -12,6 +13,8 @@ import me.kofua.qmhelper.host.RobustReflection
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.callMethod
 import me.kofua.qmhelper.utils.getVersionCode
+import me.kofua.qmhelper.utils.getObjectFieldOrNull
+import me.kofua.qmhelper.utils.hookBeforeMethod
 import me.kofua.qmhelper.utils.hookAfterAllConstructors
 import me.kofua.qmhelper.utils.hookBefore
 import me.kofua.qmhelper.utils.hostPackageName
@@ -32,13 +35,12 @@ object HomePageHook : HostFeatureHook("HomePageHook") {
     }
 
     private const val CLS_MINE_PULL = "com.tencent.qqmusic.fragment.mymusic.my.mytabpull.l"
-    private const val CLS_MUSIC_WORLD = "com.tencent.qqmusic.cocos.lib.nolib.MusicWorldActivity\$Companion"
     private const val CLS_CURRENT_LISTEN = "com.tencent.qqmusic.business.currentlisten.c"
 
     override fun install(host: HostApi): AdapterResult {
         var installed = 0
+        installed += hookSearchBarEntrances(host)
         installed += hookMinePull(host)
-        installed += hookMusicWorld(host)
         installed += hookVipBubble(host)
         installed += hookLiveGuide(host)
         installed += hookShareGuide(host)
@@ -50,6 +52,38 @@ object HomePageHook : HostFeatureHook("HomePageHook") {
 
         if (installed > 0) Log.done("首页净化：已接管 $installed 处")
         return AdapterResult.ok(installed)
+    }
+
+    private fun hookSearchBarEntrances(host: HostApi): Int {
+        if (!supportsMinePullRemoval) return 0
+        var count = 0
+        if (sPrefs.getBoolean("hide_home_earning_entry", false)) {
+            val owner = host.clazz(ClassLocator(
+                "com.tencent.qqmusic.ui.desktopheader.BaseDesktopHeaderNew", "首页赚钱入口",
+            ))
+            // 赚钱入口的普通图标和 PAG 变体使用同一个 ViewStub。
+            val handle = owner?.hookBeforeMethod("O3", Int::class.javaPrimitiveType, Boolean::class.javaPrimitiveType) {
+                it.result = null
+            }
+            if (handle != null) count++
+        }
+
+        val fields = buildList {
+            if (sPrefs.getBoolean("hide_mine_calendar_entry", false)) addAll(listOf("g", "h"))
+            if (sPrefs.getBoolean("hide_mine_skin_entry", false)) add("i")
+        }
+        if (fields.isEmpty()) return count
+        val owner = host.clazz(ClassLocator(
+            "com.tencent.qqmusic.fragment.mymusic.recommend.n7", "我的页搜索栏入口",
+        )) ?: return count
+        return count + owner.hookAfterAllConstructors { param ->
+            val header = param.thisObject ?: return@hookAfterAllConstructors
+            // 保留绑定字段，避免宿主刷新时恢复入口和日历角标。
+            for (field in fields) {
+                val view = header.getObjectFieldOrNull(field) as? View ?: continue
+                (view.parent as? ViewGroup)?.removeView(view)
+            }
+        }.count { it != null }
     }
 
     /** 我的页顶部下拉活动入口。 */
@@ -68,26 +102,6 @@ object HomePageHook : HostFeatureHook("HomePageHook") {
             Log.done("我的页：已关闭顶部下拉活动入口")
             1
         } else 0
-    }
-
-    /** 音乐世界（cocos 容器）入口。 */
-    private fun hookMusicWorld(host: HostApi): Int {
-        if (!sPrefs.getBoolean("hide_music_world", false)) return 0
-
-        val companion = host.clazz(ClassLocator(CLS_MUSIC_WORLD, "音乐世界入口")) ?: run {
-            Log.w("音乐世界：MusicWorldActivity\$Companion 没找到（cocos 包被裁剪？）")
-            return 0
-        }
-        // startGame 与它的 $default 桥接都要拦，点了才进不去
-        val targets = companion.declaredMethods
-            .filter { it.name == "startGame" || it.name == "startGame\$default" }
-        if (targets.isEmpty()) {
-            Log.w("音乐世界：startGame 未找到")
-            return 0
-        }
-        val count = targets.count { host.hookBefore(it) { param -> param.result = null } }
-        if (count > 0) Log.done("音乐世界：已拦 startGame 入口（$count 处）")
-        return count
     }
 
     /** 会员购买横条。 */

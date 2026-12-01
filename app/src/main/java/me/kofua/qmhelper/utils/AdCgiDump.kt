@@ -5,6 +5,9 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 /**
  * 广告 CGI 记录：每次启动建一份 `files/qmhelper/cgi/ad_cgi_<时间>.txt`，逐条追加接口响应。
@@ -19,12 +22,18 @@ object AdCgiDump {
 
     private val lock = Any()
     private val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US)
+    private val worker = ThreadPoolExecutor(
+        1, 1, 30, TimeUnit.SECONDS, ArrayBlockingQueue(128),
+        { work -> Thread(work, "QMHelper-CgiDump").apply { isDaemon = true } },
+        ThreadPoolExecutor.DiscardPolicy(),
+    ).apply { allowCoreThreadTimeOut(true) }
 
     @Volatile
     var recording: Boolean = false
         private set
 
     private var writer: BufferedWriter? = null
+    @Volatile
     private var session: File? = null
     private var pending = 0
 
@@ -33,6 +42,7 @@ object AdCgiDump {
         get() = synchronized(lock) { session }
 
     /** 记录条数（本次会话）。 */
+    @Volatile
     var lines: Int = 0
         private set
 
@@ -47,15 +57,24 @@ object AdCgiDump {
         synchronized(lock) {
             if (enabled == recording) return
             recording = enabled
-            if (enabled) openSession() else closeSession()
+            if (enabled) openSession() else {
+                closeSession()
+                worker.queue.clear()
+            }
         }
     }
 
     /** 记一条响应。 */
     fun record(path: String?, payload: String?) {
         if (!recording || path == null) return
+        val target = session ?: return
         val line = format(path, payload ?: "")
+        worker.execute { append(target, line) }
+    }
+
+    private fun append(target: File, line: String) {
         synchronized(lock) {
+            if (session !== target) return
             val out = writer ?: return
             runCatching {
                 out.write(line)
@@ -72,14 +91,14 @@ object AdCgiDump {
 
     private fun openSession() {
         closeSession()
-        val dir = dir() ?: return
-        val file = File(dir, "ad_cgi_" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".txt")
+        val dir = dir() ?: run { recording = false; return }
+        val file = File(dir, "ad_cgi_" + SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US).format(Date()) + ".txt")
         val opened = runCatching {
             file.bufferedWriter().also { out ->
                 out.write("# 广告 CGI 记录\n")
                 out.write("# 宿主：${getPackageVersion(hostPackageName)}\n")
                 out.write("# 进程：${HookEnv.processName}\n")
-                out.write("# 开始：${stamp.format(Date())}\n")
+                out.write("# 开始：${now()}\n")
                 out.flush()
             }
         }.getOrNull()
@@ -102,7 +121,7 @@ object AdCgiDump {
         pending = 0
         if (out != null) {
             runCatching {
-                out.write("# 结束：${stamp.format(Date())}，共 $lines 条\n")
+                out.write("# 结束：${now()}，共 $lines 条\n")
                 out.flush()
                 out.close()
             }
@@ -113,7 +132,12 @@ object AdCgiDump {
 
     /** 最近一次创建的会话文件（用于分享）。 */
     fun latestSession(): File? {
-        session?.let { if (it.isFile && it.length() > 0) return it }
+        synchronized(lock) {
+            session?.let {
+                runCatching { writer?.flush() }
+                if (it.isFile && it.length() > 0) return it
+            }
+        }
         val dir = dir() ?: return null
         return dir.listFiles { f -> f.isFile && f.name.startsWith("ad_cgi_") && f.length() > 0 }
             ?.maxByOrNull { it.lastModified() }
@@ -124,8 +148,10 @@ object AdCgiDump {
         File(File(base, "qmhelper"), "cgi").apply { mkdirs() }
     }.getOrNull()
 
+    private fun now(): String = synchronized(stamp) { stamp.format(Date()) }
+
     /** 一行记录：时间 + cgi 路径 + 响应体（超长截断）。 */
-    internal fun format(path: String, payload: String, time: String = stamp.format(Date())): String =
+    internal fun format(path: String, payload: String, time: String = now()): String =
         buildString {
             append(time)
             append("  ")

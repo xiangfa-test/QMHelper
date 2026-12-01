@@ -107,6 +107,7 @@ object Log {
 
     @JvmStatic
     private fun doLog(priority: Int, obj: Any?) {
+        if (ready && !allowed(priority)) return
         val str = if (obj is Throwable) ALog.getStackTraceString(obj) else obj.toString()
         if (!ready && !tryRefresh()) {
             // 级别还不知道，先攒着（最多 200 条，避免启动期把内存吃掉）

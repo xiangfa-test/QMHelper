@@ -43,18 +43,17 @@
     <string name="old_log_item">%1$s (崩溃相关发这个)</string>
     <string name="hook_error">出现错误\n%1$s\n部分功能可能失效。</string>
     <string name="not_supported">不支持该架构或框架，部分功能可能失效。</string>
+    <string name="prefs_hide_home_earning_entry_title">隐藏首页赚钱入口</string>
+    <string name="prefs_hide_mine_calendar_entry_title">隐藏我的页签到日历</string>
+    <string name="prefs_hide_mine_skin_entry_title">隐藏我的页换皮肤入口</string>
     <string name="prefs_purify_home_top_tab_title">净化首页顶部标签</string>
-    <string name="prefs_purify_home_top_tab_summary">选择要隐藏的标签</string>
     <string name="prefs_purify_red_dots_title">净化红点</string>
     <string name="prefs_purify_red_dots_summary">更多及设置页面不显示红点</string>
     <string name="prefs_purify_more_items_title">净化更多页面</string>
     <string name="prefs_purify_more_items_summary">更多页面选择需要移除的项</string>
-    <string name="prefs_hide_music_world_title">隐藏音乐空间入口</string>
-    <string name="prefs_hide_music_world_summary">我的页面隐藏音乐空间入口</string>
     <string name="prefs_hide_vip_bubble_title">隐藏会员购买横条</string>
     <string name="prefs_hide_vip_bubble_summary">日推及我的页面隐藏会员购买横条</string>
     <string name="prefs_hide_mine_pull_entrance_title">隐藏我的页下拉入口</string>
-    <string name="prefs_hide_mine_pull_entrance_summary">屏蔽顶部下拉金币中心等活动入口，重启客户端后生效</string>
     <string name="prefs_purify_live_guide_title">屏蔽直播入口</string>
     <string name="prefs_purify_live_guide_summary">屏蔽播放页的直播引导和当前收听标签</string>
     <string name="prefs_forbid_slide_title">禁止上划查看视频</string>
@@ -91,6 +90,7 @@
     <string name="tg_maintainer_url" translatable="false">https://t.me/xiangfa_channel</string>
     <string name="tg_maintainer_second_url" translatable="false">https://t.me/onelazyfish</string>
     <string name="prefs_block_live_title">移除首页直播版块</string>
+    <string name="prefs_block_live_summary">移除首页推荐流中的直播版块。重启 QQ 音乐后生效。</string>
     <string name="prefs_purify_search_title">净化搜索</string>
     <string name="prefs_hide_ad_bar_title">隐藏推广横条</string>
     <string name="prefs_hide_ad_bar_summary">我的收藏页面隐藏推广横条</string>
@@ -145,15 +145,12 @@
     <string name="prefs_block_common_ads_summary">屏蔽所有带有标记的三方推广，涵盖轮播图、播放页封面、锁屏页等</string>
     <string name="prefs_global_light_effect_title">禁用律动光效</string>
     <string name="prefs_global_light_effect_summary">禁用播放页律动光效</string>
-    <string name="prefs_move_down_recently_title">下移最近播放</string>
-    <string name="prefs_move_down_recently_summary">我的页面将最近播放位置下移到收藏歌单下</string>
     <string name="prefs_unlock_theme_title">解锁所有装扮</string>
-    <string name="prefs_daily_sign_in_title">自动签到</string>
-    <string name="prefs_daily_sign_in_summary">APP启动后每天自动签到一次</string>
+    <string name="prefs_daily_sign_in_title">金币中心自动签到</string>
+    <string name="prefs_daily_sign_in_summary">QQ 音乐启动后在后台签到，领取金币中心的普通签到奖励</string>
     <string name="prefs_vip_station_sign_in_title">会员星动福利站自动签到</string>
     <string name="prefs_vip_station_sign_in_summary">启动后检查今日签到状态，未签到时自动签到</string>
     <string name="vip_station_sign_in_success">会员星动福利站签到完成</string>
-    <string name="daily_sign_in_success">自动签到完成！</string>
     <string name="prefs_unlock_font_title">解锁所有字体</string>
     <string name="prefs_unlock_font_summary">解锁所有歌词及歌词海报字体</string>
     <string name="prefs_unlock_lyric_kinetic_title">解锁所有歌词动效</string>
