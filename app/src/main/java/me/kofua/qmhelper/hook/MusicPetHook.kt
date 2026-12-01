@@ -24,39 +24,29 @@ object MusicPetHook : HostFeatureHook("MusicPetHook") {
     private val sceneHit = AtomicBoolean(false)
 
     override fun install(host: HostApi): AdapterResult {
-        if (!sPrefs.getBoolean("hide_music_pet", true)) return AdapterResult.skipped()
-
+        val prefs = sPrefs
         var installed = 0
 
-        // 播放页宠物总开关。
-        if (host.replace(
-                QmLocators.musicPetEnabled,
-            ) {
+        if (host.hookBefore(QmLocators.musicPetEnabled) {
+                if (!prefs.getBoolean("hide_music_pet", true)) return@hookBefore
                 if (switchHit.compareAndSet(false, true)) Log.w("音乐宠物：播放页宠物开关已按隐藏处理")
-                false
+                it.result = false
             }
         ) installed++
-
-        // 播放样式判定。
-        if (host.replace(
-                QmLocators.playerStyleSupportsPet,
-            ) {
+        if (host.hookBefore(QmLocators.playerStyleSupportsPet) {
+                if (!prefs.getBoolean("hide_music_pet", true)) return@hookBefore
                 if (styleHit.compareAndSet(false, true)) Log.w("音乐宠物：当前播放样式按不支持宠物处理")
-                false
+                it.result = false
             }
         ) installed++
-
-        // 3D 场景宠物状态。
-        if (host.replace(
-                QmLocators.musicPetSceneState,
-            ) {
+        if (host.hookBefore(QmLocators.musicPetSceneState) {
+                if (!prefs.getBoolean("hide_music_pet", true)) return@hookBefore
                 if (sceneHit.compareAndSet(false, true)) Log.w("音乐宠物：3D 场景已按无宠物状态处理")
-                null
+                it.result = null
             }
         ) installed++
-
         if (installed == 0) return AdapterResult.failed("播放页音乐宠物锚点全部未命中")
-        Log.done("音乐宠物：已屏蔽播放页宠物动画（$installed 处）")
+        Log.done("音乐宠物：已接管播放页宠物开关（$installed 处）")
         return AdapterResult.ok(installed)
     }
 }

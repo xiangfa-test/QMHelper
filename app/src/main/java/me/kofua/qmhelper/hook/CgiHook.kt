@@ -14,18 +14,11 @@ import org.json.JSONObject
 object CgiHook : HostFeatureHook("CgiHook") {
 
     override fun install(host: HostApi): AdapterResult {
-        val hidden = sPrefs.getBoolean("hidden", false)
-        val blockLive = sPrefs.getBoolean("block_live", false)
-        val purifySearch = sPrefs.getStringSet("purify_search", null) ?: setOf()
-        val blockCommentBanners = sPrefs.getBoolean("block_comment_banners", false)
-        val removeCommentRecommend = sPrefs.getBoolean("remove_comment_recommend", false)
-        val removeMineKol = sPrefs.getBoolean("remove_mine_kol", false)
-        val unlockTheme = sPrefs.getBoolean("unlock_theme", false)
-        val unlockFont = sPrefs.getBoolean("unlock_font", false)
-        val unlockLyricKinetic = sPrefs.getBoolean("unlock_lyric_kinetic", false)
-        val blockCommonAds = sPrefs.getBoolean("block_common_ads", false)
-        val purifyRedDots = sPrefs.getBoolean("purify_red_dots", false)
-        val hideSongListGuide = sPrefs.getBoolean("hide_song_list_guide", false)
+        val prefs = sPrefs
+        val hidden = prefs.getBoolean("hidden", false)
+        val unlockTheme = prefs.getBoolean("unlock_theme", false)
+        val unlockFont = prefs.getBoolean("unlock_font", false)
+        val unlockLyricKinetic = prefs.getBoolean("unlock_lyric_kinetic", false)
         // 记录开关由 AdCgiDump 自己管（启动时按偏好开一份会话文件），这里实时读状态
 
         val owner = hookInfo.jsonRespParser.clazz.from(classLoader)
@@ -40,7 +33,7 @@ object CgiHook : HostFeatureHook("CgiHook") {
                 val json = param.args[2]?.toString() ?: return@out
                 Log.d("net.cgi, path: $path, json: $json")
             }
-            if (path == "music.recommend.RecommendFeed.get_recommend_feed" && blockLive) {
+            if (path == "music.recommend.RecommendFeed.get_recommend_feed" && prefs.getBoolean("block_live", false)) {
                 val json = param.args[2]?.toString() ?: return@out
                 val jo = json.runCatchingOrNull { toJSONObject() } ?: return@out
                 val shelfList = jo.optJSONObject(path)?.optJSONObject("data")
@@ -56,9 +49,9 @@ object CgiHook : HostFeatureHook("CgiHook") {
                     shelfList.remove(position)
                     param.args[2] = jo.toString().fromJson(qmPackage.jsonObjectClass) ?: return@out
                 }
-            } else if (path == "music.musicsearch.HotkeyService.GetHotkeyAllBusinessForQQMusicMobile"
-                && ("ads" in purifySearch || "rcmd" in purifySearch || "rcmd-list" in purifySearch)
-            ) {
+            } else if (path == "music.musicsearch.HotkeyService.GetHotkeyAllBusinessForQQMusicMobile") {
+                val purifySearch = prefs.getStringSet("purify_search", null).orEmpty()
+                if ("ads" !in purifySearch && "rcmd" !in purifySearch && "rcmd-list" !in purifySearch) return@out
                 val json = param.args[2]?.toString() ?: return@out
                 val jo = json.runCatchingOrNull { toJSONObject() } ?: return@out
                 val data = jo.optJSONObject(path)?.optJSONObject("data") ?: return@out
@@ -72,7 +65,7 @@ object CgiHook : HostFeatureHook("CgiHook") {
                 }
                 param.args[2] = jo.toString().fromJson(qmPackage.jsonObjectClass) ?: return@out
             } else if (path == "music.defaultKey.DefaultKeyService.GetDefaultKeyForQQMusicMobile"
-                && purifySearch.contains("scroll")
+                && "scroll" in prefs.getStringSet("purify_search", null).orEmpty()
             ) {
                 val json = param.args[2]?.toString() ?: return@out
                 val jo = json.runCatchingOrNull { toJSONObject() } ?: return@out
@@ -80,7 +73,7 @@ object CgiHook : HostFeatureHook("CgiHook") {
                 data.remove("keys")
                 data.remove("map_business_keys")
                 param.args[2] = jo.toString().fromJson(qmPackage.jsonObjectClass) ?: return@out
-            } else if (path == "notice" && blockCommentBanners) {
+            } else if (path == "notice" && prefs.getBoolean("block_comment_banners", false)) {
                 val json = param.args[2]?.toString() ?: return@out
                 val jo = json.runCatchingOrNull { toJSONObject() } ?: return@out
                 val data = jo.optJSONObject(path)?.optJSONObject("data") ?: return@out
@@ -88,7 +81,7 @@ object CgiHook : HostFeatureHook("CgiHook") {
                     data.remove("Banners")
                     param.args[2] = jo.toString().fromJson(qmPackage.jsonObjectClass) ?: return@out
                 }
-            } else if (path == "recommend" && removeCommentRecommend) {
+            } else if (path == "recommend" && prefs.getBoolean("remove_comment_recommend", false)) {
                 val json = param.args[2]?.toString() ?: return@out
                 val jo = json.runCatchingOrNull { toJSONObject() } ?: return@out
                 val data = jo.optJSONObject(path)?.optJSONObject("data") ?: return@out
@@ -98,7 +91,7 @@ object CgiHook : HostFeatureHook("CgiHook") {
                 }
             } else if ((path == "music.sociality.KolEntrance.GetKolEntrance"
                         || path == "music.sociality.KolEntrance.GetNewKolEntrance"
-                        || path == "music.sociality.KolEntrance.GetFlashMsg") && removeMineKol
+                        || path == "music.sociality.KolEntrance.GetFlashMsg") && prefs.getBoolean("remove_mine_kol", false)
             ) {
                 val json = param.args[2]?.toString() ?: return@out
                 val jo = json.runCatchingOrNull { toJSONObject() } ?: return@out
@@ -132,7 +125,7 @@ object CgiHook : HostFeatureHook("CgiHook") {
                     for (template in tab.optJSONArray("templates").orEmpty())
                         template.put("vip_needed", "0")
                 param.args[2] = jo.toString().fromJson(qmPackage.jsonObjectClass) ?: return@out
-            } else if (path == "Advert.SdkAdvertServer.ProcessRequest" && blockCommonAds) {
+            } else if (path == "Advert.SdkAdvertServer.ProcessRequest" && prefs.getBoolean("block_common_ads", false)) {
                 val json = param.args[2]?.toString() ?: return@out
                 val jo = json.runCatchingOrNull { toJSONObject() } ?: return@out
                 val data = jo.optJSONObject(path)?.optJSONObject("data") ?: return@out
@@ -149,7 +142,7 @@ object CgiHook : HostFeatureHook("CgiHook") {
             } else if ((path == "VipCenter.MyVipRed.get_vip_reddot"
                         || path == "integral.task_mall_read.get_task_entry_configure"
                         || path == "music.vip.DressUpConfigSvr.GetDressUpShow4Mine")
-                && purifyRedDots
+                && prefs.getBoolean("purify_red_dots", false)
             ) {
                 val json = param.args[2]?.toString() ?: return@out
                 val jo = json.runCatchingOrNull { toJSONObject() } ?: return@out
@@ -165,7 +158,7 @@ object CgiHook : HostFeatureHook("CgiHook") {
                     put("icon", "")
                 }
                 param.args[2] = jo.toString().fromJson(qmPackage.jsonObjectClass) ?: return@out
-            } else if (path == "abtest.ClientStrategyServer.get_strategy" && hideSongListGuide) {
+            } else if (path == "abtest.ClientStrategyServer.get_strategy" && prefs.getBoolean("hide_song_list_guide", false)) {
                 val json = param.args[2]?.toString() ?: return@out
                 val jo = json.runCatchingOrNull { toJSONObject() } ?: return@out
                 val data = jo.optJSONObject(path)?.optJSONObject("data") ?: return@out

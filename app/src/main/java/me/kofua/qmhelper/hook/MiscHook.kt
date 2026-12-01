@@ -12,11 +12,7 @@ import me.kofua.qmhelper.utils.runCatchingOrNull
 import me.kofua.qmhelper.utils.sPrefs
 import me.kofua.qmhelper.utils.toValidFatFilename
 
-/**
- * 杂项：下载文件名修正、强制允许存到扩展 SD 卡。
- *
- * 两个子功能各自有开关，分别计数；都不开时整体 SKIPPED，不会被误判成失效。
- */
+/** 下载文件名修正与扩展 SD 卡选项。 */
 object MiscHook : HostFeatureHook("MiscHook") {
 
     private const val KEY_FILENAME = "fix_song_filename"
@@ -26,31 +22,24 @@ object MiscHook : HostFeatureHook("MiscHook") {
     private const val MAX_NAME_BYTES = 250
 
     override fun install(host: HostApi): AdapterResult {
-        val fixFilename = sPrefs.getBoolean(KEY_FILENAME, false)
-        val allowSdCard = sPrefs.getBoolean(KEY_SDCARD, false)
-        if (!fixFilename && !allowSdCard) return AdapterResult.skipped()
-
+        val prefs = sPrefs
         var installed = 0
+        val fileOwner = hookInfo.fileUtils.clazz.from(classLoader)
+        if (host.hookBefore(host.methodOf(fileOwner, hookInfo.fileUtils.toValidFilename)) { param ->
+                if (!prefs.getBoolean(KEY_FILENAME, false)) return@hookBefore
+                val name = param.args.getOrNull(0) as? String
+                var extra = param.args.getOrNull(1) as? String
+                val ext = param.args.getOrNull(2) as? String
+                extra = if (extra.orEmpty().startsWith(" [mqms")) "" else extra
+                param.result = (name + extra + ext).toValidFatFilename(MAX_NAME_BYTES)
+            }
+        ) installed++
 
-        if (fixFilename) {
-            val owner = hookInfo.fileUtils.clazz.from(classLoader)
-            val method = host.methodOf(owner, hookInfo.fileUtils.toValidFilename)
-            if (host.hookBefore(method) { param ->
-                    val name = param.args.getOrNull(0) as? String
-                    var extra = param.args.getOrNull(1) as? String
-                    val ext = param.args.getOrNull(2) as? String
-                    extra = if (extra.orEmpty().startsWith(" [mqms")) "" else extra
-                    param.result = (name + extra + ext).toValidFatFilename(MAX_NAME_BYTES)
-                }
-            ) installed++
-        }
-
-        if (allowSdCard) {
-            val owner = hookInfo.storageUtils.clazz.from(classLoader)
-            val method = host.methodOf(owner, hookInfo.storageUtils.getVolumes)
-            if (host.hookAfter(method) { param -> forceRemovableOff(param) }) installed++
-        }
-
+        val storageOwner = hookInfo.storageUtils.clazz.from(classLoader)
+        if (host.hookAfter(host.methodOf(storageOwner, hookInfo.storageUtils.getVolumes)) { param ->
+                if (prefs.getBoolean(KEY_SDCARD, false)) forceRemovableOff(param)
+            }
+        ) installed++
         if (installed > 0) Log.done("杂项：已接管 $installed 处")
         return AdapterResult.ok(installed)
     }

@@ -6,32 +6,38 @@ import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.utils.getObjectFieldOrNull
 import me.kofua.qmhelper.utils.sPrefs
+import java.util.WeakHashMap
 
 object SearchPageHook : HostFeatureHook("SearchPageHook") {
     override fun install(host: HostApi): AdapterResult {
-        val options = sPrefs.getStringSet("purify_search", null).orEmpty()
-        val hideShortcuts = "shortcuts" in options
-        val hideYuanbao = "yuanbao" in options
-        if (!hideShortcuts && !hideYuanbao) return AdapterResult.skipped()
+        val prefs = sPrefs
+        fun enabled(option: String) = option in prefs.getStringSet("purify_search", null).orEmpty()
+
+        val previousVisibility = WeakHashMap<View, Int>()
+        fun hideIfEnabled(view: View, option: String): Boolean {
+            if (!enabled(option)) {
+                previousVisibility.remove(view)?.let { view.visibility = it }
+                return false
+            }
+            previousVisibility.putIfAbsent(view, view.visibility)
+            view.visibility = View.GONE
+            return true
+        }
 
         var installed = 0
-        if (hideShortcuts && host.hookBefore(QmLocators.searchShortcuts) { param ->
+        if (host.hookBefore(QmLocators.searchShortcuts) { param ->
                 val shortcuts = param.thisObject as? View ?: return@hookBefore
-                shortcuts.visibility = View.GONE
-                param.result = null
+                if (hideIfEnabled(shortcuts, "shortcuts")) param.result = null
             }
         ) installed++
-        if (hideYuanbao) {
-            if (host.hookBefore(QmLocators.searchYuanbao) { param ->
-                    val entrance = param.thisObject
-                        ?.getObjectFieldOrNull(QmLocators.SEARCH_YUANBAO_VIEW_FIELD) as? View
-                        ?: return@hookBefore
-                    entrance.visibility = View.GONE
-                    param.result = null
-                }
-            ) installed++
-            if (host.replace(QmLocators.desktopSearchYuanbao) { null }) installed++
-        }
+        if (host.hookBefore(QmLocators.searchYuanbao) { param ->
+                val entrance = param.thisObject
+                    ?.getObjectFieldOrNull(QmLocators.SEARCH_YUANBAO_VIEW_FIELD) as? View
+                    ?: return@hookBefore
+                if (hideIfEnabled(entrance, "yuanbao")) param.result = null
+            }
+        ) installed++
+        if (enabled("yuanbao") && host.replace(QmLocators.desktopSearchYuanbao) { null }) installed++
         return AdapterResult.ok(installed)
     }
 }

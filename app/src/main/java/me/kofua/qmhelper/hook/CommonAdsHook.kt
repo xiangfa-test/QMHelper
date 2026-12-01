@@ -20,19 +20,23 @@ object CommonAdsHook : HostFeatureHook("CommonAdsHook") {
     private const val KEY = "block_common_ads"
 
     override fun install(host: HostApi): AdapterResult {
-        if (!sPrefs.getBoolean(KEY, false)) return AdapterResult.skipped()
+        val prefs = sPrefs
 
         var installed = 0
         hookInfo.adResponseData.item.forEach { item ->
             val owner = item.clazz.from(classLoader)
             item.getAds.forEach { spec ->
                 val method = host.methodOf(owner, spec)
-                if (host.hookAfter(method) { param -> filterAds(param.result) }) installed++
+                if (host.hookAfter(method) { param ->
+                    if (prefs.getBoolean(KEY, false)) filterAds(param.result)
+                }) installed++
             }
         }
         // 横幅请求直接返回空
         val bannerOwner = hookInfo.bannerManager.clazz.from(classLoader)
-        if (host.replace(host.methodOf(bannerOwner, hookInfo.bannerManager.requestAd)) { null }) installed++
+        if (host.hookBefore(host.methodOf(bannerOwner, hookInfo.bannerManager.requestAd)) {
+                if (prefs.getBoolean(KEY, false)) it.result = null
+            }) installed++
 
         if (installed > 0) Log.done("三方推广：已接管 $installed 处")
         return AdapterResult.ok(installed)

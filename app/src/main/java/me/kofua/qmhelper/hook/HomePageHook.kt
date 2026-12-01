@@ -9,7 +9,6 @@ import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.ClassLocator
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.host.HostFeatureHook
-import me.kofua.qmhelper.host.RobustReflection
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.callMethod
 import me.kofua.qmhelper.utils.getVersionCode
@@ -18,16 +17,16 @@ import me.kofua.qmhelper.utils.hookBeforeMethod
 import me.kofua.qmhelper.utils.hookAfterAllConstructors
 import me.kofua.qmhelper.utils.hookBefore
 import me.kofua.qmhelper.utils.hostPackageName
-import me.kofua.qmhelper.utils.ifNotEmpty
 import me.kofua.qmhelper.utils.sPrefs
 
 /**
  * 首页 / 「我的」页 / 播放页的各种净化项。
  *
- * 每个子功能都有自己的开关，装上一个算一个；全部关掉时整体 SKIPPED。
- * 定位失败的子功能只影响它自己，并在汇总里留下锚点。
+ * 已创建且无法可靠重建的视图在启动时处理，其余选项在宿主调用时读取。
  */
 object HomePageHook : HostFeatureHook("HomePageHook") {
+    private val prefs by lazy { sPrefs }
+
 
     /** 这几个混淆方法只在已核对的版本上存在（21.0.5.5 起）。 */
     val supportsMinePullRemoval by lazy {
@@ -58,7 +57,7 @@ object HomePageHook : HostFeatureHook("HomePageHook") {
     private fun hookSearchBarEntrances(host: HostApi): Int {
         if (!supportsMinePullRemoval) return 0
         var count = 0
-        if (sPrefs.getBoolean("hide_home_earning_entry", false)) {
+        if (prefs.getBoolean("hide_home_earning_entry", false)) {
             val owner = host.clazz(ClassLocator(
                 "com.tencent.qqmusic.ui.desktopheader.BaseDesktopHeaderNew", "首页赚钱入口",
             ))
@@ -70,8 +69,8 @@ object HomePageHook : HostFeatureHook("HomePageHook") {
         }
 
         val fields = buildList {
-            if (sPrefs.getBoolean("hide_mine_calendar_entry", false)) addAll(listOf("g", "h"))
-            if (sPrefs.getBoolean("hide_mine_skin_entry", false)) add("i")
+            if (prefs.getBoolean("hide_mine_calendar_entry", false)) addAll(listOf("g", "h"))
+            if (prefs.getBoolean("hide_mine_skin_entry", false)) add("i")
         }
         if (fields.isEmpty()) return count
         val owner = host.clazz(ClassLocator(
@@ -90,7 +89,6 @@ object HomePageHook : HostFeatureHook("HomePageHook") {
     /** 我的页顶部下拉活动入口。 */
     private fun hookMinePull(host: HostApi): Int {
         if (!supportsMinePullRemoval) return 0
-        if (!sPrefs.getBoolean("hide_mine_pull_entrance", false)) return 0
 
         val owner = host.clazz(ClassLocator(CLS_MINE_PULL, "我的页下拉入口")) ?: return 0
         val canPull = owner.declaredMethods.firstOrNull {
@@ -99,15 +97,15 @@ object HomePageHook : HostFeatureHook("HomePageHook") {
             Log.w("我的页：未定位到顶部下拉活动入口")
             return 0
         }
-        return if (host.replace(canPull) { false }) {
-            Log.done("我的页：已关闭顶部下拉活动入口")
+        return if (host.hookBefore(canPull) { if (prefs.getBoolean("hide_mine_pull_entrance", false)) it.result = false }) {
+            Log.done("我的页：已接管顶部下拉活动入口开关")
             1
         } else 0
     }
 
     /** 会员购买横条。 */
     private fun hookVipBubble(host: HostApi): Int {
-        if (!sPrefs.getBoolean("hide_vip_bubble", false)) return 0
+        if (!prefs.getBoolean("hide_vip_bubble", false)) return 0
 
         var count = 0
         val holderOwner = hookInfo.userInfoHolder.clazz.from(classLoader)
@@ -125,7 +123,7 @@ object HomePageHook : HostFeatureHook("HomePageHook") {
 
     /** 播放页直播引导 + 当前收听标签。 */
     private fun hookLiveGuide(host: HostApi): Int {
-        if (!sPrefs.getBoolean("purify_live_guide", false)) return 0
+        if (!prefs.getBoolean("purify_live_guide", false)) return 0
 
         val owner = hookInfo.topAreaDelegate.clazz.from(classLoader)
         var count = 0
@@ -150,17 +148,18 @@ object HomePageHook : HostFeatureHook("HomePageHook") {
 
     /** 播放页右上角分享引导。 */
     private fun hookShareGuide(host: HostApi): Int {
-        if (!sPrefs.getBoolean("purify_share_guide", false)) return 0
         val owner = hookInfo.topAreaDelegate.clazz.from(classLoader)
-        return if (host.replace(host.methodOf(owner, hookInfo.topAreaDelegate.showShareGuide)) { null }) 1 else 0
+        return if (host.hookBefore(host.methodOf(owner, hookInfo.topAreaDelegate.showShareGuide)) {
+            if (prefs.getBoolean("purify_share_guide", false)) it.result = null
+        }) 1 else 0
     }
 
     /** 播放页禁止上划看视频。 */
     private fun hookSlide(host: HostApi): Int {
-        if (!sPrefs.getBoolean("forbid_slide", false)) return 0
         val owner = hookInfo.playViewModel.clazz.from(classLoader)
         val method = host.methodOf(owner, hookInfo.playViewModel.setCanSlide)
         return if (host.hookBefore(method) { param ->
+                if (!prefs.getBoolean("forbid_slide", false)) return@hookBefore
                 param.args.getOrNull(0)
                     ?.callMethod(hookInfo.playViewModel.postCanSlide.name, false)
                 param.result = null
@@ -170,7 +169,7 @@ object HomePageHook : HostFeatureHook("HomePageHook") {
 
     /** 我的收藏页推广横条。 */
     private fun hookAdBar(host: HostApi): Int {
-        if (!sPrefs.getBoolean("hide_ad_bar", false)) return 0
+        if (!prefs.getBoolean("hide_ad_bar", false)) return 0
         val owner = hookInfo.adBar.clazz.from(classLoader) ?: return 0
 
         var count = 0
@@ -198,33 +197,34 @@ object HomePageHook : HostFeatureHook("HomePageHook") {
 
     /** 播放页底部提示栏。 */
     private fun hookBottomTips(host: HostApi): Int {
-        if (!sPrefs.getBoolean("block_bottom_tips", false)) return 0
         val owner = hookInfo.bottomTipController.clazz.from(classLoader)
-        return if (host.replace(host.methodOf(owner, hookInfo.bottomTipController.updateBottomTips)) { null }) 1 else 0
+        return if (host.hookBefore(host.methodOf(owner, hookInfo.bottomTipController.updateBottomTips)) {
+            if (prefs.getBoolean("block_bottom_tips", false)) it.result = null
+        }) 1 else 0
     }
 
     /** 播放页封面推广（视频/曲风）。 */
     private fun hookCoverAds(host: HostApi): Int {
-        val blockCoverAds = sPrefs.getStringSet("block_cover_ads", null) ?: setOf()
-        var count = 0
+        fun suppress(method: java.lang.reflect.Method?, key: String): Boolean =
+            host.hookBefore(method) {
+                if (key in prefs.getStringSet("block_cover_ads", null).orEmpty()) it.result = null
+            }
 
-        if (blockCoverAds.contains("video")) {
-            val owner = hookInfo.videoViewDelegate.clazz.from(classLoader)
-            if (host.replace(host.methodOf(owner, hookInfo.videoViewDelegate.onResult)) { null }) count++
-        }
-        if (blockCoverAds.contains("genre")) {
-            val genreOwner = hookInfo.genreViewDelegate.clazz.from(classLoader)
-            if (host.replace(host.methodOf(genreOwner, hookInfo.genreViewDelegate.onBind)) { null }) count++
-            val topSongOwner = hookInfo.topSongViewDelegate.clazz.from(classLoader)
-            if (host.replace(host.methodOf(topSongOwner, hookInfo.topSongViewDelegate.onBind)) { null }) count++
-        }
+        var count = 0
+        val videoOwner = hookInfo.videoViewDelegate.clazz.from(classLoader)
+        if (suppress(host.methodOf(videoOwner, hookInfo.videoViewDelegate.onResult), "video")) count++
+        val genreOwner = hookInfo.genreViewDelegate.clazz.from(classLoader)
+        if (suppress(host.methodOf(genreOwner, hookInfo.genreViewDelegate.onBind), "genre")) count++
+        val topSongOwner = hookInfo.topSongViewDelegate.clazz.from(classLoader)
+        if (suppress(host.methodOf(topSongOwner, hookInfo.topSongViewDelegate.onBind), "genre")) count++
         return count
     }
 
     /** 播放页音乐人关注提醒。 */
     private fun hookUserGuide(host: HostApi): Int {
-        if (!sPrefs.getBoolean("block_user_guide", false)) return 0
         val owner = hookInfo.userGuideViewDelegate.clazz.from(classLoader)
-        return if (host.replace(host.methodOf(owner, hookInfo.userGuideViewDelegate.showUserGuide)) { null }) 1 else 0
+        return if (host.hookBefore(host.methodOf(owner, hookInfo.userGuideViewDelegate.showUserGuide)) {
+            if (prefs.getBoolean("block_user_guide", false)) it.result = null
+        }) 1 else 0
     }
 }

@@ -7,6 +7,8 @@ import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.utils.sPrefs
 
 object PlayerTopEntrancesHook : HostFeatureHook("PlayerTopEntrancesHook") {
+    private val prefs by lazy { sPrefs }
+
     const val PREF_HIDE_EARNING = "hide_player_earning_entry"
     const val PREF_HIDE_SKIN = "hide_player_skin_entry"
 
@@ -14,14 +16,13 @@ object PlayerTopEntrancesHook : HostFeatureHook("PlayerTopEntrancesHook") {
 
     override fun install(host: HostApi): AdapterResult {
         if (!isSupported()) return AdapterResult.skipped()
-        val hideEarning = sPrefs.getBoolean(PREF_HIDE_EARNING, false)
-        val hideSkin = sPrefs.getBoolean(PREF_HIDE_SKIN, false)
-        if (!hideEarning && !hideSkin) return AdapterResult.skipped()
-
         var installed = 0
-        // L5 只处理 EARNING_MODE，共用容器里的听歌计时等入口由其他分支处理。
-        if (hideEarning && host.replace(QmLocators.playerEarningEntrance) { false }) installed++
-        if (hideSkin) installed += hideSkinEntrance(host)
+        // 只拦赚钱分支，共用容器里的其他入口保持由宿主处理。
+        if (host.hookBefore(QmLocators.playerEarningEntrance) {
+                if (prefs.getBoolean(PREF_HIDE_EARNING, false)) it.result = false
+            }
+        ) installed++
+        installed += hideSkinEntrance(host)
         return AdapterResult.ok(installed)
     }
 
@@ -30,6 +31,7 @@ object PlayerTopEntrancesHook : HostFeatureHook("PlayerTopEntrancesHook") {
         val animation = host.method(QmLocators.playerSkinGuide)
         return QmLocators.playerSkinUpdates.count { update ->
             host.hookAfter(update) { param ->
+                if (!prefs.getBoolean(PREF_HIDE_SKIN, false)) return@hookAfter
                 val delegate = param.thisObject ?: return@hookAfter
                 (entry.invoke(delegate) as? View)?.visibility = View.GONE
                 (animation?.invoke(delegate) as? View)?.visibility = View.GONE
