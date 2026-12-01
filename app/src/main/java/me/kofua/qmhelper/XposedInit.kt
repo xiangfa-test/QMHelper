@@ -168,6 +168,8 @@ class XposedInit : XposedModule() {
             HomePageHook,
             MusicPetHook,
             PlayerTopEntrancesHook,
+            AdPageHook,
+            VipPromoHook,
             CgiHook,
             SearchPageHook,
             CopyHook,

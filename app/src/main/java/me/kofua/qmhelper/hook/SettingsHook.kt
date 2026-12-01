@@ -37,11 +37,28 @@ import java.util.TimeZone
  */
 object SettingsHook : HostFeatureHook("SettingsHook") {
 
+    /**
+     * 「更多」页默认隐藏的条目：推广、活动和隐私清单类。
+     *
+     * 用户第一次进模块设置前就按这套默认值净化；在面板里取消勾选后以面板结果为准。
+     */
+    val MORE_PAGE_DEFAULT_HIDDEN: Set<String> = linkedSetOf(
+        "top:音乐宠物",
+        "音乐宠物",
+        "青少年模式",
+        "小游戏中心",
+        "top:歌曲加热",
+        "歌曲加热",
+        "第三方信息共享清单",
+        "已收集个人信息清单",
+        "QQ音乐隐私保护指引摘要",
+    )
+
     private const val CLS_TOP_ENTRANCE = "com.tencent.qqmusic.fragment.morefeatures.ui.TopEntranceView"
 
     private val purifyRedDots by lazy { sPrefs.getBoolean("purify_red_dots", false) }
     private val purifyMoreItems by lazy {
-        sPrefs.getStringSet("purify_more_items", null) ?: setOf()
+        sPrefs.getStringSet("purify_more_items", null) ?: MORE_PAGE_DEFAULT_HIDDEN
     }
     private val settingPack = SettingPack()
 
@@ -259,7 +276,7 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
         val changed = settings.removeAll { entry ->
             val title = entry?.getObjectFieldOrNull("titleText") as? String
             title != entryTitle && when (title) {
-                "未成年模式" -> "青少年模式" in purifyMoreItems
+                "未成年模式", "未成年人模式" -> "青少年模式" in purifyMoreItems
                 "铃声专区" -> "百变彩铃" in purifyMoreItems
                 else -> title in purifyMoreItems
             }

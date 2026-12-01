@@ -165,6 +165,10 @@
     <string name="prefs_hide_song_list_guide_summary">作用于自建歌单区，是否显示由 QQ 音乐的实验配置决定。</string>
     <string name="prefs_hide_player_earning_entry_title">隐藏赚钱入口</string>
     <string name="prefs_hide_player_skin_entry_title">隐藏换肤入口</string>
+    <string name="prefs_block_ad_page_title">屏蔽广告页面</string>
+    <string name="prefs_block_ad_page_summary">拦截「看广告免费听」这类全屏激励视频和广告落地页，打开即关闭</string>
+    <string name="prefs_hide_vip_weak_reminder_title">屏蔽会员弱提醒</string>
+    <string name="prefs_hide_vip_weak_reminder_summary">不再弹出播放页的「豪华绿钻专属特惠」等会员推广卡片</string>
     <string name="prefs_hide_music_pet_title">隐藏音乐宠物</string>
     <string name="prefs_hide_music_pet_summary">隐藏领养盆栽入口和 3D 播放样式中的宠物。重新打开播放页后生效。</string>
     <string name="prefs_disable_lock_screen_title">强制关闭锁屏图片</string>

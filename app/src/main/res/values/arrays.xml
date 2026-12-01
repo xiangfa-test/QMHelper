@@ -35,6 +35,14 @@
         <item>成就勋章（顶部）</item>
         <item>歌曲加热（顶部）</item>
         <item>星光农场（顶部）</item>
+        <item>音乐宠物（顶部卡片）</item>
+        <item>音乐宠物</item>
+        <item>未成年人模式</item>
+        <item>小游戏中心</item>
+        <item>歌曲加热</item>
+        <item>第三方信息共享清单</item>
+        <item>已收集个人信息清单</item>
+        <item>QQ音乐隐私保护指引摘要</item>
     </string-array>
     <string-array name="more_items_values" translatable="false">
         <item>音乐推</item>
@@ -54,6 +62,14 @@
         <item>top:成就勋章</item>
         <item>top:歌曲加热</item>
         <item>top:星光农场</item>
+        <item>top:音乐宠物</item>
+        <item>音乐宠物</item>
+        <item>青少年模式</item>
+        <item>小游戏中心</item>
+        <item>歌曲加热</item>
+        <item>第三方信息共享清单</item>
+        <item>已收集个人信息清单</item>
+        <item>QQ音乐隐私保护指引摘要</item>
     </string-array>
 
     <array name="purify_search_entries">

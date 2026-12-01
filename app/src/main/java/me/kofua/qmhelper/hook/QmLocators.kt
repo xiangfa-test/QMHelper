@@ -126,6 +126,29 @@ object QmLocators {
         "j7", emptyList(), "3D 场景宠物状态序号",
     )
 
+    // 广告页面与会员推广
+    val rewardAdActivity = ClassLocator(
+        "com.tencent.qqmusic.business.ad.reward.QQMusicRewardADActivity",
+        "激励视频广告页（看广告免费听）",
+    )
+    val gdtLandingPageActivity = ClassLocator(
+        "com.tencent.qqmusic.activity.GDTLandingPageWebViewActivity",
+        "广点通广告落地页",
+    )
+
+    /** 播放页会员弱提醒的 delegate，`showDialogIfReady` 决定是否弹出推广卡片。 */
+    val vipWeakReminderDelegate = "com.tencent.qqmusic.business.playernew.view.cj"
+    const val VIP_WEAK_REMINDER_METHOD = "p2"
+    val vipWeakReminderParams = listOf(
+        "com.tencent.qqmusic.business.playernew.view.bi",
+        String::class.java,
+        "android.view.View",
+        "android.view.View",
+        "android.view.View",
+        "android.view.View",
+        "com.tme.qqmusic.knative.data.KuiklyRouterInfo",
+    )
+
     val searchShortcuts = MethodLocator(
         "com.tencent.qqmusic.fragment.search.view.SearchFunctionView",
         "setData", listOf(List::class.java), "搜索页快捷入口",

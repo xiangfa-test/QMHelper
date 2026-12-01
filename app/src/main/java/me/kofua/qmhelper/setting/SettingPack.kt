@@ -14,10 +14,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.kofua.qmhelper.BuildConfig
 import me.kofua.qmhelper.R
+import me.kofua.qmhelper.hook.AdPageHook
 import me.kofua.qmhelper.hook.FeatureAvailability
 import me.kofua.qmhelper.hook.HomePageHook
 import me.kofua.qmhelper.hook.HookReporter
 import me.kofua.qmhelper.hook.PlayerTopEntrancesHook
+import me.kofua.qmhelper.hook.SettingsHook
+import me.kofua.qmhelper.hook.VipPromoHook
 import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.ui.ModuleSettingsDialog
 import me.kofua.qmhelper.utils.*
@@ -205,6 +208,20 @@ class SettingPack {
             R.string.prefs_hide_music_pet_summary,
             defValue = true,
         )?.let { add(it) }
+        add(switchWithNotice(
+            AdPageHook.PREF_BLOCK_AD_PAGE,
+            R.string.prefs_block_ad_page_title,
+            R.string.prefs_player_reopen_required,
+            R.string.prefs_block_ad_page_summary,
+            defValue = true,
+        ))
+        add(switchWithNotice(
+            VipPromoHook.PREF_HIDE_VIP_REMINDER,
+            R.string.prefs_hide_vip_weak_reminder_title,
+            R.string.prefs_player_reopen_required,
+            R.string.prefs_hide_vip_weak_reminder_summary,
+            defValue = true,
+        ))
         Setting.switch(
             R.string.prefs_global_light_effect_title,
             isSwitchOn = { !qmSp.getBoolean("KEY_GLOBAL_LIGHT_EFFECT_SWITCH", true) },
@@ -516,7 +533,8 @@ class SettingPack {
     }
 
     private fun onPurifyMorePageClicked() {
-        val checkedItemIds = sPrefs.getStringSet("purify_more_items", null) ?: setOf()
+        val checkedItemIds =
+            sPrefs.getStringSet("purify_more_items", null) ?: SettingsHook.MORE_PAGE_DEFAULT_HIDDEN
         val items = stringArray(R.array.more_items_entries)
         val itemIds = stringArray(R.array.more_items_values)
         showMultiChoiceDialog(items, itemIds, checkedItemIds) {
