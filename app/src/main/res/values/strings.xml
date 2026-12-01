@@ -5,11 +5,9 @@
     <string name="settings_title">Q音助手设置</string>
     <string name="back">返回</string>
     <string name="reboot_host">重启客户端</string>
-    <string name="reboot_host_summary">配置修改后重启客户端才会生效</string>
     <string name="pls_reboot_host">导入成功，是否立即重启客户端使之生效？</string>
     <string name="prefs_category_main">主要功能</string>
-    <string name="prefs_purify_splash_title">净化开屏页面</string>
-    <string name="prefs_purify_splash_summary">去除客户端启动时的推广</string>
+    <string name="prefs_purify_splash_title">移除开屏推广</string>
     <string name="prefs_category_backup">备份与还原</string>
     <string name="prefs_export_title">导出配置</string>
     <string name="prefs_import_title">导入配置</string>
@@ -49,15 +47,13 @@
     <string name="prefs_purify_home_top_tab_title">净化首页顶部标签</string>
     <string name="prefs_purify_red_dots_title">净化红点</string>
     <string name="prefs_purify_red_dots_summary">更多及设置页面不显示红点</string>
-    <string name="prefs_purify_more_items_title">净化更多页面</string>
-    <string name="prefs_purify_more_items_summary">更多页面选择需要移除的项</string>
+    <string name="prefs_purify_more_items_title">隐藏「更多」页面入口</string>
     <string name="prefs_hide_vip_bubble_title">隐藏会员购买横条</string>
     <string name="prefs_hide_vip_bubble_summary">日推及我的页面隐藏会员购买横条</string>
     <string name="prefs_hide_mine_pull_entrance_title">隐藏我的页下拉入口</string>
     <string name="prefs_purify_live_guide_title">屏蔽直播入口</string>
     <string name="prefs_purify_live_guide_summary">屏蔽播放页的直播引导和当前收听标签</string>
-    <string name="prefs_forbid_slide_title">禁止上划查看视频</string>
-    <string name="prefs_forbid_slide_summary">播放页禁止上划查看视频</string>
+    <string name="prefs_forbid_slide_title">禁止播放页上划看视频</string>
     <string name="tips_title">Q音助手提示</string>
     <string name="tips_open_clean_mode">设置里开启简洁模式配合食用更佳哟！</string>
     <string name="go_to_mode_setting">前往设置</string>
@@ -76,10 +72,8 @@
     <string name="latest_release_url" translatable="false">https://github.com/xiangfa-test/QMHelper/releases/latest</string>
     <string name="update_url" translatable="false">https://github.com/xiangfa-test/QMHelper/releases/tag/%1$s</string>
     <string name="prefs_author_title">作者</string>
-    <string name="prefs_author_summary">原作者与维护者</string>
     <string name="repo_url" translatable="false">https://github.com/zjns/QMHelper</string>
-    <string name="prefs_tg_channel_title">TG频道</string>
-    <string name="prefs_tg_channel_summary">查看原作者与维护者的频道</string>
+    <string name="prefs_tg_channel_title">Telegram 频道</string>
     <string name="tg_url" translatable="false">https://t.me/bb_show</string>
     <string name="author_original">原作者 · Kofua（zjns）</string>
     <string name="author_maintainer">维护者 · xiangfa-test</string>
@@ -90,13 +84,10 @@
     <string name="tg_maintainer_url" translatable="false">https://t.me/xiangfa_channel</string>
     <string name="tg_maintainer_second_url" translatable="false">https://t.me/onelazyfish</string>
     <string name="prefs_block_live_title">移除首页直播版块</string>
-    <string name="prefs_block_live_summary">移除首页推荐流中的直播版块。重启 QQ 音乐后生效。</string>
     <string name="prefs_purify_search_title">净化搜索</string>
-    <string name="prefs_hide_ad_bar_title">隐藏推广横条</string>
-    <string name="prefs_hide_ad_bar_summary">我的收藏页面隐藏推广横条</string>
+    <string name="prefs_hide_ad_bar_title">隐藏收藏页推广横条</string>
     <string name="prefs_category_hidden">隐藏功能</string>
     <string name="prefs_hidden_title">启用隐藏功能</string>
-    <string name="prefs_hidden_summary">所有隐藏功能仅供学习交流，请低调使用</string>
     <string name="hidden_enabled">已开启隐藏功能，重启客户端后生效</string>
     <string name="hidden_disabled">已关闭隐藏功能，重启客户端后生效</string>
     <string name="hidden_remain_click_count">再按%1$d次开启隐藏功能</string>
@@ -113,12 +104,9 @@
     <string name="no">否</string>
     <string name="single_decrypt_success">[%1$d/%2$d] %3$s 解密成功</string>
     <string name="single_decrypt_failed">[%1$d/%2$d] %3$s 解密失败</string>
-    <string name="prefs_block_bottom_tips_title">屏蔽底部提示栏</string>
-    <string name="prefs_block_bottom_tips_summary">屏蔽播放页底部提示栏</string>
-    <string name="prefs_block_cover_ads_title">屏蔽封面推广</string>
-    <string name="prefs_block_cover_ads_summary">屏蔽播放页封面各种推广</string>
-    <string name="prefs_block_user_guide_title">屏蔽关注提醒</string>
-    <string name="prefs_block_user_guide_summary">屏蔽播放页音乐人关注提醒</string>
+    <string name="prefs_block_bottom_tips_title">屏蔽播放页底部提示栏</string>
+    <string name="prefs_block_cover_ads_title">屏蔽播放页封面推广</string>
+    <string name="prefs_block_user_guide_title">屏蔽播放页音乐人关注提醒</string>
     <string name="prefs_copy_enhance_title">长按自由复制</string>
     <string name="prefs_copy_enhance_summary">长按评论/专辑简介/专辑详情弹出自由选择对话框</string>
     <string name="copy_enhance">自由复制</string>
@@ -127,11 +115,9 @@
     <string name="copy_all">复制全部</string>
     <string name="copy_success">复制成功</string>
     <string name="prefs_block_comment_banners_title">屏蔽评论页顶部横幅</string>
-    <string name="prefs_block_comment_banners_summary">屏蔽评论页顶部推广横幅</string>
     <string name="prefs_remove_comment_recommend_title">移除评论列表推荐</string>
     <string name="prefs_remove_comment_recommend_summary">移除评论列表直播等推荐内容</string>
-    <string name="prefs_remove_mine_kol_title">移除创作中心</string>
-    <string name="prefs_remove_mine_kol_summary">我的页面移除创作者中心</string>
+    <string name="prefs_remove_mine_kol_title">移除「我的」页创作中心</string>
     <string name="prefs_category_misc">杂项</string>
     <string name="prefs_fix_song_filename_title">修正歌曲下载文件名</string>
     <string name="prefs_fix_song_filename_summary">歌曲下载文件名移除mqms后缀，长度限制增大到250</string>
@@ -143,20 +129,18 @@
     <string name="prefs_purify_share_guide_summary">隐藏播放页右上角分享引导动画图标</string>
     <string name="prefs_block_common_ads_title">屏蔽所有三方推广</string>
     <string name="prefs_block_common_ads_summary">屏蔽所有带有标记的三方推广，涵盖轮播图、播放页封面、锁屏页等</string>
-    <string name="prefs_global_light_effect_title">禁用律动光效</string>
-    <string name="prefs_global_light_effect_summary">禁用播放页律动光效</string>
+    <string name="prefs_global_light_effect_title">禁用播放页律动光效</string>
     <string name="prefs_unlock_theme_title">解锁所有装扮</string>
     <string name="prefs_daily_sign_in_title">金币中心自动签到</string>
     <string name="prefs_daily_sign_in_summary">QQ 音乐启动后在后台签到，领取金币中心的普通签到奖励</string>
     <string name="prefs_vip_station_sign_in_title">会员星动福利站自动签到</string>
-    <string name="prefs_vip_station_sign_in_summary">启动后检查今日签到状态，未签到时自动签到</string>
     <string name="vip_station_sign_in_success">会员星动福利站签到完成</string>
     <string name="prefs_unlock_font_title">解锁所有字体</string>
     <string name="prefs_unlock_font_summary">解锁所有歌词及歌词海报字体</string>
     <string name="prefs_unlock_lyric_kinetic_title">解锁所有歌词动效</string>
     <string name="prefs_hide_song_list_guide_title">隐藏“新建/导入歌单”引导</string>
-    <string name="prefs_hide_song_list_guide_summary">通过强制指定AB实验策略隐藏我的页面自建歌单“新建/导入歌单”引导项，可能失效</string>
+    <string name="prefs_hide_song_list_guide_summary">作用于「我的」页的自建歌单区，依赖客户端实验配置。</string>
     <string name="prefs_disable_lock_screen_title">强制关闭锁屏图片</string>
-    <string name="prefs_disable_lock_screen_summary">让「锁屏图片设置 → 使用QQ音乐锁屏」永远保持关闭：拦截开启写入并强制读回关闭状态，QQ音乐不会再接管锁屏图片</string>
+    <string name="prefs_disable_lock_screen_summary">将「使用 QQ 音乐锁屏」保持关闭，避免客户端自行恢复该设置。</string>
     <string name="module_entry_summary">模块设置（去广告 / 净化界面 / 复制歌词等）</string>
 </resources>

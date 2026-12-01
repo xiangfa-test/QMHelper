@@ -63,7 +63,6 @@ class SettingPack {
         add(Setting.switch(
             "vip_station_sign_in",
             R.string.prefs_vip_station_sign_in_title,
-            R.string.prefs_vip_station_sign_in_summary,
         ))
 
         Setting.category(R.string.prefs_category_purify)
@@ -71,7 +70,6 @@ class SettingPack {
         Setting.switch(
             "purify_splash",
             R.string.prefs_purify_splash_title,
-            R.string.prefs_purify_splash_summary,
         )?.let { add(it) }
         Setting.button(
             R.string.prefs_purify_home_top_tab_title,
@@ -85,7 +83,6 @@ class SettingPack {
         )?.let { add(it) }
         Setting.button(
             R.string.prefs_purify_more_items_title,
-            R.string.prefs_purify_more_items_summary,
         ) {
             onPurifyMorePageClicked()
         }?.let { add(it) }
@@ -120,12 +117,10 @@ class SettingPack {
         Setting.switch(
             "forbid_slide",
             R.string.prefs_forbid_slide_title,
-            R.string.prefs_forbid_slide_summary,
         )?.let { add(it) }
         Setting.switch(
             "block_live",
             R.string.prefs_block_live_title,
-            R.string.prefs_block_live_summary,
         )?.let { add(it) }
         Setting.button(R.string.prefs_purify_search_title) {
             onPurifySearchClicked()
@@ -133,28 +128,23 @@ class SettingPack {
         Setting.switch(
             "hide_ad_bar",
             R.string.prefs_hide_ad_bar_title,
-            R.string.prefs_hide_ad_bar_summary,
         )?.let { add(it) }
         Setting.switch(
             "block_bottom_tips",
             R.string.prefs_block_bottom_tips_title,
-            R.string.prefs_block_bottom_tips_summary,
         )?.let { add(it) }
         Setting.button(
             R.string.prefs_block_cover_ads_title,
-            R.string.prefs_block_cover_ads_summary
         ) {
             onBlockCoverAdsClicked()
         }?.let { add(it) }
         Setting.switch(
             "block_user_guide",
             R.string.prefs_block_user_guide_title,
-            R.string.prefs_block_user_guide_summary,
         )?.let { add(it) }
         Setting.switch(
             "block_comment_banners",
             R.string.prefs_block_comment_banners_title,
-            R.string.prefs_block_comment_banners_summary,
         )?.let { add(it) }
         Setting.switch(
             "remove_comment_recommend",
@@ -164,7 +154,6 @@ class SettingPack {
         Setting.switch(
             "remove_mine_kol",
             R.string.prefs_remove_mine_kol_title,
-            R.string.prefs_remove_mine_kol_summary,
         )?.let { add(it) }
         Setting.switch(
             "purify_share_guide",
@@ -178,7 +167,6 @@ class SettingPack {
         )?.let { add(it) }
         Setting.switch(
             R.string.prefs_global_light_effect_title,
-            R.string.prefs_global_light_effect_summary,
             isSwitchOn = { !qmSp.getBoolean("KEY_GLOBAL_LIGHT_EFFECT_SWITCH", true) },
             onSwitchChanged = { enabled ->
                 qmSp.edit { putBoolean("KEY_GLOBAL_LIGHT_EFFECT_SWITCH", !enabled) }
@@ -226,7 +214,6 @@ class SettingPack {
                 ?.let { add(it) }
             Setting.switch(
                 R.string.prefs_hidden_title,
-                R.string.prefs_hidden_summary,
                 isSwitchOn = { sPrefs.getBoolean("hidden", false) },
                 onSwitchChanged = { enabled ->
                     sPrefs.edit { putBoolean("hidden", enabled) }
@@ -321,7 +308,6 @@ class SettingPack {
         }?.let { add(it) }
         Setting.button(
             R.string.reboot_host,
-            R.string.reboot_host_summary,
         ) {
             activity?.let { restartApplication(it) }
         }?.let { add(it) }
@@ -352,13 +338,11 @@ class SettingPack {
         }?.let { add(it) }
         Setting.button(
             R.string.prefs_author_title,
-            R.string.prefs_author_summary
         ) {
             onAuthorClicked()
         }?.let { add(it) }
         Setting.button(
             R.string.prefs_tg_channel_title,
-            R.string.prefs_tg_channel_summary
         ) {
             onTGChannelClicked()
         }?.let { add(it) }
