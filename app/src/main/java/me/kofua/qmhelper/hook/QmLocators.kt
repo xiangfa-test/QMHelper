@@ -98,6 +98,31 @@ object QmLocators {
         "打开宿主内路由",
     )
 
+    // 首页推荐流的自动刷新来源
+    const val HOME_FEED_REFRESH_HOST_VERSION = 7758
+    private const val HOME_FEED_FRAME = "com.tencent.qqmusic.modular.module.musichall.frames.k3"
+    private const val HOST_MESSAGE = "com.tencent.qqmusic.business.message.h"
+    val homeFeedCrossDayRefresh = MethodLocator(
+        "com.tencent.qqmusic.abtest.abtester.RecommendCrossDayRefreshABTester",
+        "isCrossDayRefreshEnabled", emptyList(), "首页跨天刷新",
+    )
+    val homeFeedSwitchToRecommendations = MethodLocator(
+        "com.tencent.qqmusic.fragment.mainpage.MainDesktopFragment",
+        "switch2RecTab", listOf("boolean"), "返回首页推荐时的刷新标志",
+    )
+    val homeFeedAdRefresh = MethodLocator(
+        HOME_FEED_FRAME, "X6", emptyList(), "首页背景广告触发的模拟刷新",
+    )
+    val homeFeedRadioRefresh = MethodLocator(
+        HOME_FEED_FRAME, "Y6", emptyList(), "首页有声播放触发的自动刷新",
+    )
+    const val HOME_FEED_RADIO_REFRESH_PENDING = "K0"
+    val homeFeedMessage = MethodLocator(
+        HOME_FEED_FRAME, "onEventMainThread", listOf(HOST_MESSAGE), "首页推荐刷新事件",
+    )
+    val homeFeedMessageType = MethodLocator(HOST_MESSAGE, "a", emptyList(), "宿主消息类型")
+    const val HOME_FEED_SEARCH_REFRESH_MESSAGE = 0x13029 // MSG_USER_DO_SEARCH
+
     // 播放页与搜索页净化
     const val PLAYER_TOP_ENTRANCES_HOST_VERSION = 7758
 

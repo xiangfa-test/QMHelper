@@ -16,6 +16,7 @@ import me.kofua.qmhelper.BuildConfig
 import me.kofua.qmhelper.R
 import me.kofua.qmhelper.hook.AdPageHook
 import me.kofua.qmhelper.hook.FeatureAvailability
+import me.kofua.qmhelper.hook.HomeFeedRefreshHook
 import me.kofua.qmhelper.hook.HomePageHook
 import me.kofua.qmhelper.hook.HookReporter
 import me.kofua.qmhelper.hook.PlayerTopEntrancesHook
@@ -80,6 +81,13 @@ class SettingPack {
             onPurifyHomeTopTabClicked()
         })
         add(Setting.switch("block_live", R.string.prefs_block_live_title))
+        if (HomeFeedRefreshHook.isSupported()) {
+            add(Setting.switch(
+                HomeFeedRefreshHook.PREF_DISABLE_AUTO_REFRESH,
+                R.string.prefs_disable_home_auto_refresh_title,
+                R.string.prefs_disable_home_auto_refresh_summary,
+            ))
+        }
         if (VipPromoHook.supportsHomeBanner()) {
             add(Setting.switch(
                 VipPromoHook.PREF_HIDE_HOME_VIP_BANNER,
