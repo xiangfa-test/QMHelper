@@ -80,6 +80,14 @@ class SettingPack {
             onPurifyHomeTopTabClicked()
         })
         add(Setting.switch("block_live", R.string.prefs_block_live_title))
+        if (VipPromoHook.supportsHomeBanner()) {
+            add(Setting.switch(
+                VipPromoHook.PREF_HIDE_HOME_VIP_BANNER,
+                R.string.prefs_hide_home_vip_banner_title,
+                R.string.prefs_hide_home_vip_banner_summary,
+                defValue = true,
+            ))
+        }
         if (HomePageHook.supportsMinePullRemoval) {
             add(restartSwitch("hide_home_earning_entry", R.string.prefs_hide_home_earning_entry_title))
         }

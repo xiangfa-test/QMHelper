@@ -6,30 +6,50 @@ import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.host.MethodLocator
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.sPrefs
+import java.util.concurrent.atomic.AtomicBoolean
 
-/**
- * 会员推广：播放页的会员弱提醒（「豪华绿钻专属特惠」这类卡片/弹窗）。
- *
- * 宿主在 `[showDialogIfReady]` 里决定是否弹出提醒，直接把这一步拦掉就不再构建推广页面。
- */
+/** 首页推荐流的会员推广卡片，以及播放页的会员弱提醒。 */
 object VipPromoHook : HostFeatureHook("VipPromoHook") {
 
     const val PREF_HIDE_VIP_REMINDER = "hide_vip_weak_reminder"
+    const val PREF_HIDE_HOME_VIP_BANNER = "hide_home_vip_banner"
+
+    private val homeBannerBlocked = AtomicBoolean(false)
+
+    fun supportsHomeBanner() = HostProfile.hostVersionCode == QmLocators.HOME_VIP_BANNER_HOST_VERSION
 
     override fun install(host: HostApi): AdapterResult {
-        if (!sPrefs.getBoolean(PREF_HIDE_VIP_REMINDER, true)) return AdapterResult.skipped()
+        val prefs = sPrefs
+        val homeSupported = supportsHomeBanner()
+        val hidePlayerReminder = prefs.getBoolean(PREF_HIDE_VIP_REMINDER, true)
+        if (!homeSupported && !hidePlayerReminder) return AdapterResult.skipped()
 
-        val method = host.method(
+        var installed = 0
+        if (homeSupported && host.hookBefore(QmLocators.homeVipBannerPlacement) { param ->
+                if (prefs.getBoolean(PREF_HIDE_HOME_VIP_BANNER, true)) {
+                    // 首次插入和刷新时重新定位都把 null 视为未找到可插入的位置。
+                    param.result = null
+                    if (homeBannerBlocked.compareAndSet(false, true)) {
+                        Log.done("会员推广：已拦截首页会员推广卡片")
+                    }
+                }
+            }
+        ) installed++
+
+        if (hidePlayerReminder && blockPlayerReminder(host)) installed++
+        return if (installed > 0) AdapterResult.ok(installed) else AdapterResult.failed("会员推广锚点未安装")
+    }
+
+    private fun blockPlayerReminder(host: HostApi): Boolean {
+        val installed = host.replace(
             MethodLocator(
                 QmLocators.vipWeakReminderDelegate,
                 QmLocators.VIP_WEAK_REMINDER_METHOD,
                 QmLocators.vipWeakReminderParams,
                 "播放页会员弱提醒",
             ),
-        )
-        if (method == null) return AdapterResult.failed("会员弱提醒锚点缺失")
-        if (!host.replace(method) { null }) return AdapterResult.failed("会员弱提醒 hook 安装失败")
-        Log.done("会员推广：已屏蔽播放页会员弱提醒")
-        return AdapterResult.ok(1)
+        ) { null }
+        if (installed) Log.done("会员推广：已屏蔽播放页会员弱提醒")
+        return installed
     }
 }

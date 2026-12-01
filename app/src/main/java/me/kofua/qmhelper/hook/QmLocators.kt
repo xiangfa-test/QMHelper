@@ -136,6 +136,14 @@ object QmLocators {
         "广点通广告落地页",
     )
 
+    const val HOME_VIP_BANNER_HOST_VERSION = 7758
+    val homeVipBannerPlacement = MethodLocator(
+        "com.tencent.qqmusic.modular.module.musichall.views.viewholders.cell.VipBannerAdViewHolder\$a",
+        "c",
+        listOf("com.tencentmusic.ad.integration.nativead.TMENativeAdAsset", List::class.java),
+        "首页会员推广卡片位置",
+    )
+
     /** 播放页会员弱提醒的 delegate，`showDialogIfReady` 决定是否弹出推广卡片。 */
     val vipWeakReminderDelegate = "com.tencent.qqmusic.business.playernew.view.cj"
     const val VIP_WEAK_REMINDER_METHOD = "p2"
