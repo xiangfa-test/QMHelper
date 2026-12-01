@@ -57,8 +57,62 @@ class HostApi(val classLoader: ClassLoader?) {
         return runCatching {
             owner.hookAllConstructors(hooker).count { it != null }
         }.onFailure {
-            Log.w("HostApi：hookAllConstructors ${locator.anchor} 失败 ${it.message}")
+            Log.w("HostApi：hookAllConstructors ${locator.anchor} 失败  ${it.message}")
         }.getOrDefault(0)
+    }
+
+    // ------------------------------------------------------------------ 直接给 Method / Class
+
+    /** 前置 hook（已经拿到 Method 的场合，比如 DexKit 解析出来的）。 */
+    fun hookBefore(method: Method?, hooker: Hooker): Boolean {
+        if (method == null) return false
+        return runCatching { method.hookBefore(hooker) != null }
+            .onFailure { Log.w("HostApi：hookBefore ${method.name} 失败 ${it.message}") }
+            .getOrDefault(false)
+    }
+
+    /** 后置 hook。 */
+    fun hookAfter(method: Method?, hooker: Hooker): Boolean {
+        if (method == null) return false
+        return runCatching { method.hookAfter(hooker) != null }
+            .onFailure { Log.w("HostApi：hookAfter ${method.name} 失败 ${it.message}") }
+            .getOrDefault(false)
+    }
+
+    /** 直接替换返回值。 */
+    fun replace(method: Method?, replacer: Replacer): Boolean {
+        if (method == null) return false
+        return runCatching { method.replace(replacer) != null }
+            .onFailure { Log.w("HostApi：replace ${method.name} 失败 ${it.message}") }
+            .getOrDefault(false)
+    }
+
+    /** 按条件批量挂前置 hook（如「所有返回 SplashShowType 的方法」）；返回装上的数量。 */
+    fun hookBeforeAll(owner: Class<*>?, filter: (Method) -> Boolean, hooker: Hooker): Int {
+        if (owner == null) return 0
+        var installed = 0
+        for (method in owner.declaredMethods) {
+            if (!filter(method)) continue
+            if (hookBefore(method, hooker)) installed++
+        }
+        return installed
+    }
+
+    /**
+     * 用 DexKit 解析好的 [me.kofua.qmhelper.data.Method] 描述去找方法。
+     *
+     * 找不到时按「类可能变、方法签名可能变」记 METHOD_NOT_FOUND，锚点带上名字和参数个数。
+     */
+    fun methodOf(owner: Class<*>?, spec: me.kofua.qmhelper.data.Method): Method? {
+        if (owner == null) return null
+        val found = me.kofua.qmhelper.utils.findMethodExactOrNull(owner, spec.name, *spec.paramTypes)
+        if (found == null) {
+            HookReporter.noteMiss(
+                HookStatus.METHOD_NOT_FOUND,
+                "${owner.name}#${spec.name}(${spec.paramTypes.joinToString(", ")})",
+            )
+        }
+        return found
     }
 }
 
