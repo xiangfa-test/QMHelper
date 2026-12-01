@@ -1,14 +1,19 @@
 package me.kofua.qmhelper.hook
 
 import me.kofua.qmhelper.BuildConfig
+import me.kofua.qmhelper.from
 import me.kofua.qmhelper.hookInfo
+import me.kofua.qmhelper.host.AdapterResult
+import me.kofua.qmhelper.host.HostApi
+import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.qmPackage
 import me.kofua.qmhelper.utils.*
 import org.json.JSONArray
 import org.json.JSONObject
 
-object CgiHook : BaseHook {
-    override fun install() {
+object CgiHook : HostFeatureHook("CgiHook") {
+
+    override fun install(host: HostApi): AdapterResult {
         val hidden = sPrefs.getBoolean("hidden", false)
         val blockLive = sPrefs.getBoolean("block_live", false)
         val purifySearch = sPrefs.getStringSet("purify_search", null) ?: setOf()
@@ -22,17 +27,15 @@ object CgiHook : BaseHook {
         val blockCommonAds = sPrefs.getBoolean("block_common_ads", false)
         val purifyRedDots = sPrefs.getBoolean("purify_red_dots", false)
         val hideSongListGuide = sPrefs.getBoolean("hide_song_list_guide", false)
-        val dumpAdCgi = sPrefs.getBoolean("dump_ad_cgi", false)
+        // 记录开关由 AdCgiDump 自己管（启动时按偏好开一份会话文件），这里实时读状态
 
-        hookInfo.jsonRespParser.hookBeforeMethod({ parseModuleItem }) out@{ param ->
+        val owner = hookInfo.jsonRespParser.clazz.from(classLoader)
+        val method = host.methodOf(owner, hookInfo.jsonRespParser.parseModuleItem)
+        val installed = if (host.hookBefore(method) out@{ param ->
             val path = param.args[1] as? String
-            if (dumpAdCgi && path != null) {
-                // 调试用：带广告/Banner 字段的响应完整打出来，其余接口只打路径+开头，
-                // 这样「我的」页这种服务端驱动的运营位也能看出是哪个接口给的。
-                val json = param.args[2]?.toString() ?: ""
-                val interesting = json.contains("musicadtype", true) || json.contains("banner", true) ||
-                    json.contains("promotion", true) || json.contains("\"ad\"", true)
-                Log.d("广告CGI${if (interesting) "*" else ""} [$path] ${json.take(if (interesting) 1500 else 200)}")
+            if (AdCgiDump.recording && path != null) {
+                // 记录到内存缓冲（设置里点「导出广告 CGI 日志」才写成文件），与日志级别无关
+                AdCgiDump.record(path, param.args[2]?.toString())
             }
             if (BuildConfig.DEBUG && path != "traceid") {
                 val json = param.args[2]?.toString() ?: return@out
@@ -197,6 +200,8 @@ object CgiHook : BaseHook {
                     ?.optJSONObject("miscellany")?.put("page", "Newpage2")
                 param.args[2] = jo.toString().fromJson(qmPackage.jsonObjectClass) ?: return@out
             }
-        }
+        }) 1 else 0
+
+        return AdapterResult.ok(installed)
     }
 }

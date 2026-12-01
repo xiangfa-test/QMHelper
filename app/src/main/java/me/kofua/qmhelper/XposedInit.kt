@@ -86,6 +86,8 @@ class XposedInit : XposedModule() {
             HookEnv.loadModuleResources(application)?.let { HookEnv.moduleResources = it }
 
             if (!HookEnv.processName.contains(":")) {
+                // 广告 CGI 记录只在主进程开一份会话文件，子进程不重复建
+                AdCgiDump.startIfEnabled()
                 if (shouldSaveLog) startLog()
 
                 Log.step("QQMusic process launched ...")

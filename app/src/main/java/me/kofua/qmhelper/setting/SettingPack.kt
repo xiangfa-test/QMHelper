@@ -272,10 +272,27 @@ class SettingPack {
             }
         )?.let { add(it) }
         Setting.switch(
-            "dump_ad_cgi",
-            R.string.prefs_dump_ad_cgi_title,
-            R.string.prefs_dump_ad_cgi_summary,
+            string(R.string.prefs_dump_ad_cgi_title),
+            string(R.string.prefs_dump_ad_cgi_summary),
+            isSwitchOn = { AdCgiDump.recording },
+            onSwitchChanged = { enabled ->
+                sPrefs.edit { putBoolean(AdCgiDump.KEY, enabled) }
+                AdCgiDump.setRecording(enabled)
+                if (enabled) {
+                    BannerTips.success(
+                        string(R.string.ad_cgi_recording_started, AdCgiDump.sessionFile?.absolutePath ?: "")
+                    )
+                } else {
+                    BannerTips.success(string(R.string.ad_cgi_recording_stopped, AdCgiDump.lines))
+                }
+            }
         )?.let { add(it) }
+        Setting.button(
+            string(R.string.prefs_share_ad_cgi_title),
+            string(R.string.prefs_share_ad_cgi_summary),
+        ) {
+            onShareAdCgiClicked()
+        }?.let { add(it) }
         Setting.button(
             string(R.string.prefs_hook_status_title),
             string(R.string.prefs_hook_status_summary),
@@ -512,6 +529,35 @@ class SettingPack {
         } catch (_: ActivityNotFoundException) {
             BannerTips.error(R.string.open_file_manager_failed)
         }
+    }
+
+    private fun onShareAdCgiClicked() {
+        val host = activity ?: return
+        val file = AdCgiDump.latestSession()
+        if (file == null || !file.isFile || file.length() == 0L) {
+            BannerTips.failed(R.string.ad_cgi_not_found)
+            return
+        }
+        // 和「分享日志」同一条通道：先复制到宿主 fileprovider 暴露的目录，再用 ACTION_SEND 发出去
+        val target = File(host.cacheDir, "com_qq_e_download/ad_cgi.txt")
+        runCatching { target.parentFile?.mkdirs(); file.copyTo(target, overwrite = true) }
+            .onFailure {
+                Log.e("导出广告 CGI 失败：${it.message}")
+                BannerTips.failed(R.string.ad_cgi_share_failed)
+                return
+            }
+        val uri = "content://${host.packageName}.fileprovider/gdt_sdk_download_path2/ad_cgi.txt".toUri()
+        host.startActivity(
+            Intent.createChooser(
+                Intent().apply {
+                    action = Intent.ACTION_SEND
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    setDataAndType(uri, "text/plain")
+                },
+                string(R.string.prefs_share_ad_cgi_title),
+            ),
+        )
     }
 
     private fun onShareLogClicked() {

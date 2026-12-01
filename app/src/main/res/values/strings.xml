@@ -18,8 +18,14 @@
     <string name="prefs_log_level_summary">警告：只输出警告和错误；正常：加上操作完成；完整：每一步都输出</string>
     <string name="prefs_log_to_xposed_title">写入 LSPosed 日志</string>
     <string name="prefs_log_to_xposed_summary">除了 logcat，同时写进模块页面的日志（默认开启）</string>
-    <string name="prefs_dump_ad_cgi_title">导出广告 CGI 日志（调试）</string>
-    <string name="prefs_dump_ad_cgi_summary">把带广告/Banner 字段的接口响应打到 logcat，用于定位具体广告位；定位完记得关掉</string>
+    <string name="prefs_dump_ad_cgi_title">记录广告 CGI</string>
+    <string name="prefs_share_ad_cgi_title">分享广告 CGI 日志</string>
+    <string name="prefs_share_ad_cgi_summary">分享最近一次启动记录的那份文件</string>
+    <string name="ad_cgi_recording_started">开始记录：%1$s</string>
+    <string name="ad_cgi_recording_stopped">已停止记录，共 %1$d 条</string>
+    <string name="ad_cgi_not_found">还没有记录文件，先打开上面的开关并重启客户端</string>
+    <string name="ad_cgi_share_failed">导出失败，请检查存储权限</string>
+    <string name="prefs_dump_ad_cgi_summary">开启后一直记录每个接口的响应，每次启动单独一份文件，直到手动关闭</string>
     <string name="prefs_hook_status_title">Hook 安装状态</string>
     <string name="prefs_hook_status_summary">查看各功能是否装成功、哪一步定位失败</string>
     <string name="prefs_category_settings">设置</string>
