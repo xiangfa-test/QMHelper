@@ -51,6 +51,10 @@
     <string name="prefs_hide_vip_bubble_title">隐藏会员购买横条</string>
     <string name="prefs_hide_vip_bubble_summary">日推及我的页面隐藏会员购买横条</string>
     <string name="prefs_hide_mine_pull_entrance_title">隐藏我的页下拉入口</string>
+    <string name="prefs_hide_mine_profile_vip_title">隐藏「我的」页会员中心和推广</string>
+    <string name="prefs_hide_mine_profile_cash_title">隐藏「我的」页领现金入口</string>
+    <string name="prefs_hide_mine_profile_coin_title">隐藏「我的」页金币余额</string>
+    <string name="prefs_hide_mine_profile_streak_title">隐藏「我的」页连续听歌</string>
     <string name="prefs_purify_live_guide_title">屏蔽直播入口</string>
     <string name="prefs_purify_live_guide_summary">屏蔽播放页的直播引导和当前收听标签</string>
     <string name="prefs_forbid_slide_title">禁止播放页上划看视频</string>

@@ -108,6 +108,10 @@ class SettingPack {
                 "hide_mine_pull_entrance",
                 R.string.prefs_hide_mine_pull_entrance_title,
             ))
+            add(Setting.switch("hide_mine_profile_vip", R.string.prefs_hide_mine_profile_vip_title))
+            add(Setting.switch("hide_mine_profile_cash", R.string.prefs_hide_mine_profile_cash_title))
+            add(Setting.switch("hide_mine_profile_coin", R.string.prefs_hide_mine_profile_coin_title))
+            add(Setting.switch("hide_mine_profile_streak", R.string.prefs_hide_mine_profile_streak_title))
         }
         Setting.switch(
             "purify_live_guide",
