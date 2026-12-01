@@ -51,8 +51,9 @@ data class HookResult(
 /** 宿主版本信息（用于状态汇总，也方便测试里替换）。 */
 object HostProfile {
 
-    /** 适配目标版本；宿主升级后要同步改这里。 */
-    val supportedVersionCodes = intArrayOf(7753, 7755)
+    /** 适配目标版本与已验证版本都来自 [HostAnchors]，只改那一处。 */
+    val supportedVersionCodes: IntArray
+        get() = HostAnchors.verified.keys.toIntArray()
 
     @Volatile
     var hostVersionCode: Int = 0
@@ -61,10 +62,10 @@ object HostProfile {
     var hostVersionName: String = ""
 
     @Volatile
-    var targetVersionCode: Int = 7755
+    var targetVersionCode: Int = HostAnchors.TARGET_VERSION_CODE
 
     fun isSupported(code: Int = hostVersionCode): Boolean =
-        code == 0 || supportedVersionCodes.contains(code)
+        HostAnchors.isTolerated(code)
 
     fun describe(): String = "$hostVersionName($hostVersionCode) → 目标 $targetVersionCode"
 }

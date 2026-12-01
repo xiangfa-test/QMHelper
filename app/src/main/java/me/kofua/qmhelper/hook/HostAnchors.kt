@@ -1,0 +1,38 @@
+package me.kofua.qmhelper.hook
+
+/**
+ * 宿主版本与定位锚点的单一出处。
+ *
+ * 宿主升级时只需要改这里：适配目标、已验证版本、以及每个功能的锚点说明。
+ * [HostProfile] 的默认值都从这里取，避免散落在各处。
+ */
+object HostAnchors {
+
+    /** 当前适配目标（版本号 = versionCode）。 */
+    const val TARGET_VERSION_CODE = 7755
+
+    /** versionCode → 版本名；只读表，新增适配在这里加一行。 */
+    val verified: Map<Int, String> = linkedMapOf(
+        7753 to "21.0.5.3",
+        7755 to "21.0.5.5",
+    )
+
+    /** 适配锚点说明：功能 → 依赖的宿主定位点。用于文档与排错，也方便以后按版本切换。 */
+    val anchorTable: Map<String, String> = linkedMapOf(
+        "SettingsHook" to "Setting#with / BaseRecyclerSettingFragment + BaseSettingPackage",
+        "SplashHook" to "SplashShowType.NO_AD / AdManager#get",
+        "LockScreenHook" to "qqmusicplayer 偏好 enableLockScreen",
+        "EKeyHook" to "EKeyDecryptor#<init>(String) / EKeyDecryptor\$a#a(src,dest,eKey) / AudioStreamFileEKeyTable",
+        "HomeTopTabHook" to "HomePageFragment#h5(x0) / x0#h()",
+        "HomePageHook" to "MusicWorldActivity\$Companion#startGame",
+        "CgiHook" to "JsonRespParser#parseModuleItem（按 cgi path 改 JSON）",
+        "CopyHook" to "评论/专辑简介长按菜单",
+        "CommonAdsHook" to "AdResponseData.editor + BannerManager#requestAd",
+        "WebViewHook" to "宿主 webview callback 类",
+        "JceHook" to "JCE 响应转换",
+    )
+
+    fun describeSupported(): String = verified.entries.joinToString(" / ") { "${it.value}(${it.key})" }
+
+    fun isTolerated(versionCode: Int): Boolean = versionCode <= 0 || verified.containsKey(versionCode)
+}

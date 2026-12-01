@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.kofua.qmhelper.BuildConfig
 import me.kofua.qmhelper.R
+import me.kofua.qmhelper.hook.FeatureAvailability
 import me.kofua.qmhelper.hook.HomePageHook
 import me.kofua.qmhelper.hook.HookReporter
 import me.kofua.qmhelper.hookInfo
@@ -189,8 +190,11 @@ class SettingPack {
         )?.also { add(it) }
         Setting.switch(
             "disable_lock_screen",
-            R.string.prefs_disable_lock_screen_title,
-            R.string.prefs_disable_lock_screen_summary,
+            string(R.string.prefs_disable_lock_screen_title),
+            FeatureAvailability.appendNote(
+                string(R.string.prefs_disable_lock_screen_summary),
+                "LockScreenHook",
+            ),
             defValue = true,
         )?.also { add(it) }
 
@@ -228,7 +232,10 @@ class SettingPack {
                     }
                 }
             )?.let { add(it) }
-            Setting.button(R.string.prefs_decrypt_downloads_title) {
+            Setting.button(
+                string(R.string.prefs_decrypt_downloads_title),
+                FeatureAvailability.note("EKeyHook").takeIf { it.isNotEmpty() },
+            ) {
                 onDecryptButtonClicked()
             }?.let { add(it) }
             Setting.switch(
@@ -694,6 +701,14 @@ class SettingPack {
 
     private fun onDecryptButtonClicked() {
         val activity = activity ?: return
+
+        // eKey 采集没装上时，解密会全部因为「没有 eKey」失败——先提醒，但不拦（旧记录可能还有效）
+        if (!FeatureAvailability.isHealthy("EKeyHook")) {
+            Log.w("解密：eKey 采集不可用 ${FeatureAvailability.note("EKeyHook")}")
+            BannerTips.failed(
+                string(R.string.prefs_decrypt_downloads_title) + FeatureAvailability.note("EKeyHook")
+            )
+        }
 
         val storagePerm = Manifest.permission.WRITE_EXTERNAL_STORAGE
         if (activity.checkSelfPermission(storagePerm) == PERMISSION_GRANTED) {
