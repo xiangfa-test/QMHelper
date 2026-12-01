@@ -1,13 +1,11 @@
 package me.kofua.qmhelper.hook
 
-import me.kofua.qmhelper.BuildConfig
 import me.kofua.qmhelper.from
 import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.host.RobustReflection
-import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.sPrefs
 
 /**
@@ -33,9 +31,6 @@ object JceHook : HostFeatureHook("JceHook") {
         val installed = if (host.hookAfter(method) { param ->
                 // 21.x 里同一个锚点字符串还会命中别的类，参数不一定是 Class —— 对不上直接放行
                 val type = (param.args.getOrNull(1) as? Class<*>)?.name ?: return@hookAfter
-                if (BuildConfig.DEBUG) {
-                    Log.d("net.jce, type: $type, json: ${param.result}")
-                }
                 when {
                     type == TYPE_PLAYER_STYLE && hidden && unlockTheme -> {
                         val result = param.result ?: return@hookAfter
@@ -62,6 +57,7 @@ object JceHook : HostFeatureHook("JceHook") {
             }
         ) 1 else 0
 
-        return AdapterResult.ok(installed)
+        return if (installed > 0) AdapterResult.ok(installed)
+        else AdapterResult.failed("JCE 响应转换未挂载")
     }
 }
