@@ -17,3 +17,6 @@ kotlin-stdlib = { module = "org.jetbrains.kotlin:kotlin-stdlib", version.ref = "
 kotlin-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutine" }
 kotlin-coroutines-jdk = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-jdk8", version.ref = "coroutine" }
 androidx-annotation = { module = "androidx.annotation:annotation", version = "1.8.0" }
+junit = { module = "junit:junit", version = "4.13.2" }
+# 纯 JVM 单元测试里替代 android.util.Xml 的 XML 实现
+kxml2 = { module = "net.sf.kxml:kxml2", version = "2.3.0" }

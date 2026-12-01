@@ -10,7 +10,7 @@ object HomePageHook : BaseHook {
     // These obfuscated methods were verified against QQ Music 21.0.5.5.
     val supportsMinePullRemoval by lazy { getVersionCode(hostPackageName) == 7755 }
 
-    override fun hook() {
+    override fun install() {
         if (supportsMinePullRemoval && sPrefs.getBoolean("hide_mine_pull_entrance", false)) {
             val controller = "com.tencent.qqmusic.fragment.mymusic.my.mytabpull.l".from(classLoader)
             val canPull = controller?.declaredMethods?.firstOrNull {

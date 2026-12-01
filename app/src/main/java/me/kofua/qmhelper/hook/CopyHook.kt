@@ -18,7 +18,7 @@ object CopyHook : BaseHook {
 
     private val expandableTextViewClass by Weak { "com.tencent.expandabletextview.ExpandableTextView" from classLoader }
 
-    override fun hook() {
+    override fun install() {
         if (!sPrefs.getBoolean("copy_enhance", false)) return
 
         @Suppress("UNCHECKED_CAST")

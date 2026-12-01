@@ -9,8 +9,13 @@ import java.io.OutputStream
 
 /** Reads and writes the Android preferences XML format independently of the storage backend. */
 internal object PreferenceBackup {
+
+    /** XML 工厂；单元测试里替换成 kxml2 实现，避免依赖 android.util.Xml。 */
+    internal var serializerFactory: () -> XmlSerializer = { Xml.newSerializer() }
+    internal var parserFactory: () -> XmlPullParser = { Xml.newPullParser() }
+
     fun export(prefs: SharedPreferences, output: OutputStream) {
-        val xml = Xml.newSerializer()
+        val xml = serializerFactory()
         xml.setOutput(output, "UTF-8")
         xml.startDocument("UTF-8", true)
         xml.startTag(null, "map")
@@ -54,7 +59,7 @@ internal object PreferenceBackup {
     }
 
     private fun read(input: InputStream): Map<String, Any> {
-        val xml = Xml.newPullParser()
+        val xml = parserFactory()
         xml.setInput(input, null)
         xml.nextTag()
         xml.require(XmlPullParser.START_TAG, null, "map")

@@ -39,7 +39,7 @@ object HomeTopTabHook : BaseHook {
             .map { it.second }
     }
 
-    override fun hook() {
+    override fun install() {
         if (purifyHomeTopTabIds.isEmpty()) return
 
         val topTab = hookInfo.homeTopTab

@@ -5,7 +5,7 @@ import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.utils.*
 
 object JceHook : BaseHook {
-    override fun hook() {
+    override fun install() {
         val hidden = sPrefs.getBoolean("hidden", false)
         val unlockTheme = sPrefs.getBoolean("unlock_theme", false)
         val unlockFont = sPrefs.getBoolean("unlock_font", false)

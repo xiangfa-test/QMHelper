@@ -8,7 +8,7 @@ import me.kofua.qmhelper.utils.isPackageInstalled
 object WebLoginHook : BaseHook {
     private val loginClients = arrayOf("com.tencent.mobileqq", "com.tencent.tim")
 
-    override fun hook() {
+    override fun install() {
         hookInfo.authAgent.hookBeforeMethod({ startActionActivity }) { param ->
             loginClients.find { isPackageInstalled(it) }?.let {
                 if (!isFakeSigEnabledFor(it))

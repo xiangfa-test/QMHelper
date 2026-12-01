@@ -48,7 +48,7 @@ object WebViewHook : BaseHook {
         } ?: ""
     }
 
-    override fun hook() {
+    override fun install() {
         if (BuildConfig.DEBUG)
             WebView.setWebContentsDebuggingEnabled(true)
         WebView::class.java.hookBeforeMethod(

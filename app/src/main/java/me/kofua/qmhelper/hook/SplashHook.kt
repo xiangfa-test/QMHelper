@@ -9,7 +9,7 @@ object SplashHook : BaseHook {
     private val splashShowTypeClass by Weak { "com.tencentmusic.ad.core.constant.SplashShowType" from classLoader }
     private val noAdSplashType by lazy { splashShowTypeClass?.getStaticObjectField("NO_AD") }
 
-    override fun hook() {
+    override fun install() {
         if (!sPrefs.getBoolean("purify_splash", false)) return
 
         hookInfo.splashAdapter.from(classLoader)?.declaredMethods

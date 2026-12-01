@@ -9,6 +9,7 @@ import io.github.libxposed.api.XposedModuleInterface.ModuleLoadedParam
 import io.github.libxposed.api.XposedModuleInterface.PackageLoadedParam
 import io.github.libxposed.api.XposedModuleInterface.PackageReadyParam
 import me.kofua.qmhelper.hook.*
+import me.kofua.qmhelper.hook.HookStatus
 import me.kofua.qmhelper.utils.*
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -95,6 +96,11 @@ class XposedInit : XposedModule() {
                 Log.step("SDK: ${Build.VERSION.RELEASE}(${Build.VERSION.SDK_INT}); Phone: ${Build.BRAND} ${Build.MODEL}")
                 Log.step("Config: ${sPrefs.all}")
 
+                HostProfile.hostVersionCode = getVersionCode(packageName)
+                HostProfile.hostVersionName = getPackageVersion(packageName).substringAfter("@").substringBefore("(")
+                if (!HostProfile.isSupported()) {
+                    Log.w("宿主版本 ${HostProfile.hostVersionCode} 不在适配列表 ${HostProfile.supportedVersionCodes.joinToString("/")}，失效的适配点会标记为 VERSION_INCOMPATIBLE")
+                }
                 preloadProxyClasses()
                 startHook(allHooks())
                 CoverSweeper.start()
@@ -106,7 +112,7 @@ class XposedInit : XposedModule() {
                     Log.w("子进程装锁屏 hook 失败：${t.message}")
                 }
                 try {
-                    EKeyHook.hook()
+                    EKeyHook.install()
                 } catch (t: Throwable) {
                     Log.w("子进程装 eKey 采集失败：${t.message}")
                 }
@@ -163,15 +169,36 @@ class XposedInit : XposedModule() {
         }
     }
 
+    /**
+     * 逐个安装 Hook，并把每个功能的结果汇总成一份报告。
+     *
+     * 单个功能失败不影响其它功能（每个 `hook()` 自己兜异常），最后统一打日志：
+     *
+     * ```
+     * feature=CommonAdsHook status=METHOD_NOT_FOUND installed=0 hostVersion=7755 targetVersion=7755 locator=...
+     * ```
+     */
     private fun startHook(hooks: List<BaseHook>) {
-        hooks.forEach {
-            try {
-                it.hook()
-            } catch (t: Throwable) {
-                Log.e(t)
-                val errorMessage = t.message ?: ""
-                BannerTips.error(string(R.string.hook_error, errorMessage))
+        val results = hooks.map { it.hook() }
+        HookReporter.remember(results)
+
+        val ok = results.count { it.status == HookStatus.SUCCESS }
+        val skipped = results.count { it.status == HookStatus.SKIPPED }
+        val failed = results.filter { !it.ok }
+        Log.done(
+            "钩子汇总：成功 $ok / 失败 ${failed.size} / 跳过 $skipped" +
+                "（host=${HostProfile.describe()}，支持=${HostProfile.supportedVersionCodes.joinToString("/")}）"
+        )
+        for (r in results) {
+            val line = r.toLogLine(HostProfile.hostVersionCode, HostProfile.targetVersionCode)
+            when {
+                r.status == HookStatus.SUCCESS -> Log.step(line)
+                r.status == HookStatus.SKIPPED -> Log.step(line)
+                else -> Log.w(line)
             }
+        }
+        if (failed.isNotEmpty()) {
+            BannerTips.error(string(R.string.hook_error, failed.first().toLogLine(HostProfile.hostVersionCode, HostProfile.targetVersionCode)))
         }
     }
 

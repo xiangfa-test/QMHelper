@@ -136,6 +136,13 @@ android {
         checkReleaseBuilds = false
     }
 
+    testOptions {
+        unitTests {
+            // 纯 JVM 测试里 android.* 的方法返回默认值，避免 "not mocked" 直接抛异常
+            isReturnDefaultValues = true
+        }
+    }
+
     dependenciesInfo {
         includeInApk = false
     }
@@ -174,4 +181,8 @@ dependencies {
     implementation(libs.androidx.annotation)
     implementation(libs.dexkit)
     implementation(libs.dexmaker)
+    testImplementation(libs.junit)
+    // 单元测试里要能加载 utils/xposed.kt（它的签名引用了 libxposed 的接口）
+    testImplementation(libs.xposed.api)
+    testImplementation(libs.kxml2)
 }

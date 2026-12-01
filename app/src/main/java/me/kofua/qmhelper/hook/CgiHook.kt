@@ -8,7 +8,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 object CgiHook : BaseHook {
-    override fun hook() {
+    override fun install() {
         val hidden = sPrefs.getBoolean("hidden", false)
         val blockLive = sPrefs.getBoolean("block_live", false)
         val purifySearch = sPrefs.getStringSet("purify_search", null) ?: setOf()

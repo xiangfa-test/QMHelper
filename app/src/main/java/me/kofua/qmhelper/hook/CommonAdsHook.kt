@@ -5,7 +5,7 @@ import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.utils.*
 
 object CommonAdsHook : BaseHook {
-    override fun hook() {
+    override fun install() {
         if (!sPrefs.getBoolean("block_common_ads", false)) return
 
         hookInfo.adResponseData.item.forEach { item ->

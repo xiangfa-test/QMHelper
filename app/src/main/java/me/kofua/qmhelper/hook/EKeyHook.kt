@@ -27,7 +27,7 @@ object EKeyHook : BaseHook {
     private const val CLS_EKEY_TABLE =
         "com.tencent.qqmusicplayerprocess.audio.playermanager.AudioStreamFileEKeyTable"
 
-    override fun hook() {
+    override fun install() {
         hookDecryptorCtor()
         hookDecryptFile()
         hookEKeyTable()

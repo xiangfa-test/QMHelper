@@ -20,6 +20,8 @@
     <string name="prefs_log_to_xposed_summary">除了 logcat，同时写进模块页面的日志（默认开启）</string>
     <string name="prefs_dump_ad_cgi_title">导出广告 CGI 日志（调试）</string>
     <string name="prefs_dump_ad_cgi_summary">把带广告/Banner 字段的接口响应打到 logcat，用于定位具体广告位；定位完记得关掉</string>
+    <string name="prefs_hook_status_title">Hook 安装状态</string>
+    <string name="prefs_hook_status_summary">查看各功能是否装成功、哪一步定位失败</string>
     <string name="prefs_category_settings">设置</string>
     <string name="prefs_save_log_title">保存日志到文件</string>
     <string name="prefs_save_log_summary">启用后，日志将保存到文件%s</string>

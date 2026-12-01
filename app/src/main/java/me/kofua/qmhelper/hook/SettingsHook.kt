@@ -41,7 +41,7 @@ object SettingsHook : BaseHook {
         get() = SimpleDateFormat("yyyy-MM-dd", Locale.CHINA)
             .format(Date())
 
-    override fun hook() {
+    override fun install() {
         if (sPrefs.getBoolean("vip_station_sign_in", false)) {
             handler.post(8000L) {
                 mainScope.launch(Dispatchers.IO) { vipStationSignIn() }

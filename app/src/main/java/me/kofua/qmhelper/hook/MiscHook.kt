@@ -6,7 +6,7 @@ import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.utils.*
 
 object MiscHook : BaseHook {
-    override fun hook() {
+    override fun install() {
         if (sPrefs.getBoolean("fix_song_filename", false)) {
             hookInfo.fileUtils.hookBeforeMethod({ toValidFilename }) { param ->
                 val name = param.args[0] as? String

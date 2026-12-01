@@ -4,6 +4,8 @@ package me.kofua.qmhelper.utils
 
 import android.util.Log as ALog
 import io.github.libxposed.api.XposedInterface
+import me.kofua.qmhelper.hook.HookReporter
+import me.kofua.qmhelper.hook.HookStatus
 import java.lang.reflect.Constructor
 import java.lang.reflect.Executable
 import java.lang.reflect.Field
@@ -70,6 +72,7 @@ internal fun installHook(
 ): XposedInterface.HookHandle? {
     if (member !is Executable) {
         Log.e("不是可 hook 的可执行体: $member")
+        HookReporter.noteMiss(HookStatus.METHOD_NOT_FOUND, member.toString())
         return null
     }
     val module = HookEnv.module ?: run {
@@ -77,7 +80,7 @@ internal fun installHook(
         return null
     }
     return try {
-        module.hook(member)
+        val handle = module.hook(member)
             .setPriority(priority)
             // PROTECTIVE：hooker 抛异常时只记录并放行原调用，绝不让宿主崩。
             .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
@@ -99,9 +102,13 @@ internal fun installHook(
                     }
                 }
             })
+        HookReporter.noteInstalled()
+        handle
     } catch (t: Throwable) {
         Log.e("hook ${member.declaringClass?.name}#${member.name} 失败")
         Log.e(t)
+        HookReporter.noteMiss(HookStatus.EXCEPTION, "${member.declaringClass?.name}#${member.name}")
+        HookReporter.noteException(t)
         null
     }
 }
@@ -359,6 +366,10 @@ infix fun String.on(classLoader: ClassLoader?): Class<*> =
 
 infix fun String.from(classLoader: ClassLoader?): Class<*>? =
     runCatchingOrNull { Class.forName(this, false, classLoader) }
+        ?: run {
+            HookReporter.noteMiss(HookStatus.TARGET_NOT_FOUND, this)
+            null
+        }
 
 fun Class<*>.findMethod(deep: Boolean = false, condition: (Method) -> Boolean): Method? {
     var c: Class<*>? = this
@@ -416,16 +427,24 @@ fun findMethodExactOrNull(clazz: Class<*>, name: String?, vararg args: Any?): Me
         }?.let { return it.also { m -> m.isAccessible = true } }
         current = current.superclass
     }
+    HookReporter.noteMiss(HookStatus.METHOD_NOT_FOUND, "${clazz.name}#$name(${specs.joinToString(", ")})")
     return null
 }
 
 @PublishedApi
 internal fun findConstructorOrNull(clazz: Class<*>, vararg args: Any?): Constructor<*>? {
     val specs = args.toList()
-    return clazz.declaredConstructors.firstOrNull { c ->
+    val found = clazz.declaredConstructors.firstOrNull { c ->
         c.parameterCount == specs.size &&
                 c.parameterTypes.indices.all { matchesParameter(c.parameterTypes[it], specs[it]) }
     }?.also { it.isAccessible = true }
+    if (found == null) {
+        HookReporter.noteMiss(
+            HookStatus.METHOD_NOT_FOUND,
+            "${clazz.name}#<init>(${specs.joinToString(", ")})",
+        )
+    }
+    return found
 }
 
 fun Class<*>.findField(field: String?): Field = findFieldInHierarchy(this, field)
@@ -442,6 +461,7 @@ private fun findFieldInHierarchy(clazz: Class<*>, name: String?): Field {
         }
         current = current.superclass
     }
+    HookReporter.noteMiss(HookStatus.FIELD_NOT_FOUND, "${clazz.name}#$name")
     throw NoSuchFieldError("${clazz.name}#$name")
 }
 

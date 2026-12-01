@@ -11,7 +11,7 @@ import org.json.JSONObject
 
 object DebugHook : BaseHook {
 
-    override fun hook() {
+    override fun install() {
         /*"com.tencent.qqmusiccommon.appconfig.ChannelConfig".hookBeforeMethod(
             classLoader, "a"
         ) { param ->

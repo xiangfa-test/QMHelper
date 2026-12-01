@@ -15,6 +15,7 @@ import kotlinx.coroutines.withContext
 import me.kofua.qmhelper.BuildConfig
 import me.kofua.qmhelper.R
 import me.kofua.qmhelper.hook.HomePageHook
+import me.kofua.qmhelper.hook.HookReporter
 import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.utils.*
 import org.json.JSONArray
@@ -268,6 +269,12 @@ class SettingPack {
             R.string.prefs_dump_ad_cgi_title,
             R.string.prefs_dump_ad_cgi_summary,
         )?.let { add(it) }
+        Setting.button(
+            string(R.string.prefs_hook_status_title),
+            string(R.string.prefs_hook_status_summary),
+        ) {
+            showHookStatus()
+        }?.let { add(it) }
 
         Setting.category(R.string.prefs_category_settings)
             ?.let { add(it) }
@@ -401,6 +408,14 @@ class SettingPack {
                 }
             }
         }
+    }
+
+    private fun showHookStatus() {
+        AlertDialog.Builder(activity, themeIdForDialog)
+            .setTitle(string(R.string.prefs_hook_status_title))
+            .setMessage(HookReporter.summary())
+            .setPositiveButton(android.R.string.ok) { _, _ -> }
+            .show()
     }
 
     private fun onLogLevelClicked() {

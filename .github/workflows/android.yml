@@ -3,6 +3,9 @@ name: Build
 on:
   push:
     branches: [ master ]
+  pull_request:
+    branches: [ master ]
+  workflow_dispatch:
 
 jobs:
   build:
@@ -16,13 +19,13 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
         with:
           submodules: 'recursive'
           fetch-depth: 0
 
       - name: Setup JDK 17
-        uses: actions/setup-java@v3
+        uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
@@ -35,13 +38,28 @@ jobs:
           restore-keys: ${{ runner.os }}
 
       - name: Generate signing config
+        # 签名材料只从 Secret 注入，仓库里不留任何 keystore 路径依赖
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
         run: |
-          key_base64="${{ secrets.SIGNING_KEY }}"
-          echo -n "$key_base64" | base64 -d > signing.jks
-          echo "releaseStoreFile=signing.jks" >> gradle.properties
-          echo "releaseStorePassword=android" >> gradle.properties
-          echo "releaseKeyAlias=androiddebugkey" >> gradle.properties
-          echo "releaseKeyPassword=android" >> gradle.properties
+          if [ -n "$SIGNING_KEY" ]; then
+            echo -n "$SIGNING_KEY" | base64 -d > signing.jks
+            {
+              echo "releaseStoreFile=signing.jks"
+              echo "releaseStorePassword=android"
+              echo "releaseKeyAlias=androiddebugkey"
+              echo "releaseKeyPassword=android"
+            } >> gradle.properties
+            echo "已注入签名配置"
+          else
+            echo "未提供 SIGNING_KEY，将使用 debug 签名（仅用于构建验证）"
+          fi
+
+      - name: Unit tests
+        run: ./gradlew test --stacktrace
+
+      - name: Android lint
+        run: ./gradlew lint --stacktrace
 
       - name: Build with Gradle
         run: |
@@ -49,19 +67,33 @@ jobs:
           echo 'org.gradle.parallel=true' >> gradle.properties
           echo 'org.gradle.vfs.watch=true' >> gradle.properties
           echo 'android.native.buildOutput=verbose' >> gradle.properties
-          ./gradlew -PbuildWithGitSuffix=true assembleRelease assembleDebug
+          ./gradlew -PbuildWithGitSuffix=true assembleDebug assembleRelease --stacktrace
 
       - name: Upload built apk
         if: success()
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v4
         with:
           name: snapshot
           path: |
-            ${{ github.workspace }}/app/build/outputs/apk
-            ${{ github.workspace }}/app/build/outputs/mapping
+            app/build/outputs/apk
+            app/build/outputs/mapping
+          retention-days: 14
+
+      - name: Upload failure diagnostics
+        # 构建/适配失败时把 R8、lint、测试报告一起留下，便于定位
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failure-logs
+          path: |
+            app/build/outputs/logs
+            app/build/reports
+            app/build/test-results
+          retention-days: 14
+          if-no-files-found: ignore
 
       - name: Post to channel
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master' && success()
         env:
           CHANNEL_ID: ${{ secrets.TELEGRAM_TO }}
           BOT_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
@@ -69,6 +101,7 @@ jobs:
             ${{ github.event.head_commit.message }}
             by `${{ github.event.head_commit.author.name }}` [detail](${{ github.event.head_commit.url }})
         run: |
-          export release=$(find app/release/ -name "QMHelper-*.apk")
-          ESCAPED=`python3 -c 'import json,os,urllib.parse; print(urllib.parse.quote(json.dumps(os.environ["COMMIT_MESSAGE"].replace(".","\.").replace("#","\\#"))))'`
-          curl -v "https://api.telegram.org/bot${BOT_TOKEN}/sendMediaGroup?chat_id=${CHANNEL_ID}&media=%5B%7B%22type%22:%22document%22,%20%22media%22:%22attach://release%22,%22parse_mode%22:%22MarkdownV2%22,%22caption%22:${ESCAPED}%7D%5D"  -F release="@$release"
+          release=$(find app/build/outputs/apk/release -name "*.apk" | head -1)
+          if [ -z "$release" ]; then echo "没有找到 APK，跳过通知"; exit 0; fi
+          ESCAPED=$(python3 -c 'import json,os,urllib.parse; print(urllib.parse.quote(json.dumps(os.environ["COMMIT_MESSAGE"].replace(".","\\.").replace("#","\\#"))))')
+          curl -sS "https://api.telegram.org/bot${BOT_TOKEN}/sendMediaGroup?chat_id=${CHANNEL_ID}&media=%5B%7B%22type%22:%22document%22,%20%22media%22:%22attach://release%22,%22parse_mode%22:%22MarkdownV2%22,%22caption%22:${ESCAPED}%7D%5D" -F "release=@$release"

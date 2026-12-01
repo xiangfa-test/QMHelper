@@ -16,7 +16,7 @@ import java.security.cert.X509Certificate
 import javax.net.ssl.*
 
 object SSLHook : BaseHook {
-    override fun hook() {
+    override fun install() {
         @SuppressLint("CustomX509TrustManager")
         val emptyTrustManagers = arrayOf(object : X509TrustManager {
             @SuppressLint("TrustAllX509TrustManager")

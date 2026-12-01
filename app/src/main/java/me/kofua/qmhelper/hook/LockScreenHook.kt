@@ -29,12 +29,12 @@ object LockScreenHook : BaseHook {
 
     private var loggedBlockedWrite = false
 
-    override fun hook() = hook(writePrefs = true)
+    override fun install() = installLocks(writePrefs = true)
 
     /** 子进程入口：只装读写闸门，不写 prefs（避免整份文件回写覆盖主进程的改动）。 */
-    fun hookInChildProcess() = hook(writePrefs = false)
+    fun hookInChildProcess() = installLocks(writePrefs = false)
 
-    private fun hook(writePrefs: Boolean) {
+    private fun installLocks(writePrefs: Boolean) {
         if (!sPrefs.getBoolean(KEY_MODULE_SWITCH, true)) {
             Log.step("锁屏图片：模块开关已关闭，不干预")
             return
