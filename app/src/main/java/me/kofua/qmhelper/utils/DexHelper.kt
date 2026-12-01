@@ -23,7 +23,7 @@ import java.lang.reflect.Method
  *  - 索引语义是"返回 long，再 decode 成 Member"，调用点写起来很绕；
  *  - 一旦 Q音 把题面（字符串/短签名）改掉，调试基本只能靠猜。
  *
- * 现在换成 **DexKit 2.3.0**：同样是 C++ 索引（`libdexkit.so`），但：
+ * 现在换成 **DexKit 2.3.1**：同样是 C++ 索引（`libdexkit.so`），但：
  *
  *  - 查询写成声明式 matcher（`usingStrings` / `protoShorty` / `invokeMethods` …），
  *    和"这个类里出现过哪些字符串"这种定位思路天然对齐；

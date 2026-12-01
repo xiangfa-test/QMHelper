@@ -10,7 +10,7 @@ agp-app = { id = "com.android.application", version = "8.7.2" }
 # 现代 Xposed API（libxposed，API 102）。运行时由框架（LSPosed）提供，只能 compileOnly。
 xposed-api = { module = "io.github.libxposed:api", version = "102.0.0" }
 # DexKit：替代原来的 JNI + DexBuilder 自研 dex 索引（见 utils/DexHelper.kt）。
-dexkit = { module = "org.luckypray:dexkit", version = "2.3.0" }
+dexkit = { module = "org.luckypray:dexkit", version = "2.3.1" }
 # 运行期生成“宿主类子类代理”，用于把本模块的设置项塞进 Q音 自己的设置页。
 dexmaker = { module = "com.linkedin.dexmaker:dexmaker", version = "2.28.3" }
 kotlin-stdlib = { module = "org.jetbrains.kotlin:kotlin-stdlib", version.ref = "kotlin" }
