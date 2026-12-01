@@ -254,12 +254,12 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
     }
 
     private fun injectEntry(target: Any) {
-        val settingsField = target.javaClass.declaredFields.firstOrNull { it.name == "settings" }
+        // settings 字段通常声明在 BaseSettingPackage 上，必须沿继承链找（declaredFields 只看本类）
+        val settingsField = RobustReflection.fieldOrNull(target, "settings")
             ?: run {
                 Log.step("设置入口：宿主包里没有 settings 字段")
                 return
             }
-        settingsField.isAccessible = true
         @Suppress("UNCHECKED_CAST")
         val settings = runCatching { settingsField.get(target) as? MutableList<Any?> }.getOrNull()
             ?: return
