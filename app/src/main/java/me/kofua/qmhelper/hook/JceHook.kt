@@ -1,42 +1,69 @@
 package me.kofua.qmhelper.hook
 
 import me.kofua.qmhelper.BuildConfig
+import me.kofua.qmhelper.from
 import me.kofua.qmhelper.hookInfo
-import me.kofua.qmhelper.utils.*
+import me.kofua.qmhelper.host.AdapterResult
+import me.kofua.qmhelper.host.HostApi
+import me.kofua.qmhelper.host.HostFeatureHook
+import me.kofua.qmhelper.host.RobustReflection
+import me.kofua.qmhelper.utils.Log
+import me.kofua.qmhelper.utils.sPrefs
 
-object JceHook : BaseHook {
-    override fun install() {
+/**
+ * 解锁装扮 / 字体：在 JCE 响应解析完的位置改字段。
+ *
+ * 只认响应类型，不认具体类名——21.x 里 `personal.ApplyIconRsp` 这类已经下线，
+ * 对应分支留着做旧版本兼容，命不中也不影响其它分支。
+ */
+object JceHook : HostFeatureHook("JceHook") {
+
+    private const val TYPE_PLAYER_STYLE = "com.tencent.jce.playerStyle.PlayerStyleRsp"
+    private const val TYPE_APPLY_ICON = "com.tencent.jce.personal.ApplyIconRsp"
+    private const val TYPE_GET_ICON = "com.tencent.jce.personal.GetIconRsp"
+    private const val TYPE_LYRIC_FONT =
+        "com.tencent.qqmusic.business.playernew.view.playerlyric.model.QueryLyricFontRsp"
+
+    override fun install(host: HostApi): AdapterResult {
         val hidden = sPrefs.getBoolean("hidden", false)
         val unlockTheme = sPrefs.getBoolean("unlock_theme", false)
         val unlockFont = sPrefs.getBoolean("unlock_font", false)
+        if (!hidden || (!unlockTheme && !unlockFont)) return AdapterResult.skipped()
 
-        hookInfo.jceRespConverter.hookAfterMethod({ parse }) { param ->
-            // 21.x 里同一个锚点字符串还会命中别的类，参数不一定是 Class —— 类型对不上就直接放行。
-            val type = (param.args.getOrNull(1) as? Class<*>)?.name ?: return@hookAfterMethod
-            if (BuildConfig.DEBUG)
-                runCatching { Log.d("net.jce, type: $type, json: ${param.result?.toJson()}") }
-            if (type == "com.tencent.jce.playerStyle.PlayerStyleRsp" && hidden && unlockTheme) {
-                // 21.x 仍在：播放页主题样式解锁。
-                param.result?.run {
-                    getObjectField("alert")?.setIntField("revertTheme", 0)
-                    getObjectField("styleConf")?.setIntField("status", 0)
+        val owner = hookInfo.jceRespConverter.clazz.from(classLoader)
+        val method = host.methodOf(owner, hookInfo.jceRespConverter.parse)
+        val installed = if (host.hookAfter(method) { param ->
+                // 21.x 里同一个锚点字符串还会命中别的类，参数不一定是 Class —— 对不上直接放行
+                val type = (param.args.getOrNull(1) as? Class<*>)?.name ?: return@hookAfter
+                if (BuildConfig.DEBUG) {
+                    Log.d("net.jce, type: $type, json: ${param.result}")
                 }
-            } else if (
-            // 21.x：com.tencent.jce.personal.{ApplyIconRsp,GetIconRsp} 已不存在
-            //（自定义头像挂件入口下线），这两个分支不会命中，保留作旧版本兼容。
-                (type == "com.tencent.jce.personal.ApplyIconRsp"
-                        || type == "com.tencent.jce.personal.GetIconRsp") && hidden && unlockTheme
-            ) {
-                param.result?.getObjectField("auth")?.run {
-                    setIntField("enable", 1)
-                    setIntField("authType", 0)
-                }
-            } else if (type == "com.tencent.qqmusic.business.playernew.view.playerlyric.model.QueryLyricFontRsp" && hidden && unlockFont) {
-                // 21.x 仍在：歌词字体解锁。
-                param.result?.getObjectFieldAs<Array<*>?>("fontList")?.forEach {
-                    it?.setIntField("auth", 0)
+                when {
+                    type == TYPE_PLAYER_STYLE && hidden && unlockTheme -> {
+                        val result = param.result ?: return@hookAfter
+                        RobustReflection.get(result, "alert")?.let {
+                            RobustReflection.set(it, "revertTheme", 0)
+                        }
+                        RobustReflection.get(result, "styleConf")?.let {
+                            RobustReflection.set(it, "status", 0)
+                        }
+                    }
+
+                    (type == TYPE_APPLY_ICON || type == TYPE_GET_ICON) && hidden && unlockTheme -> {
+                        RobustReflection.get(param.result, "auth")?.let {
+                            RobustReflection.set(it, "enable", 1)
+                            RobustReflection.set(it, "authType", 0)
+                        }
+                    }
+
+                    type == TYPE_LYRIC_FONT && hidden && unlockFont -> {
+                        (RobustReflection.get(param.result, "fontList") as? Array<*>)
+                            ?.forEach { RobustReflection.set(it, "auth", 0) }
+                    }
                 }
             }
-        }
+        ) 1 else 0
+
+        return AdapterResult.ok(installed)
     }
 }

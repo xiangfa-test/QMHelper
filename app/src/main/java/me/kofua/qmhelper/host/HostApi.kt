@@ -98,6 +98,28 @@ class HostApi(val classLoader: ClassLoader?) {
         return installed
     }
 
+    /** 给指定签名的构造器挂后置 hook（带回调）。 */
+    fun hookAfterConstructor(
+        owner: Class<*>?,
+        paramTypes: Array<out Any?>,
+        hooker: Hooker,
+    ): Boolean {
+        if (owner == null) return false
+        val ctor = runCatching {
+            me.kofua.qmhelper.utils.findConstructorOrNull(owner, *paramTypes)
+        }.getOrNull()
+        if (ctor == null) {
+            HookReporter.noteMiss(
+                HookStatus.METHOD_NOT_FOUND,
+                "${owner.name}#<init>(${paramTypes.joinToString(", ")})",
+            )
+            return false
+        }
+        return runCatching { ctor.hookAfter(hooker) != null }
+            .onFailure { Log.w("HostApi：hookAfterConstructor ${owner.simpleName} 失败 ${it.message}") }
+            .getOrDefault(false)
+    }
+
     /**
      * 用 DexKit 解析好的 [me.kofua.qmhelper.data.Method] 描述去找方法。
      *
