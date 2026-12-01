@@ -84,9 +84,11 @@
     <string name="author_original">原作者 · Kofua（zjns）</string>
     <string name="author_maintainer">维护者 · xiangfa-test</string>
     <string name="maintainer_repo_url" translatable="false">https://github.com/xiangfa-test/QMHelper</string>
+    <string name="tg_release_channel">软件发布频道 · @QMhelper_new</string>
+    <string name="tg_release_url" translatable="false">https://t.me/QMhelper_new</string>
     <string name="tg_original_channel">原作者频道 · @bb_show</string>
-    <string name="tg_maintainer_channel">维护者频道 · @xiangfa_channel</string>
-    <string name="tg_maintainer_second_channel">维护者频道 · @onelazyfish</string>
+    <string name="tg_maintainer_channel">个人频道 · @xiangfa_channel</string>
+    <string name="tg_maintainer_second_channel">个人频道 · @onelazyfish</string>
     <string name="tg_maintainer_url" translatable="false">https://t.me/xiangfa_channel</string>
     <string name="tg_maintainer_second_url" translatable="false">https://t.me/onelazyfish</string>
     <string name="prefs_block_live_title">移除首页直播版块</string>

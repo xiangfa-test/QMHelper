@@ -721,6 +721,7 @@ class SettingPack {
 
     private fun onTGChannelClicked() = showLinks(
         R.string.prefs_tg_channel_title,
+        R.string.tg_release_channel to R.string.tg_release_url,
         R.string.tg_original_channel to R.string.tg_url,
         R.string.tg_maintainer_channel to R.string.tg_maintainer_url,
         R.string.tg_maintainer_second_channel to R.string.tg_maintainer_second_url,

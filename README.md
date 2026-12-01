@@ -35,8 +35,10 @@
 #备忘录
 ## Telegram 频道
 
+- 软件发布频道 [@QMhelper_new](https://t.me/QMhelper_new)
 - 原作者频道 [@bb_show](https://t.me/bb_show)
-- 维护者频道 [Q音助手 New](https://t.me/QMhelper_new)
+- 个人频道 [@xiangfa_channel](https://t.me/xiangfa_channel)
+- 个人频道 [@onelazyfish](https://t.me/onelazyfish)
 
 ## 许可证
 
