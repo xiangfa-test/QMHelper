@@ -19,6 +19,7 @@ import me.kofua.qmhelper.hook.HomePageHook
 import me.kofua.qmhelper.hook.HookReporter
 import me.kofua.qmhelper.hook.PlayerTopEntrancesHook
 import me.kofua.qmhelper.hookInfo
+import me.kofua.qmhelper.ui.ModuleSettingsDialog
 import me.kofua.qmhelper.utils.*
 import org.json.JSONArray
 import java.io.File
@@ -47,82 +48,119 @@ class SettingPack {
         }
     }
 
-    fun getSettings() = buildList {
-        Setting.category(R.string.prefs_category_main)
-            ?.let { add(it) }
-        Setting.switch(
-            "copy_enhance",
-            R.string.prefs_copy_enhance_title,
-            R.string.prefs_copy_enhance_summary,
-        )?.let { add(it) }
-        Setting.switch(
-            "daily_sign_in",
-            R.string.prefs_daily_sign_in_title,
-            R.string.prefs_daily_sign_in_summary
-        )?.let { add(it) }
+    private fun restartSwitch(key: String, title: Int, summary: Int? = null, defValue: Boolean = false) =
+        switchWithNotice(key, title, R.string.prefs_restart_required, summary, defValue)
 
-        add(Setting.switch(
-            "vip_station_sign_in",
-            R.string.prefs_vip_station_sign_in_title,
-        ))
-
-        Setting.category(R.string.prefs_category_purify)
-            ?.let { add(it) }
+    private fun switchWithNotice(key: String, title: Int, notice: Int, summary: Int? = null, defValue: Boolean = false) =
         Setting.switch(
-            "purify_splash",
-            R.string.prefs_purify_splash_title,
-        )?.let { add(it) }
-        Setting.button(
-            R.string.prefs_purify_home_top_tab_title,
-        ) {
+            title,
+            summary,
+            isSwitchOn = { sPrefs.getBoolean(key, defValue) },
+            onSwitchChanged = { enabled ->
+                sPrefs.edit { putBoolean(key, enabled) }
+                BannerTips.success(notice)
+            },
+        )
+
+    private fun pageEntry(title: Int, settings: () -> List<Setting>) = Setting.button(title) {
+        val host = activity ?: return@button
+        val pageTitle = string(title)
+        val rows = settings()
+        if (!ModuleSettingsDialog.isShowing &&
+            NativeSettingsPage.openInHost(host, hookInfo.appStarterActivity.addSecondFragment, pageTitle, rows)
+        ) return@button
+        ModuleSettingsDialog.showSubpage(host, pageTitle, rows)
+    }
+
+    private fun homeSettings() = buildList {
+        add(Setting.button(R.string.prefs_purify_home_top_tab_title) {
             onPurifyHomeTopTabClicked()
-        }?.let { add(it) }
-        Setting.switch(
-            "purify_red_dots",
-            R.string.prefs_purify_red_dots_title,
-            R.string.prefs_purify_red_dots_summary,
-        )?.let { add(it) }
-        Setting.button(
-            R.string.prefs_purify_more_items_title,
-        ) {
-            onPurifyMorePageClicked()
-        }?.let { add(it) }
-        Setting.switch(
-            "hide_vip_bubble",
-            R.string.prefs_hide_vip_bubble_title,
-            R.string.prefs_hide_vip_bubble_summary,
-        )?.let { add(it) }
+        })
+        add(Setting.switch("block_live", R.string.prefs_block_live_title))
         if (HomePageHook.supportsMinePullRemoval) {
-            Setting.switch(
-                "hide_home_earning_entry",
-                R.string.prefs_hide_home_earning_entry_title,
-            )?.let { add(it) }
-            Setting.switch(
-                "hide_mine_calendar_entry",
-                R.string.prefs_hide_mine_calendar_entry_title,
-            )?.let { add(it) }
-            Setting.switch(
-                "hide_mine_skin_entry",
-                R.string.prefs_hide_mine_skin_entry_title,
-            )?.let { add(it) }
+            add(restartSwitch("hide_home_earning_entry", R.string.prefs_hide_home_earning_entry_title))
+        }
+    }
+
+    private fun mineSettings() = buildList {
+        add(Setting.category(R.string.prefs_category_mine_entries))
+        if (HomePageHook.supportsMinePullRemoval) {
+            add(restartSwitch("hide_mine_calendar_entry", R.string.prefs_hide_mine_calendar_entry_title))
+            add(restartSwitch("hide_mine_skin_entry", R.string.prefs_hide_mine_skin_entry_title))
             add(Setting.switch(
                 "hide_mine_pull_entrance",
                 R.string.prefs_hide_mine_pull_entrance_title,
+                R.string.prefs_hide_mine_pull_entrance_summary,
             ))
-            add(Setting.switch("hide_mine_profile_vip", R.string.prefs_hide_mine_profile_vip_title))
-            add(Setting.switch("hide_mine_profile_cash", R.string.prefs_hide_mine_profile_cash_title))
-            add(Setting.switch("hide_mine_profile_coin", R.string.prefs_hide_mine_profile_coin_title))
-            add(Setting.switch("hide_mine_profile_streak", R.string.prefs_hide_mine_profile_streak_title))
-            add(
-                Setting.switch(
-                    "hide_mine_card_art",
-                    R.string.prefs_hide_mine_card_art_title,
-                    R.string.prefs_hide_mine_card_art_summary,
-                    defValue = true,
-                )
-            )
         }
+        add(Setting.switch("remove_mine_kol", R.string.prefs_remove_mine_kol_title))
+        add(Setting.switch(
+            "hide_song_list_guide",
+            R.string.prefs_hide_song_list_guide_title,
+            R.string.prefs_hide_song_list_guide_summary,
+        ))
+        add(restartSwitch("hide_ad_bar", R.string.prefs_hide_ad_bar_title))
+        add(restartSwitch(
+            "hide_vip_bubble",
+            R.string.prefs_hide_vip_bubble_title,
+            R.string.prefs_hide_vip_bubble_summary,
+        ))
+
+        if (HomePageHook.supportsMinePullRemoval) {
+            add(Setting.category(R.string.prefs_category_mine_card))
+            add(restartSwitch("hide_mine_profile_vip", R.string.prefs_hide_mine_profile_vip_title))
+            add(restartSwitch("hide_mine_profile_cash", R.string.prefs_hide_mine_profile_cash_title))
+            add(restartSwitch("hide_mine_profile_coin", R.string.prefs_hide_mine_profile_coin_title))
+            add(restartSwitch("hide_mine_profile_streak", R.string.prefs_hide_mine_profile_streak_title))
+            add(restartSwitch("hide_mine_card_art", R.string.prefs_hide_mine_card_art_title, defValue = true))
+        }
+
+        add(Setting.category(R.string.prefs_category_more))
+        add(Setting.button(R.string.prefs_purify_more_items_title) {
+            onPurifyMorePageClicked()
+        })
+        add(restartSwitch(
+            "purify_red_dots",
+            R.string.prefs_purify_red_dots_title,
+            R.string.prefs_purify_red_dots_summary,
+        ))
+    }
+
+    fun getSettings() = buildList {
+        add(Setting.category(R.string.prefs_category_purify))
+        add(pageEntry(R.string.prefs_page_home, ::homeSettings))
+        add(pageEntry(R.string.prefs_page_mine, ::mineSettings))
+        add(restartSwitch("purify_splash", R.string.prefs_purify_splash_title))
+        add(Setting.switch(
+            "block_common_ads",
+            R.string.prefs_block_common_ads_title,
+            R.string.prefs_block_common_ads_summary,
+        ))
+
+        add(Setting.category(R.string.prefs_category_main))
+        add(restartSwitch("copy_enhance", R.string.prefs_copy_enhance_title, R.string.prefs_copy_enhance_summary))
+        add(Setting.switch("daily_sign_in", R.string.prefs_daily_sign_in_title, R.string.prefs_daily_sign_in_summary))
+        add(switchWithNotice(
+            "vip_station_sign_in",
+            R.string.prefs_vip_station_sign_in_title,
+            R.string.prefs_next_launch_required,
+        ))
+
+        add(Setting.category(R.string.prefs_category_search_comments))
+        Setting.button(R.string.prefs_purify_search_title, R.string.prefs_purify_search_timing) {
+            onPurifySearchClicked()
+        }?.let { add(it) }
         Setting.switch(
+            "block_comment_banners",
+            R.string.prefs_block_comment_banners_title,
+        )?.let { add(it) }
+        Setting.switch(
+            "remove_comment_recommend",
+            R.string.prefs_remove_comment_recommend_title,
+        )?.let { add(it) }
+
+        add(Setting.category(R.string.prefs_category_player))
+        restartSwitch(
             "purify_live_guide",
             R.string.prefs_purify_live_guide_title,
             R.string.prefs_purify_live_guide_summary,
@@ -130,17 +168,6 @@ class SettingPack {
         Setting.switch(
             "forbid_slide",
             R.string.prefs_forbid_slide_title,
-        )?.let { add(it) }
-        Setting.switch(
-            "block_live",
-            R.string.prefs_block_live_title,
-        )?.let { add(it) }
-        Setting.button(R.string.prefs_purify_search_title) {
-            onPurifySearchClicked()
-        }?.let { add(it) }
-        Setting.switch(
-            "hide_ad_bar",
-            R.string.prefs_hide_ad_bar_title,
         )?.let { add(it) }
         Setting.switch(
             "block_bottom_tips",
@@ -156,26 +183,21 @@ class SettingPack {
             R.string.prefs_block_user_guide_title,
         )?.let { add(it) }
         Setting.switch(
-            "block_comment_banners",
-            R.string.prefs_block_comment_banners_title,
-        )?.let { add(it) }
-        Setting.switch(
-            "remove_comment_recommend",
-            R.string.prefs_remove_comment_recommend_title,
-            R.string.prefs_remove_comment_recommend_summary,
-        )?.let { add(it) }
-        Setting.switch(
-            "remove_mine_kol",
-            R.string.prefs_remove_mine_kol_title,
-        )?.let { add(it) }
-        Setting.switch(
             "purify_share_guide",
             R.string.prefs_purify_share_guide_title,
             R.string.prefs_purify_share_guide_summary
         )?.let { add(it) }
         if (PlayerTopEntrancesHook.isSupported()) {
-            add(Setting.switch(PlayerTopEntrancesHook.PREF_HIDE_EARNING, R.string.prefs_hide_player_earning_entry_title))
-            add(Setting.switch(PlayerTopEntrancesHook.PREF_HIDE_SKIN, R.string.prefs_hide_player_skin_entry_title))
+            add(switchWithNotice(
+                PlayerTopEntrancesHook.PREF_HIDE_EARNING,
+                R.string.prefs_hide_player_earning_entry_title,
+                R.string.prefs_player_reopen_required,
+            ))
+            add(switchWithNotice(
+                PlayerTopEntrancesHook.PREF_HIDE_SKIN,
+                R.string.prefs_hide_player_skin_entry_title,
+                R.string.prefs_player_reopen_required,
+            ))
         }
         Setting.switch(
             "hide_music_pet",
@@ -184,21 +206,11 @@ class SettingPack {
             defValue = true,
         )?.let { add(it) }
         Setting.switch(
-            "block_common_ads",
-            R.string.prefs_block_common_ads_title,
-            R.string.prefs_block_common_ads_summary
-        )?.let { add(it) }
-        Setting.switch(
             R.string.prefs_global_light_effect_title,
             isSwitchOn = { !qmSp.getBoolean("KEY_GLOBAL_LIGHT_EFFECT_SWITCH", true) },
             onSwitchChanged = { enabled ->
                 qmSp.edit { putBoolean("KEY_GLOBAL_LIGHT_EFFECT_SWITCH", !enabled) }
             }
-        )?.also { add(it) }
-        Setting.switch(
-            "hide_song_list_guide",
-            R.string.prefs_hide_song_list_guide_title,
-            R.string.prefs_hide_song_list_guide_summary
         )?.also { add(it) }
         Setting.switch(
             "disable_lock_screen",
@@ -304,7 +316,6 @@ class SettingPack {
         )?.let { add(it) }
         Setting.button(
             string(R.string.prefs_share_ad_cgi_title),
-            string(R.string.prefs_share_ad_cgi_summary),
         ) {
             onShareAdCgiClicked()
         }?.let { add(it) }
@@ -315,8 +326,6 @@ class SettingPack {
             showHookStatus()
         }?.let { add(it) }
 
-        Setting.category(R.string.prefs_category_settings)
-            ?.let { add(it) }
         Setting.switch(
             string(R.string.prefs_save_log_title),
             string(R.string.prefs_save_log_summary, logFile.absolutePath),
@@ -329,6 +338,8 @@ class SettingPack {
         Setting.button(R.string.prefs_share_log_title) {
             onShareLogClicked()
         }?.let { add(it) }
+        Setting.category(R.string.prefs_category_settings)
+            ?.let { add(it) }
         Setting.button(
             R.string.reboot_host,
         ) {
@@ -479,6 +490,7 @@ class SettingPack {
         val tabIds = stringArray(R.array.home_top_tab_values)
         showMultiChoiceDialog(tabs, tabIds, checkedTabIds) {
             sPrefs.edit { putStringSet("purify_home_top_tab", it) }
+            BannerTips.success(R.string.prefs_restart_required)
         }
     }
 
@@ -488,6 +500,7 @@ class SettingPack {
         val itemIds = stringArray(R.array.more_items_values)
         showMultiChoiceDialog(items, itemIds, checkedItemIds) {
             sPrefs.edit { putStringSet("purify_more_items", it) }
+            BannerTips.success(R.string.prefs_restart_required)
         }
     }
 

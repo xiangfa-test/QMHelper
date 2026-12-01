@@ -19,39 +19,16 @@ import me.kofua.qmhelper.utils.isBlackSkinInUse
 import me.kofua.qmhelper.utils.dp
 import me.kofua.qmhelper.utils.string
 
-/**
- * 模块设置面板（**自带 UI，不再代理宿主的设置 Fragment**）。
- *
- * ## 为什么改成这样
- *
- * 1.1.4 及更早的做法是：`dexmaker` 动态生成宿主 `BaseSettingFragment` / `BaseSettingPack`
- * / `BaseSettingProvider` 的子类，把模块自己的设置项塞进宿主那套框架里。
- * 那套东西在 Q音 21.0.5.3 上**整体不成立了**：
- *
- *  - `fragment.debug.DebugSettingFragment`（原来的定位锚点）、`settings.view.PersonalCenterEntryView`、
- *    `ui.MainDesktopHeader` 这些类在 21.x 里已经不存在；
- *  - 设置框架改成了 `settings.base.{Setting, Setting$Builder, SettingPackage, BaseSettingPackage,
- *    SettingProvider}` + `settings.packages.{a,b,c,d}`，`BaseSettingFragment` 没了；
- *  - 于是 `baseSettingFragment/baseSettingPack/baseSettingProvider` 三件套全部定位失败，
- *    模块自己的设置页打不开（用户只看到"可以在 Q音助手中开启简洁模式"的提示，点了没反应）。
- *
- * 现在改成两层：
- *
- *  - **入口**：往宿主「我的 → 更多设置」列表里插一条 `Setting`（见 [me.kofua.qmhelper.hook.SettingsHook]）。
- *    这条走宿主自己的 `Setting$Builder`，外观和原生条目一致。
- *  - **面板**：点入口后**在宿主窗口里弹一个我们自己的 Dialog**（就是本文件），
- *    内容由 [SettingPack.getSettings] 的规格列表渲染成普通 Android View。
- *
- * 这样完全不依赖宿主的 Fragment/Provider 框架 —— 那是每个版本都会重排的东西 ——
- * 只依赖 `Setting$Builder` 的四个公开方法（`type` / `title` / `subRightDesc` / `click` / `build`），
- * 这些在 21.x 上实测都在。
- */
+/** 模块设置的对话框，由各页面共用，供宿主原生设置页不可用时使用。 */
 object ModuleSettingsDialog {
 
     private val settingPack = SettingPack()
 
     @Volatile
     private var dialog: AlertDialog? = null
+
+    val isShowing: Boolean
+        get() = dialog?.isShowing == true
 
     /**
      * 在宿主当前 Activity 上弹面板。
@@ -66,23 +43,12 @@ object ModuleSettingsDialog {
                 dialog?.dismiss()
                 dialog = null
             }
-            val context: Context = activity
-            // 跟 Q音 皮肤而不是系统深色模式：Q音 自己管理换肤（黑色皮肤 skinId=901），
-            // 系统 uiMode 常和实际显示的皮肤不一致。
-            val dark = runCatching { isBlackSkinInUse }
-                .getOrElse {
-                    context.resources.configuration.uiMode and
-                            Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-                }
-            val d = AlertDialog.Builder(context)
-                .setTitle(string(R.string.app_name))
-                .setView(buildContent(context, dark))
-                .setNegativeButton(android.R.string.cancel, null)
-                .create()
+            val settings = settingPack.getSettings()
+            val d = buildDialog(activity, string(R.string.app_name), settings, android.R.string.cancel)
             d.setOnDismissListener { dialog = null }
             d.show()
             dialog = d
-            Log.d("模块设置面板已打开（${if (dark) "dark" else "light"}）")
+            Log.d("模块设置面板已打开")
             true
         } catch (t: Throwable) {
             Log.e("模块设置面板打开失败")
@@ -98,7 +64,24 @@ object ModuleSettingsDialog {
 
     // ------------------------------------------------------------------ 渲染
 
-    private fun buildContent(context: Context, dark: Boolean): View {
+    fun showSubpage(context: Context, title: String, settings: List<Setting>) {
+        buildDialog(context, title, settings, R.string.back).show()
+    }
+
+    private fun buildDialog(context: Context, title: String, specs: List<Setting>, closeLabel: Int): AlertDialog {
+        val dark = runCatching { isBlackSkinInUse }.getOrElse {
+            context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
+                Configuration.UI_MODE_NIGHT_YES
+        }
+        val closeText = if (closeLabel == R.string.back) string(closeLabel) else context.getText(closeLabel)
+        return AlertDialog.Builder(context)
+            .setTitle(title)
+            .setView(buildContent(context, dark, specs))
+            .setNegativeButton(closeText, null)
+            .create()
+    }
+
+    private fun buildContent(context: Context, dark: Boolean, specs: List<Setting>): View {
         val textColor = if (dark) Color.WHITE else Color.BLACK
         val subColor = if (dark) 0xFFAAAAAA.toInt() else 0xFF666666.toInt()
         val divider = if (dark) 0xFF333333.toInt() else 0xFFE0E0E0.toInt()
@@ -108,10 +91,6 @@ object ModuleSettingsDialog {
             orientation = LinearLayout.VERTICAL
             setPadding(0, 6.dp, 0, 6.dp)
         }
-
-        val specs = runCatching { settingPack.getSettings() }
-            .onFailure { Log.e("读取设置规格失败"); Log.e(it) }
-            .getOrDefault(emptyList())
 
         for (spec in specs) {
             when (spec.type) {

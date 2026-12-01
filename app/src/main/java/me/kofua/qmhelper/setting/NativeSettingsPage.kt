@@ -28,7 +28,7 @@ object NativeSettingsPage {
     )
 
     private var proxies: Proxies? = null
-    private var linksFragmentClass: Class<*>? = null
+    private var subpageFragmentClass: Class<*>? = null
     private val providerHandler = ThreadLocal<InvocationHandler>()
     private val packHandler = ThreadLocal<InvocationHandler>()
     private val fragmentHandler = ThreadLocal<InvocationHandler>()
@@ -51,7 +51,7 @@ object NativeSettingsPage {
         return runCatching {
             val (mainFragmentClass, packConstructor, providerConstructor, eventClass) =
                 ensureProxies() ?: return false
-            val fragClass = if (settings == null) mainFragmentClass else ensureLinksFragment()
+            val fragClass = if (settings == null) mainFragmentClass else ensureSubpageFragment()
             val nativeUi = hookInfo.setting.nativeUi
             var eventTarget: Any? = null
             val event = Proxy.newProxyInstance(classLoader, arrayOf(eventClass)) { _, method, args ->
@@ -137,17 +137,17 @@ object NativeSettingsPage {
         Proxies(fragClass, packConstructor, providerConstructor, eventClass).also { proxies = it }
     }
 
-    private fun ensureLinksFragment(): Class<*> = synchronized(this) {
-        linksFragmentClass?.let { return@synchronized it }
+    private fun ensureSubpageFragment(): Class<*> = synchronized(this) {
+        subpageFragmentClass?.let { return@synchronized it }
         val nativeUi = hookInfo.setting.nativeUi
         val base = checkNotNull(nativeUi.fragmentClass.from(classLoader))
         // QQ 音乐会按 Fragment 类名去重。使用系统标记接口生成独立的代理类。
-        val linksClass = base.proxy(
+        val subpageClass = base.proxy(
             nativeUi.titleMethod, nativeUi.settingPackageMethod,
             markerInterface = java.io.Serializable::class.java,
         )
-        installHandler(linksClass.getDeclaredConstructor(), fragmentHandler)
-        linksClass.also { linksFragmentClass = it }
+        installHandler(subpageClass.getDeclaredConstructor(), fragmentHandler)
+        subpageClass.also { subpageFragmentClass = it }
     }
 
     private fun installHandler(constructor: Constructor<*>, slot: ThreadLocal<InvocationHandler>) =
