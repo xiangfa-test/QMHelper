@@ -4,10 +4,7 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * 加密文件路径 ↔ eKey 的记录表。
- *
- * eKey 只有在宿主真正播放/解密某首歌时才会出现，所以这里既接住运行时捕获到的 key，
- * 也把它落到磁盘，供之后的批量解密使用（主进程与播放器进程共享同一个外部目录）。
+ * 路径 ↔ eKey 记录：运行时捕获后落盘到外部目录，供批量解密使用（跨进程共享）。
  */
 object EKeyStore {
 

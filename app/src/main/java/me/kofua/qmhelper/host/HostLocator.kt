@@ -42,9 +42,7 @@ data class MethodLocator(
 }
 
 /**
- * 宿主定位器：把「类名 / 方法签名」变成反射对象，失败时**带上定位锚点**上报给 [HookReporter]。
- *
- * 这样业务代码里不再出现裸的 `clazz.hookAfterMethod("某方法")`，锚点集中到 locator 配置里。
+ * 把「类名 / 方法签名」解析成反射对象；解析失败时带锚点上报给 [HookReporter]。
  */
 class HostLocator(private val classLoader: ClassLoader?) {
 

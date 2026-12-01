@@ -9,12 +9,11 @@ import me.kofua.qmhelper.utils.EKeyStore
  * 采集宿主的 eKey，交给 [EKeyStore] 保管。
  *
  * 三个采集点（锚点见 [QmLocators]）：
- *  - `EKeyDecryptor.<init>(String eKey)` —— 当前曲目用到的 key；
+ *  - `EKeyDecryptor.<init>(String eKey)` —— 当前曲目的 key；
  *  - `EKeyDecryptor$a#a(src, dest, eKey)` —— 文件路径与 key 的对应关系；
- *  - `AudioStreamFileEKeyTable#query/insertOrUpdate` —— 宿主自己的锁定表。
+ *  - `AudioStreamFileEKeyTable#query/insertOrUpdate` —— 宿主锁定表。
  *
- * 只挂方法/构造器，**不读宿主的静态字段**：一读就会触发 `EKeyDecryptor.<clinit>`，
- * 而那个初始化依赖 native 环境，提前触发会直接抛异常。
+ * 只挂方法/构造器，不读宿主静态字段（读取会触发 `<clinit>` 并加载 native 库）。
  */
 object EKeyHook : HostFeatureHook("EKeyHook") {
 

@@ -6,14 +6,10 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * 给**没有加密**的音乐文件补专辑封面。
+ * 给没有加密的音乐文件补专辑封面。
  *
- * 只处理明文文件（flac / mp3）：QQ 音乐下完一首歌、或者用户自己解出来一个明文文件之后，
- * 顺手把封面写进去。加密文件一律不碰。
- *
- * 触发时机：优先挂在宿主的「下载完成」回调上（`musicdownload.u#onFinish(Object)`、
- * `musicdownload.t#M0(DownloadSongTask)`），事件来了就扫一遍；两个都挂不上时退回
- * 每 15 秒轮询一次。另外启动后 20 秒也会扫一遍，兜住应用关着的时候落下的文件。
+ * 只处理明文文件（flac / mp3），加密文件跳过。
+ * 触发：挂宿主下载完成回调后扫一遍；挂不上时每 15 秒轮询；启动 20 秒后也扫一次。
  */
 object CoverSweeper {
 

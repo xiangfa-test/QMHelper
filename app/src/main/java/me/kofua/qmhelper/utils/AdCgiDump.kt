@@ -7,14 +7,8 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * 广告 CGI 记录。
- *
- * 行为（按需求定的）：
- *  - 设置里打开「记录广告 CGI」后**一直记**，直到手动关闭；
- *  - **每次启动单独一份文件**（`files/qmhelper/cgi/ad_cgi_<时间>.txt`）；
- *  - 「分享广告 CGI 日志」永远拿**最近创建的那一份**。
- *
- * 不依赖日志级别，也不是内存环形缓冲——直接写文件，边记边刷。
+ * 广告 CGI 记录：每次启动建一份 `files/qmhelper/cgi/ad_cgi_<时间>.txt`，逐条追加接口响应。
+ * 开关打开即持续记录，关闭时写入结束行；分享取最近创建的那份文件。
  */
 object AdCgiDump {
 

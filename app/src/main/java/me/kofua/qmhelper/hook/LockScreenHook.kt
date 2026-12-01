@@ -13,11 +13,7 @@ import java.io.File
 
 /**
  * 强制保持「锁屏图片设置 → 使用QQ音乐锁屏」为关闭。
- *
- * 宿主的开关存在 `qqmusicplayer` 偏好文件的 `enableLockScreen` 键里（默认 true）：
- * 拦掉写入就存不下「开启」，拦掉读取就让开关和锁屏逻辑一律拿到 false。
- *
- * 锚点统一在 [QmLocators] 里，这里只写「拦到之后干什么」。
+ * 拦 `qqmusicplayer` 偏好里 `enableLockScreen` 的读写，并在启动时复位已存的开启状态。
  */
 object LockScreenHook : HostFeatureHook("LockScreenHook") {
 

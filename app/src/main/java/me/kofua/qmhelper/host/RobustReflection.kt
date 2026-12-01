@@ -7,10 +7,7 @@ import java.lang.reflect.Field
 import java.lang.reflect.Modifier
 
 /**
- * 统一的安全反射层。
- *
- * 宿主里很多字段/方法「某些版本有、某些版本没有」，直接点号调用一抛异常就会把整条 hook 打断。
- * 这里把所有读写都包成「失败返回默认值 + 记一条 step 日志」，业务代码不再各自 try/catch。
+ * 安全反射工具：字段读写、静态成员、方法调用；失败返回默认值并记一条 step 日志。
  */
 object RobustReflection {
 

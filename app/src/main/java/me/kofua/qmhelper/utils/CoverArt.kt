@@ -8,13 +8,10 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * 给解密后的文件补封面图。
- *
- * QQ 音乐下载的 QMC 文件本身不带封面，解密出来就是「裸音频」，所以这里自己去宿主库里
- * 找这首歌的专辑图 mid，拉一张封面塞进容器：
- *  - FLAC：写一个 PICTURE 元数据块（type=3 前封面）
+ * 给音频文件补封面：从宿主库查专辑图 mid，下载后写入容器。
+ *  - FLAC：写 PICTURE 元数据块（type=3 前封面）
  *  - MP3 ：写 ID3v2 APIC 帧
- * 其它容器（ogg/m4a…）暂不支持，只记日志。
+ * 其它容器（ogg/m4a…）跳过，只记日志。
  */
 object CoverArt {
 

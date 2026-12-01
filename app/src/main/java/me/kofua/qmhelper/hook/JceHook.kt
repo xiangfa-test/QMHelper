@@ -11,10 +11,8 @@ import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.sPrefs
 
 /**
- * 解锁装扮 / 字体：在 JCE 响应解析完的位置改字段。
- *
- * 只认响应类型，不认具体类名——21.x 里 `personal.ApplyIconRsp` 这类已经下线，
- * 对应分支留着做旧版本兼容，命不中也不影响其它分支。
+ * 解锁装扮 / 字体：在 JCE 响应解析完成后按响应类型改字段。
+ * 只按类型匹配，不依赖具体类名。
  */
 object JceHook : HostFeatureHook("JceHook") {
 
