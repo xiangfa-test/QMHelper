@@ -127,7 +127,7 @@
     <string name="prefs_block_bottom_tips_title">隐藏底部提示栏</string>
     <string name="prefs_block_cover_ads_title">隐藏封面推广</string>
     <string name="prefs_block_user_guide_title">隐藏音乐人关注提醒</string>
-    <string name="prefs_copy_enhance_title">长按选择文本</string>
+    <string name="prefs_copy_enhance_title">长按自由复制</string>
     <string name="prefs_copy_enhance_summary">在评论和专辑介绍等页面长按，可选择并复制部分文字。</string>
     <string name="copy_enhance">自由复制</string>
     <string name="share">分享</string>
