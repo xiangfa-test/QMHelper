@@ -1,16 +1,14 @@
 package me.kofua.qmhelper.hook
 
+import me.kofua.qmhelper.host.AdapterResult
+import me.kofua.qmhelper.host.HostApi
+import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.utils.EKeyStore
-import me.kofua.qmhelper.utils.Log
-import me.kofua.qmhelper.utils.from
-import me.kofua.qmhelper.utils.hookAfterMethod
-import me.kofua.qmhelper.utils.hookBeforeAllConstructors
-import me.kofua.qmhelper.utils.hookBeforeMethod
 
 /**
  * 采集宿主的 eKey，交给 [EKeyStore] 保管。
  *
- * 三个采集点：
+ * 三个采集点（锚点见 [QmLocators]）：
  *  - `EKeyDecryptor.<init>(String eKey)` —— 当前曲目用到的 key；
  *  - `EKeyDecryptor$a#a(src, dest, eKey)` —— 文件路径与 key 的对应关系；
  *  - `AudioStreamFileEKeyTable#query/insertOrUpdate` —— 宿主自己的锁定表。
@@ -18,72 +16,27 @@ import me.kofua.qmhelper.utils.hookBeforeMethod
  * 只挂方法/构造器，**不读宿主的静态字段**：一读就会触发 `EKeyDecryptor.<clinit>`，
  * 而那个初始化依赖 native 环境，提前触发会直接抛异常。
  */
-object EKeyHook : BaseHook {
+object EKeyHook : HostFeatureHook("EKeyHook") {
 
-    private const val CLS_DECRYPTOR =
-        "com.tencent.qqmusicplayerprocess.audio.playermanager.EKeyDecryptor"
-    private const val CLS_COMPANION =
-        "com.tencent.qqmusicplayerprocess.audio.playermanager.EKeyDecryptor\$a"
-    private const val CLS_EKEY_TABLE =
-        "com.tencent.qqmusicplayerprocess.audio.playermanager.AudioStreamFileEKeyTable"
-
-    override fun install() {
-        hookDecryptorCtor()
-        hookDecryptFile()
-        hookEKeyTable()
-    }
-
-    private fun hookDecryptorCtor() {
-        val decryptor = CLS_DECRYPTOR.from(classLoader)
-        if (decryptor == null) {
-            Log.w("eKey 采集：找不到 EKeyDecryptor")
-            return
+    override fun install(host: HostApi): AdapterResult {
+        var installed = 0
+        installed += host.hookAllConstructors(QmLocators.eKeyDecryptor) { param ->
+            EKeyStore.record(null, param.args.getOrNull(0) as? String)
         }
-        try {
-            decryptor.hookBeforeAllConstructors { param ->
-                EKeyStore.record(null, param.args.getOrNull(0) as? String)
+        if (host.hookBefore(QmLocators.eKeyDecryptFile) { param ->
+                EKeyStore.record(param.args.getOrNull(0) as? String, param.args.getOrNull(2) as? String)
             }
-        } catch (t: Throwable) {
-            Log.w("eKey 采集：构造器 hook 失败 ${t.message}")
-        }
-    }
+        ) installed++
 
-    private fun hookDecryptFile() {
-        val companion = CLS_COMPANION.from(classLoader)
-        if (companion == null) {
-            Log.w("eKey 采集：找不到 EKeyDecryptor\$a")
-            return
-        }
-        try {
-            companion.hookBeforeMethod(
-                "a",
-                String::class.java,
-                String::class.java,
-                String::class.java,
-            ) { param ->
-                EKeyStore.record(param.args[0] as? String, param.args[2] as? String)
+        if (host.hookAfter(QmLocators.eKeyTableQuery) { param ->
+                EKeyStore.record(param.args.getOrNull(0) as? String, param.result as? String)
             }
-        } catch (t: Throwable) {
-            Log.w("eKey 采集：整文件解密入口 hook 失败 ${t.message}")
-        }
-    }
+        ) installed++
+        if (host.hookBefore(QmLocators.eKeyTableInsert) { param ->
+                EKeyStore.record(param.args.getOrNull(0) as? String, param.args.getOrNull(1) as? String)
+            }
+        ) installed++
 
-    private fun hookEKeyTable() {
-        val table = CLS_EKEY_TABLE.from(classLoader)
-        if (table == null) {
-            Log.w("eKey 采集：找不到 AudioStreamFileEKeyTable")
-            return
-        }
-        try {
-            table.hookAfterMethod("query", String::class.java) { param ->
-                EKeyStore.record(param.args[0] as? String, param.result as? String)
-            }
-            table.hookBeforeMethod("insertOrUpdate", String::class.java, String::class.java) { param ->
-                EKeyStore.record(param.args[0] as? String, param.args[1] as? String)
-            }
-            Log.done("eKey 采集：已接管锁定表读写点")
-        } catch (t: Throwable) {
-            Log.w("eKey 采集：锁定表 hook 失败 ${t.message}")
-        }
+        return AdapterResult.ok(installed)
     }
 }

@@ -8,13 +8,14 @@ package me.kofua.qmhelper.hook
  */
 object HostAnchors {
 
-    /** 当前适配目标（版本号 = versionCode）。 */
-    const val TARGET_VERSION_CODE = 7755
+    /** 当前适配目标（版本号 = versionCode）。基于 21.0.5.8 制作。 */
+    const val TARGET_VERSION_CODE = 7758
 
     /** versionCode → 版本名；只读表，新增适配在这里加一行。 */
     val verified: Map<Int, String> = linkedMapOf(
         7753 to "21.0.5.3",
         7755 to "21.0.5.5",
+        7758 to "21.0.5.8",
     )
 
     /** 适配锚点说明：功能 → 依赖的宿主定位点。用于文档与排错，也方便以后按版本切换。 */
