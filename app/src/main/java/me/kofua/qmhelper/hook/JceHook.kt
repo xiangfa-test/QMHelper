@@ -27,7 +27,11 @@ object JceHook : HostFeatureHook("JceHook") {
         if (!hidden || (!unlockTheme && !unlockFont)) return AdapterResult.skipped()
 
         val owner = hookInfo.jceRespConverter.clazz.from(classLoader)
-        val method = host.methodOf(owner, hookInfo.jceRespConverter.parse)
+        if (owner == null) {
+            HookReporter.noteMiss(HookStatus.TARGET_NOT_FOUND, "JCE 响应转换目标不可用")
+            return AdapterResult.ok(0)
+        }
+        val method = host.methodOf(owner, hookInfo.jceRespConverter.parse) ?: return AdapterResult.ok(0)
         val installed = if (host.hookAfter(method) { param ->
                 // 21.x 里同一个锚点字符串还会命中别的类，参数不一定是 Class —— 对不上直接放行
                 val type = (param.args.getOrNull(1) as? Class<*>)?.name ?: return@hookAfter
@@ -58,6 +62,6 @@ object JceHook : HostFeatureHook("JceHook") {
         ) 1 else 0
 
         return if (installed > 0) AdapterResult.ok(installed)
-        else AdapterResult.failed("JCE 响应转换未挂载")
+        else AdapterResult.failed("JCE 响应转换挂载失败")
     }
 }
