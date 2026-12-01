@@ -142,6 +142,12 @@
     <string name="prefs_allow_save_to_sdcard_extern_summary">将歌曲保存到 SD 卡的 qqmusic/song 目录。此功能处于实验阶段，可能导致下载失败。</string>
     <string name="prefs_auto_cover_download_title">自动补全专辑封面</string>
     <string name="prefs_auto_cover_download_summary">下载或解密完成后，为缺少封面的未加密 FLAC 和 MP3 文件写入专辑封面。</string>
+    <string name="prefs_scan_local_covers_title">立即扫描并补全封面</string>
+    <string name="prefs_scan_local_covers_summary">扫描下载目录和本地音乐库，跳过已有封面的未加密 FLAC 和 MP3。</string>
+    <string name="prefs_scan_local_covers_started">已开始扫描本地音乐</string>
+    <string name="prefs_scan_local_covers_running">正在扫描本地音乐</string>
+    <string name="prefs_scan_local_covers_failed">扫描本地音乐失败</string>
+    <string name="prefs_scan_local_covers_result">补全 %1$d 首，已有封面 %2$d 首，未添加 %3$d 首</string>
     <string name="prefs_purify_share_guide_title">隐藏分享引导</string>
     <string name="prefs_purify_share_guide_summary">隐藏右上角的分享引导动画。</string>
     <string name="prefs_block_common_ads_title">屏蔽第三方推广</string>

@@ -1,11 +1,15 @@
 package me.kofua.qmhelper.utils
 
+import android.media.MediaScannerConnection
+import android.os.Environment
+import android.os.SystemClock
+import android.provider.MediaStore
 import me.kofua.qmhelper.classLoader
 import java.io.File
+import java.nio.file.Files
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
-import android.os.SystemClock
 
 /**
  * 给没有加密的音乐文件补专辑封面。
@@ -28,6 +32,27 @@ object CoverSweeper {
     private var pending: ScheduledFuture<*>? = null
     private var hooked: Boolean? = null
     private var lastResumeScan: Long? = null
+    private var manualScanRunning = false
+
+    data class ScanResult(val added: Int, val alreadyCovered: Int, val skipped: Int)
+    private enum class Outcome { ADDED, COVERED, SKIPPED }
+
+    /** 在同一工作线程执行，避免与自动补封面同时改写同一文件。 */
+    @Synchronized
+    fun scanLocalMusic(onComplete: (ScanResult?) -> Unit): Boolean {
+        if (manualScanRunning) return false
+        manualScanRunning = true
+        worker.execute {
+            var result: ScanResult? = null
+            try {
+                result = sweep("手动扫描", manual = true)
+            } finally {
+                synchronized(this) { manualScanRunning = false }
+                handler.post { onComplete(result) }
+            }
+        }
+        return true
+    }
 
     // 仅在 worker 上访问。
     private val done = LinkedHashSet<String>()
@@ -82,49 +107,88 @@ object CoverSweeper {
         return hooked
     }
 
-    private fun sweep(reason: String) {
-        if (!sPrefs.getBoolean(KEY_SWITCH, false)) return
+    private fun sweep(reason: String, manual: Boolean = false): ScanResult? {
+        if (!manual && !sPrefs.getBoolean(KEY_SWITCH, false)) return null
         try {
             if (!loaded) {
                 loadDone()
                 loaded = true
             }
-            var handled = 0
-            for (file in plainSongs()) {
-                if (!sPrefs.getBoolean(KEY_SWITCH, false)) break
-                if (attach(file)) handled++
+            var added = 0
+            var alreadyCovered = 0
+            var skipped = 0
+            val songs = if (manual) localSongs() else downloadSongs()
+            for (file in songs) {
+                if (!manual && !sPrefs.getBoolean(KEY_SWITCH, false)) break
+                when (attach(file, manual)) {
+                    Outcome.ADDED -> added++
+                    Outcome.COVERED -> alreadyCovered++
+                    Outcome.SKIPPED -> skipped++
+                }
             }
-            if (handled > 0) Log.done("补封面（$reason）：处理了 $handled 个文件")
-        } catch (t: Throwable) {
-            Log.w("补封面（$reason）异常：${t.message}")
+            if (manual || added > 0) Log.done("补封面（$reason）：已添加 $added，已有封面 $alreadyCovered，未添加 $skipped")
+            return ScanResult(added, alreadyCovered, skipped)
+        } catch (e: Exception) {
+            Log.w("补封面（$reason）异常：${e.message}")
+            return null
         } finally {
             if (dirty) saveDone()
         }
     }
 
-    /** 扫描目录里的明文音频。 */
-    private fun plainSongs(): Sequence<File> = Decryptor.songDirs().asSequence()
-        .flatMap { dir -> dir.listFiles()?.asSequence() ?: emptySequence() }
+    private fun downloadSongs(): Sequence<File> = Decryptor.songDirs().asSequence()
+        .flatMap { dir -> dir.listFiles()?.asSequence().orEmpty() }
         .filter { extOf(it) != null && it.isFile }
 
-    private fun attach(file: File): Boolean {
-        val ext = extOf(file) ?: return false
-        val fingerprint = "${file.absolutePath}|${file.length()}|${file.lastModified()}"
-        if (fingerprint in done) return false
-        // 还在写：最近几秒内被改过就先跳过
-        if (System.currentTimeMillis() - file.lastModified() < SETTLE_MS) return false
+    @Suppress("DEPRECATION")
+    private fun localSongs(): Sequence<File> = sequence {
+        val musicDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC)
+        val musicFiles = musicDir.walkTopDown().onEnter { dir ->
+            !Files.isSymbolicLink(dir.toPath())
+        }.filter { it.isFile && extOf(it) != null }
+        yieldAll(downloadSongs())
+        yieldAll(musicFiles)
+
+        val audio = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+        val pathColumn = MediaStore.Audio.Media.DATA
+        val indexed = runCatching {
+            currentContext.contentResolver.query(audio, arrayOf(pathColumn), null, null, null)?.use { cursor ->
+                buildList {
+                    while (cursor.moveToNext()) {
+                        val file = cursor.getString(0)?.let(::File) ?: continue
+                        if (extOf(file) != null && file.isFile) add(file)
+                    }
+                }
+            }.orEmpty()
+        }.onFailure { Log.w("补封面：读取系统音乐库失败 ${it.message}") }.getOrDefault(emptyList())
+        yieldAll(indexed)
+    }.filterNot { Files.isSymbolicLink(it.toPath()) }
+        .distinctBy { runCatching { it.canonicalPath }.getOrDefault(it.absolutePath) }
+
+    private fun attach(file: File, manual: Boolean): Outcome {
+        val ext = extOf(file) ?: return Outcome.SKIPPED
+        val fingerprint = fingerprint(file)
+        if (!manual && fingerprint in done) return Outcome.SKIPPED
+        // 文件可能还在下载或被其他应用写入。
+        if (System.currentTimeMillis() - file.lastModified() < SETTLE_MS) return Outcome.SKIPPED
         if (CoverArt.hasCover(file, ext)) {
             remember(fingerprint)
-            return false
+            return Outcome.COVERED
         }
-        if (!CoverArt.attach(file, file.absolutePath, ext)) {
-            remember(fingerprint) // 查不到封面就别每轮重试
-            return false
+        if (!CoverArt.attach(file, file.absolutePath, ext, strictMatch = manual)) {
+            remember(fingerprint)
+            return Outcome.SKIPPED
         }
-        remember("${file.absolutePath}|${file.length()}|${file.lastModified()}")
+        remember(fingerprint(file))
+        if (manual) {
+            runCatching { MediaScannerConnection.scanFile(currentContext, arrayOf(file.absolutePath), null, null) }
+                .onFailure { Log.w("补封面：媒体库刷新失败 ${it.message}") }
+        }
         Log.done("补封面：已写入 ${file.name}")
-        return true
+        return Outcome.ADDED
     }
+
+    private fun fingerprint(file: File) = "${file.absolutePath}|${file.length()}|${file.lastModified()}"
 
     private fun extOf(file: File): String? {
         val ext = file.name.substringAfterLast('.', "").lowercase()

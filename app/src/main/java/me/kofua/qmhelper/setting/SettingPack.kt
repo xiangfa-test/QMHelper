@@ -244,6 +244,12 @@ class SettingPack {
             },
         )?.let { add(it) }
 
+        add(Setting.button(
+            R.string.prefs_scan_local_covers_title,
+            R.string.prefs_scan_local_covers_summary,
+            arrow = false,
+        ) { scanLocalCovers() })
+
         if (sPrefs.getBoolean("hidden", false)) {
             Setting.category(R.string.prefs_category_hidden)
                 ?.let { add(it) }
@@ -380,6 +386,21 @@ class SettingPack {
         ) {
             onTGChannelClicked()
         }?.let { add(it) }
+    }
+
+    private fun scanLocalCovers() {
+        val started = CoverSweeper.scanLocalMusic { result ->
+            if (result == null) BannerTips.error(R.string.prefs_scan_local_covers_failed)
+            else BannerTips.success(string(
+                R.string.prefs_scan_local_covers_result,
+                result.added,
+                result.alreadyCovered,
+                result.skipped,
+            ))
+        }
+        BannerTips.success(
+            if (started) R.string.prefs_scan_local_covers_started else R.string.prefs_scan_local_covers_running,
+        )
     }
 
     fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {

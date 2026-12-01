@@ -6,6 +6,8 @@ import java.io.FileOutputStream
 import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.URL
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 /**
  * 给音频文件补封面：从宿主库查专辑图 mid，下载后写入容器。
@@ -14,6 +16,8 @@ import java.net.URL
  * 其它容器（ogg/m4a…）跳过，只记日志。
  */
 object CoverArt {
+
+    private const val MAX_TAG_SIZE = 16 shl 20
 
     /** 专辑图 mid 里的分辨率后缀，如 `_3`。 */
     private val MID_SUFFIX = Regex("_\\d+$")
@@ -27,70 +31,82 @@ object CoverArt {
 
     private data class Tags(val title: String, val artist: String, val album: String)
 
-    /**
-     * 尝试给 [target] 写封面。
-     *
-     * @param sourcePath 加密文件路径，用来在宿主库里反查歌曲
-     * @param ext        目标文件真实容器（flac/mp3/…）
-     */
-    /** 文件里是否已经有封面（FLAC 的 PICTURE 块 / MP3 的 APIC 帧）。 */
+    private data class Id3Tag(val version: Int, val flags: Int, val body: ByteArray)
+
+    /** 文件里是否已经有封面（FLAC PICTURE、ID3v2.2 PIC 或 ID3v2.3/2.4 APIC）。 */
     fun hasCover(target: File, ext: String): Boolean = runCatching {
         when (ext) {
             "flac" -> fileHasFlacPicture(target)
-            "mp3" -> fileHasMp3Apic(target)
+            "mp3" -> RandomAccessFile(target, "r").use { readId3(it)?.let(::hasPictureFrame) == true }
             else -> false
         }
     }.getOrDefault(false)
 
-    private fun fileHasFlacPicture(file: File): Boolean = runCatching {
+    private fun fileHasFlacPicture(file: File): Boolean {
         RandomAccessFile(file, "r").use { raf ->
-            raf.seek(4)
-            while (true) {
-                val header = raf.read()
-                if (header < 0) return@use false
-                val type = header and 0x7F
-                val last = header and 0x80 != 0
-                val length = (raf.read() shl 16) or (raf.read() shl 8) or raf.read()
-                if (type == 6) return@use true
+            if (raf.readInt() != 0x664C6143) return false // fLaC
+            while (raf.filePointer + 4 <= raf.length()) {
+                val header = raf.readInt()
+                val length = header and 0xFFFFFF
+                val type = (header ushr 24) and 0x7F
+                if (raf.filePointer + length > raf.length()) return false
+                if (type == 6) return true
+                if (header < 0) return false // 最后一个元数据块
                 raf.seek(raf.filePointer + length)
-                if (last) return@use false
             }
-            @Suppress("UNREACHABLE_CODE")
-            false
         }
-    }.getOrDefault(false)
+        return false
+    }
 
-    private fun fileHasMp3Apic(file: File): Boolean = runCatching {
-        RandomAccessFile(file, "r").use { raf ->
-            val header = ByteArray(10)
-            raf.readFully(header)
-            if (String(header, 0, 3) != "ID3") return@use false
-            val size = ((header[6].toInt() and 0x7F) shl 21) or
-                ((header[7].toInt() and 0x7F) shl 14) or
-                ((header[8].toInt() and 0x7F) shl 7) or
-                (header[9].toInt() and 0x7F)
-            val body = ByteArray(size)
-            raf.readFully(body)
-            containsFrame(body, "APIC")
-        }
-    }.getOrDefault(false)
+    private fun readId3(file: RandomAccessFile): Id3Tag? {
+        val header = ByteArray(10)
+        file.readFully(header)
+        if (String(header, 0, 3, Charsets.US_ASCII) != "ID3") return null
+        val size = syncSafeInt(header, 6)
+        require(size in 0..MAX_TAG_SIZE && size <= file.length() - 10)
+        val body = ByteArray(size)
+        file.readFully(body)
+        return Id3Tag(header[3].toInt(), header[5].toInt() and 0xFF, body)
+    }
 
-    fun attach(target: File, sourcePath: String, ext: String): Boolean {
-        if (!target.isFile || target.length() < 1024) return false
-        if (ext !in setOf("flac", "mp3")) {
-            Log.step("封面：$ext 容器暂不支持，跳过")
-            return false
+    private fun hasPictureFrame(tag: Id3Tag): Boolean {
+        val body = tag.body
+        val offset = frameOffset(tag) ?: return false
+        val pictureId = if (tag.version == 2) "PIC" else "APIC"
+        return parseFrames(body, tag.version, offset)?.second?.contains(pictureId) == true
+    }
+
+    private fun frameOffset(tag: Id3Tag): Int? {
+        if (tag.version !in 2..4) return null
+        val body = tag.body
+        val offset = when {
+            tag.flags and 0x40 == 0 -> 0
+            body.size < 4 -> return null
+            tag.version == 3 -> body.u32be(0).let { if (it in 0..(body.size - 4)) it + 4 else return null }
+            tag.version == 4 -> syncSafeInt(body, 0).takeIf { it >= 6 } ?: return null
+            else -> return null
         }
+        return offset.takeIf { it in 0..body.size }
+    }
+
+    /** 尝试从宿主曲库匹配专辑，为缺少封面的音频写入图片。 */
+    fun attach(target: File, sourcePath: String, ext: String, strictMatch: Boolean = false): Boolean {
+        if (!target.isFile || target.length() < 1024 || !target.canWrite()) return false
+        if (ext != "flac" && ext != "mp3") return false
+        val originalSize = target.length()
+        val originalModified = target.lastModified()
+        if (hasCover(target, ext)) return false
         val tags = readTags(target) ?: tagsFromFileName(target)
-        val cover = resolveCover(sourcePath, tags) ?: run {
-            Log.w("封面：没有找到「${tags.artist} - ${tags.title}」的专辑图")
+        val cover = resolveCover(sourcePath, tags, strictMatch) ?: run {
+            Log.step("封面：没有找到「${tags.artist} - ${tags.title}」的专辑图")
             return false
         }
+        if (target.length() != originalSize || target.lastModified() != originalModified) return false
         return try {
             if (ext == "flac") embedFlac(target, cover.first, cover.second)
             else embedMp3(target, cover.first, cover.second, tags)
-        } catch (t: Throwable) {
-            Log.w("封面：写入失败 ${t.javaClass.simpleName} ${t.message}")
+        } catch (e: Exception) {
+            Log.w("封面：写入失败 ${e.javaClass.simpleName} ${e.message}")
             false
         }
     }
@@ -98,8 +114,8 @@ object CoverArt {
     // ------------------------------------------------------------------ 找图
 
     /** 返回 (图片字节, mime)。 */
-    private fun resolveCover(sourcePath: String, tags: Tags): Pair<ByteArray, String>? {
-        val mid = queryAlbumMid(sourcePath, tags) ?: return null
+    private fun resolveCover(sourcePath: String, tags: Tags, strictMatch: Boolean): Pair<ByteArray, String>? {
+        val mid = queryAlbumMid(sourcePath, tags, strictMatch) ?: return null
         val key = MID_SUFFIX.replace(mid, "")
         cachedCover(key)?.let { return it }
 
@@ -113,7 +129,7 @@ object CoverArt {
     }
 
     /** 从宿主数据库 `Song_table` 里找专辑图 mid。 */
-    private fun queryAlbumMid(sourcePath: String, tags: Tags): String? {
+    private fun queryAlbumMid(sourcePath: String, tags: Tags, strictMatch: Boolean): String? {
         val dbFile = runCatching { currentContext.getDatabasePath("QQMusic") }.getOrNull() ?: return null
         if (!dbFile.isFile) return null
         val db = runCatching {
@@ -122,41 +138,41 @@ object CoverArt {
         try {
             val columns = columnNames(db, "Song_table")
             if (columns.isEmpty()) return null
-            val midColumn = listOf("album_p_mid", "album_mid", "albummid", "albumMid")
-                .firstOrNull { it in columns } ?: return null
+            val midColumns = listOf("album_p_mid", "album_mid", "albummid", "albumMid")
+                .filter { it in columns }
+            if (midColumns.isEmpty()) return null
+            val mid = midColumns.joinToString(", ") { "NULLIF($it, '')" }.let {
+                if (midColumns.size == 1) it else "COALESCE($it)"
+            }
             val fileColumn = listOf("file", "file_path", "path").firstOrNull { it in columns }
             val nameColumn = listOf("name", "song_name").firstOrNull { it in columns }
             val singerColumn = listOf("singername", "singer_name").firstOrNull { it in columns }
 
-            fun midOf(sql: String, args: Array<String>): String? = runCatching {
-                db.rawQuery(sql, args).use { cursor ->
-                    if (cursor.moveToFirst()) cursor.getString(0)?.takeIf { it.isNotBlank() } else null
+            fun midOf(where: String, args: Array<String>, unique: Boolean = strictMatch): String? = runCatching {
+                val limit = if (unique) 2 else 1
+                db.rawQuery(
+                    "SELECT DISTINCT $mid FROM Song_table WHERE $where AND $mid IS NOT NULL LIMIT $limit",
+                    args,
+                ).use { cursor ->
+                    if (!cursor.moveToFirst()) return@use null
+                    val match = cursor.getString(0)
+                    match.takeUnless { unique && cursor.moveToNext() }
                 }
             }.getOrNull()
 
-            // 1) 按下载路径精确匹配
             if (fileColumn != null) {
-                val mid = midOf(
-                    "SELECT $midColumn FROM Song_table WHERE $fileColumn = ? LIMIT 1",
-                    arrayOf(sourcePath),
-                )
-                if (mid != null) return mid
+                midOf("$fileColumn = ?", arrayOf(sourcePath))?.let { return it }
             }
-            // 2) 按歌名 + 歌手
-            if (nameColumn != null && singerColumn != null && tags.title.isNotBlank()) {
-                val mid = midOf(
-                    "SELECT $midColumn FROM Song_table WHERE $nameColumn = ? AND $singerColumn = ? LIMIT 1",
-                    arrayOf(tags.title, tags.artist),
-                )
-                if (mid != null) return mid
+            if (nameColumn != null && singerColumn != null && tags.title.isNotBlank() && tags.artist.isNotBlank()) {
+                val albumColumn = listOf("albumname", "album_name").firstOrNull { it in columns }
+                if (strictMatch && albumColumn != null && tags.album.isNotBlank()) {
+                    midOf("$nameColumn = ? AND $singerColumn = ? AND $albumColumn = ?",
+                        arrayOf(tags.title, tags.artist, tags.album))?.let { return it }
+                }
+                midOf("$nameColumn = ? AND $singerColumn = ?", arrayOf(tags.title, tags.artist))?.let { return it }
             }
-            // 3) 只按歌名
-            if (nameColumn != null && tags.title.isNotBlank()) {
-                val mid = midOf(
-                    "SELECT $midColumn FROM Song_table WHERE $nameColumn = ? AND $midColumn IS NOT NULL LIMIT 1",
-                    arrayOf(tags.title),
-                )
-                if (mid != null) return mid
+            if (!strictMatch && nameColumn != null && tags.title.isNotBlank()) {
+                return midOf("$nameColumn = ?", arrayOf(tags.title))
             }
             return null
         } catch (t: Throwable) {
@@ -289,39 +305,19 @@ object CoverArt {
     }
 
     private fun readMp3Tag(file: File): Tags? = runCatching {
-        RandomAccessFile(file, "r").use { raf ->
-            val header = ByteArray(10)
-            raf.readFully(header)
-            if (String(header, 0, 3) != "ID3") return@use null
-            val size = ((header[6].toInt() and 0x7F) shl 21) or
-                ((header[7].toInt() and 0x7F) shl 14) or
-                ((header[8].toInt() and 0x7F) shl 7) or
-                (header[9].toInt() and 0x7F)
-            val body = ByteArray(size)
-            raf.readFully(body)
-            var title = ""
-            var artist = ""
-            var album = ""
-            var pos = 0
-            while (pos + 10 <= body.size) {
-                val id = String(body, pos, 4, Charsets.ISO_8859_1)
-                if (id.isBlank() || id[0] == '\u0000') break
-                val frameSize = ((body[pos + 4].toInt() and 0xFF) shl 24) or
-                    ((body[pos + 5].toInt() and 0xFF) shl 16) or
-                    ((body[pos + 6].toInt() and 0xFF) shl 8) or
-                    (body[pos + 7].toInt() and 0xFF)
-                if (frameSize <= 0 || pos + 10 + frameSize > body.size) break
-                val payload = body.copyOfRange(pos + 10, pos + 10 + frameSize)
-                val text = decodeId3Text(payload)
-                when (id) {
-                    "TIT2" -> title = text
-                    "TPE1" -> artist = text
-                    "TALB" -> album = text
-                }
-                pos += 10 + frameSize
+        val tag = RandomAccessFile(file, "r").use(::readId3) ?: return@runCatching null
+        val offset = frameOffset(tag) ?: return@runCatching null
+        var title = ""
+        var artist = ""
+        var album = ""
+        parseFrames(tag.body, tag.version, offset) { id, start, end ->
+            when (id) {
+                "TIT2", "TT2" -> title = decodeId3Text(tag.body.copyOfRange(start, end))
+                "TPE1", "TP1" -> artist = decodeId3Text(tag.body.copyOfRange(start, end))
+                "TALB", "TAL" -> album = decodeId3Text(tag.body.copyOfRange(start, end))
             }
-            Tags(title, artist, album)
-        }
+        } ?: return@runCatching null
+        Tags(title, artist, album).takeIf { it.title.isNotBlank() }
     }.getOrNull()
 
     private fun decodeId3Text(payload: ByteArray): String {
@@ -349,13 +345,15 @@ object CoverArt {
         val blocks = mutableListOf<Pair<Int, ByteArray>>()
         var audioStart = 0L
         RandomAccessFile(file, "r").use { raf ->
-            raf.seek(4)
+            if (raf.readInt() != 0x664C6143) return false
             while (true) {
                 val header = raf.read()
                 if (header < 0) return false
                 val type = header and 0x7F
                 val last = header and 0x80 != 0
                 val length = (raf.read() shl 16) or (raf.read() shl 8) or raf.read()
+                val blockEnd = raf.filePointer + length
+                if (type == 6 || length < 0 || blockEnd > raf.length() || blockEnd > MAX_TAG_SIZE) return false
                 val body = ByteArray(length)
                 raf.readFully(body)
                 blocks.add(type to body)
@@ -365,11 +363,8 @@ object CoverArt {
                 }
             }
         }
-        if (blocks.any { it.first == 6 }) return false // 已有封面
 
-        val temp = File(file.parentFile, "${file.name}.cover")
-        temp.delete()
-        FileOutputStream(temp).use { out ->
+        return writeWithCover(file, audioStart) { out ->
             out.write("fLaC".toByteArray())
             blocks.forEach { (type, body) ->
                 out.write(type and 0x7F)
@@ -379,17 +374,12 @@ object CoverArt {
                 out.write(body)
             }
             val picture = buildFlacPicture(cover, mime)
-            out.write(0x80 or 6) // 最后一个块 + PICTURE
+            out.write(0x80 or 6)
             out.write((picture.size shr 16) and 0xFF)
             out.write((picture.size shr 8) and 0xFF)
             out.write(picture.size and 0xFF)
             out.write(picture)
-            RandomAccessFile(file, "r").use { raf ->
-                raf.seek(audioStart)
-                raf.channel.transferTo(audioStart, raf.length() - audioStart, out.channel)
-            }
         }
-        return replace(file, temp)
     }
 
     private fun buildFlacPicture(cover: ByteArray, mime: String): ByteArray {
@@ -424,138 +414,105 @@ object CoverArt {
         mime: String,
         tags: Tags,
     ): Boolean {
-        var audioStart = 0L
-        var existingFrames = ByteArray(0)
-        RandomAccessFile(file, "r").use { raf ->
-            val header = ByteArray(10)
-            raf.readFully(header)
-            if (String(header, 0, 3) == "ID3") {
-                val size = ((header[6].toInt() and 0x7F) shl 21) or
-                    ((header[7].toInt() and 0x7F) shl 14) or
-                    ((header[8].toInt() and 0x7F) shl 7) or
-                    (header[9].toInt() and 0x7F)
-                val body = ByteArray(size)
-                raf.readFully(body)
-                audioStart = 10L + size
-                existingFrames = stripApicFrames(body)
-            }
-        }
-
-        val apic = buildApicFrame(cover, mime)
+        val tag = RandomAccessFile(file, "r").use(::readId3)
+        val version = tag?.version ?: 3
+        // 保留原标签格式。带扩展头、全局反同步等特殊标签交给支持该格式的编辑器。
+        if (version !in 3..4 || tag?.flags?.let { it != 0 } == true) return false
+        val frames = tag?.body ?: ByteArray(0)
+        val (frameEnd, ids) = parseFrames(frames, version, 0) ?: return false
+        if ("APIC" in ids) return false
+        val audioStart = if (tag == null) 0L else 10L + frames.size
+        val apic = buildApicFrame(cover, mime, version)
         val textFrames = buildList {
-            if (!containsFrame(existingFrames, "TIT2") && tags.title.isNotBlank())
-                add(buildTextFrame("TIT2", tags.title))
-            if (!containsFrame(existingFrames, "TPE1") && tags.artist.isNotBlank())
-                add(buildTextFrame("TPE1", tags.artist))
-            if (!containsFrame(existingFrames, "TALB") && tags.album.isNotBlank())
-                add(buildTextFrame("TALB", tags.album))
+            if ("TIT2" !in ids && tags.title.isNotBlank()) add(buildTextFrame("TIT2", tags.title, version))
+            if ("TPE1" !in ids && tags.artist.isNotBlank()) add(buildTextFrame("TPE1", tags.artist, version))
+            if ("TALB" !in ids && tags.album.isNotBlank()) add(buildTextFrame("TALB", tags.album, version))
         }
-
         val padding = ByteArray(512)
-        val tagSize = existingFrames.size + textFrames.sumOf { it.size } + apic.size + padding.size
-        val header = id3Header(tagSize)
-
-        val temp = File(file.parentFile, "${file.name}.cover")
-        temp.delete()
-        FileOutputStream(temp).use { out ->
-            out.write(header)
-            out.write(existingFrames)
+        val size = frameEnd + textFrames.sumOf { it.size } + apic.size + padding.size
+        return writeWithCover(file, audioStart) { out ->
+            out.write(byteArrayOf('I'.code.toByte(), 'D'.code.toByte(), '3'.code.toByte(), version.toByte(), 0, 0))
+            out.write(syncSafeBytes(size))
+            out.write(frames, 0, frameEnd)
             textFrames.forEach { out.write(it) }
             out.write(apic)
             out.write(padding)
-            if (audioStart > 0) {
-                RandomAccessFile(file, "r").use { raf ->
-                    raf.seek(audioStart)
-                    raf.channel.transferTo(audioStart, raf.length() - audioStart, out.channel)
-                }
-            } else {
-                RandomAccessFile(file, "r").use { raf ->
-                    raf.channel.transferTo(0, raf.length(), out.channel)
-                }
+        }
+    }
+
+    /** 读取帧边界和帧 ID，拒绝不完整的元数据。 */
+    private fun parseFrames(
+        frames: ByteArray,
+        version: Int,
+        offset: Int,
+        onFrame: ((String, Int, Int) -> Unit)? = null,
+    ): Pair<Int, Set<String>>? {
+        var pos = offset
+        val idLength = if (version == 2) 3 else 4
+        val headerLength = if (version == 2) 6 else 10
+        val ids = mutableSetOf<String>()
+        while (pos < frames.size && frames[pos] != 0.toByte()) {
+            if (frames.size - pos < headerLength) return null
+            val id = String(frames, pos, idLength, Charsets.US_ASCII)
+            if (!id.all { it in 'A'..'Z' || it in '0'..'9' }) return null
+            val size = when (version) {
+                2 -> ((frames[pos + 3].toInt() and 0xFF) shl 16) or
+                    ((frames[pos + 4].toInt() and 0xFF) shl 8) or (frames[pos + 5].toInt() and 0xFF)
+                4 -> syncSafeInt(frames, pos + 4)
+                else -> frames.u32be(pos + 4)
             }
+            if (size < 0 || size > frames.size - pos - headerLength) return null
+            ids.add(id)
+            val dataStart = pos + headerLength
+            pos = dataStart + size
+            onFrame?.invoke(id, dataStart, pos)
         }
-        return replace(file, temp)
+        if ((pos until frames.size).any { frames[it] != 0.toByte() }) return null
+        return pos to ids
     }
 
-    private fun id3Header(size: Int): ByteArray = byteArrayOf(
-        'I'.code.toByte(), 'D'.code.toByte(), '3'.code.toByte(),
-        3, 0, 0,
-        ((size shr 21) and 0x7F).toByte(),
-        ((size shr 14) and 0x7F).toByte(),
-        ((size shr 7) and 0x7F).toByte(),
-        (size and 0x7F).toByte(),
-    )
-
-    private fun stripApicFrames(body: ByteArray): ByteArray {
-        val out = java.io.ByteArrayOutputStream(body.size)
-        var pos = 0
-        while (pos + 10 <= body.size) {
-            val id = String(body, pos, 4, Charsets.ISO_8859_1)
-            if (id.isBlank() || id[0] == '\u0000') break
-            val size = ((body[pos + 4].toInt() and 0xFF) shl 24) or
-                ((body[pos + 5].toInt() and 0xFF) shl 16) or
-                ((body[pos + 6].toInt() and 0xFF) shl 8) or
-                (body[pos + 7].toInt() and 0xFF)
-            if (size <= 0 || pos + 10 + size > body.size) break
-            if (id != "APIC") out.write(body, pos, 10 + size)
-            pos += 10 + size
+    private fun syncSafeInt(bytes: ByteArray, offset: Int): Int {
+        var value = 0
+        for (i in offset until offset + 4) {
+            val next = bytes[i].toInt()
+            if (next < 0) return -1
+            value = (value shl 7) or next
         }
-        return out.toByteArray()
+        return value
     }
 
-    private fun containsFrame(frames: ByteArray, id: String): Boolean {
-        var pos = 0
-        while (pos + 10 <= frames.size) {
-            val current = String(frames, pos, 4, Charsets.ISO_8859_1)
-            if (current.isBlank() || current[0] == '\u0000') break
-            val size = ((frames[pos + 4].toInt() and 0xFF) shl 24) or
-                ((frames[pos + 5].toInt() and 0xFF) shl 16) or
-                ((frames[pos + 6].toInt() and 0xFF) shl 8) or
-                (frames[pos + 7].toInt() and 0xFF)
-            if (size <= 0 || pos + 10 + size > frames.size) break
-            if (current == id) return true
-            pos += 10 + size
-        }
-        return false
-    }
+    private fun syncSafeBytes(size: Int) = ByteArray(4) { i -> ((size ushr (21 - i * 7)) and 0x7F).toByte() }
 
-    private fun buildTextFrame(id: String, text: String): ByteArray {
-        val payload = ByteArray(1 + text.length * 2)
-        payload[0] = 1 // UTF-16 with BOM
-        val bytes = text.toByteArray(Charsets.UTF_16)
-        bytes.copyInto(payload, 1)
-        return frame(id, payload)
-    }
+    private fun buildTextFrame(id: String, text: String, version: Int): ByteArray =
+        frame(id, byteArrayOf(1) + text.toByteArray(Charsets.UTF_16), version)
 
-    private fun buildApicFrame(cover: ByteArray, mime: String): ByteArray {
+    private fun buildApicFrame(cover: ByteArray, mime: String, version: Int): ByteArray {
         val mimeBytes = mime.toByteArray(Charsets.ISO_8859_1)
-        val desc = byteArrayOf(0) // 空描述（ISO-8859-1）
-        val payload = ByteArray(1 + mimeBytes.size + 1 + desc.size + cover.size)
-        var pos = 0
-        payload[pos++] = 0 // ISO-8859-1
-        mimeBytes.copyInto(payload, pos); pos += mimeBytes.size
-        payload[pos++] = 0
-        desc.copyInto(payload, pos); pos += desc.size
-        payload[pos++] = 3 // front cover
-        cover.copyInto(payload, pos)
-        return frame("APIC", payload)
+        val payload = ByteArray(mimeBytes.size + 4 + cover.size)
+        // 文字编码、MIME（含终止符）、封面类型、空描述（含终止符）。
+        mimeBytes.copyInto(payload, 1)
+        payload[mimeBytes.size + 2] = 3
+        cover.copyInto(payload, mimeBytes.size + 4)
+        return frame("APIC", payload, version)
     }
 
-    private fun frame(id: String, payload: ByteArray): ByteArray {
+    private fun frame(id: String, payload: ByteArray, version: Int): ByteArray {
         val out = ByteArray(10 + payload.size)
-        id.toByteArray(Charsets.ISO_8859_1).copyInto(out, 0)
+        id.toByteArray(Charsets.US_ASCII).copyInto(out)
         val size = payload.size
-        out[4] = (size ushr 24).toByte()
-        out[5] = (size ushr 16).toByte()
-        out[6] = (size ushr 8).toByte()
-        out[7] = size.toByte()
-        out[8] = 0
-        out[9] = 0
+        val sizeBytes = if (version == 4) syncSafeBytes(size) else ByteArray(4) { i ->
+            (size ushr (24 - i * 8)).toByte()
+        }
+        sizeBytes.copyInto(out, 4)
         payload.copyInto(out, 10)
         return out
     }
 
     // ------------------------------------------------------------------ 工具
+
+    private fun ByteArray.u32be(offset: Int): Int =
+        ((this[offset].toInt() and 0xFF) shl 24) or ((this[offset + 1].toInt() and 0xFF) shl 16) or
+            ((this[offset + 2].toInt() and 0xFF) shl 8) or (this[offset + 3].toInt() and 0xFF)
 
     private fun ByteArray.u32le(offset: Int): Int =
         (this[offset].toInt() and 0xFF) or
@@ -563,17 +520,25 @@ object CoverArt {
             ((this[offset + 2].toInt() and 0xFF) shl 16) or
             ((this[offset + 3].toInt() and 0xFF) shl 24)
 
-    private fun replace(target: File, temp: File): Boolean {
-        if (temp.length() <= 0) {
+    private fun writeWithCover(target: File, audioStart: Long, writeTags: (FileOutputStream) -> Unit): Boolean {
+        val size = target.length()
+        val modified = target.lastModified()
+        if (audioStart !in 0 until size) return false
+        val temp = File.createTempFile(".qm-cover-", ".tmp", target.parentFile)
+        try {
+            FileOutputStream(temp).use { out ->
+                writeTags(out)
+                target.inputStream().use { input ->
+                    input.channel.position(audioStart)
+                    if (input.copyTo(out) != size - audioStart) return false
+                }
+                out.fd.sync()
+            }
+            if (target.length() != size || target.lastModified() != modified) return false
+            Files.move(temp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            return true
+        } finally {
             temp.delete()
-            return false
         }
-        target.delete()
-        if (temp.renameTo(target)) return true
-        return runCatching {
-            temp.copyTo(target, overwrite = true)
-            temp.delete()
-            true
-        }.getOrDefault(false)
     }
 }
