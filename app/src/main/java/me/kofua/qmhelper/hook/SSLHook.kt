@@ -6,6 +6,10 @@ import android.annotation.SuppressLint
 import android.net.http.SslError
 import android.webkit.SslErrorHandler
 import android.webkit.WebView
+import me.kofua.qmhelper.host.AdapterResult
+import me.kofua.qmhelper.host.ClassLocator
+import me.kofua.qmhelper.host.HostApi
+import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.utils.*
 import org.apache.http.conn.scheme.HostNameResolver
 import org.apache.http.conn.ssl.SSLSocketFactory
@@ -15,8 +19,27 @@ import java.security.SecureRandom
 import java.security.cert.X509Certificate
 import javax.net.ssl.*
 
-object SSLHook : BaseHook {
-    override fun install() {
+object SSLHook : HostFeatureHook("SSLHook") {
+
+    /** 全局放行 SSL 的锚点；能解析几个就报几个，全都没了就明确失败。 */
+    private val anchors = listOf(
+        "javax.net.ssl.TrustManagerFactory",
+        "javax.net.ssl.SSLContext",
+        "javax.net.ssl.HttpsURLConnection",
+        "org.apache.http.conn.scheme.SchemeRegistry",
+        "org.apache.http.conn.ssl.SSLSocketFactory",
+        "okhttp3.CertificatePinner",
+        "android.webkit.WebViewClient",
+    )
+
+    override fun install(host: HostApi): AdapterResult {
+        val resolved = anchors.count { host.clazz(ClassLocator(it, "SSL 放行锚点")) != null }
+        if (resolved == 0) return AdapterResult.failed("SSL 锚点全部缺失")
+        applyAll()
+        return AdapterResult.ok(resolved)
+    }
+
+    private fun applyAll() {
         @SuppressLint("CustomX509TrustManager")
         val emptyTrustManagers = arrayOf(object : X509TrustManager {
             @SuppressLint("TrustAllX509TrustManager")
