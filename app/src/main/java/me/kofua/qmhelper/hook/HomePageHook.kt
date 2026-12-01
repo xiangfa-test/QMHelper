@@ -3,104 +3,213 @@ package me.kofua.qmhelper.hook
 import android.view.View
 import me.kofua.qmhelper.from
 import me.kofua.qmhelper.hookInfo
-import me.kofua.qmhelper.utils.*
+import me.kofua.qmhelper.data.method
+import me.kofua.qmhelper.host.AdapterResult
+import me.kofua.qmhelper.host.ClassLocator
+import me.kofua.qmhelper.host.HostApi
+import me.kofua.qmhelper.host.HostFeatureHook
+import me.kofua.qmhelper.host.RobustReflection
+import me.kofua.qmhelper.utils.Log
+import me.kofua.qmhelper.utils.callMethod
+import me.kofua.qmhelper.utils.getVersionCode
+import me.kofua.qmhelper.utils.hookAfterAllConstructors
+import me.kofua.qmhelper.utils.hookBefore
+import me.kofua.qmhelper.utils.hostPackageName
+import me.kofua.qmhelper.utils.ifNotEmpty
+import me.kofua.qmhelper.utils.sPrefs
 
-object HomePageHook : BaseHook {
+/**
+ * 首页 / 「我的」页 / 播放页的各种净化项。
+ *
+ * 每个子功能都有自己的开关，装上一个算一个；全部关掉时整体 SKIPPED。
+ * 定位失败的子功能只影响它自己，并在汇总里留下锚点。
+ */
+object HomePageHook : HostFeatureHook("HomePageHook") {
 
-    // These obfuscated methods were verified against QQ Music 21.0.5.5.
-    val supportsMinePullRemoval by lazy { getVersionCode(hostPackageName) == 7755 }
+    /** 这几个混淆方法只在已核对的版本上存在（21.0.5.5 起）。 */
+    val supportsMinePullRemoval by lazy {
+        getVersionCode(hostPackageName) in intArrayOf(7755, 7758)
+    }
 
-    override fun install() {
-        if (supportsMinePullRemoval && sPrefs.getBoolean("hide_mine_pull_entrance", false)) {
-            val controller = "com.tencent.qqmusic.fragment.mymusic.my.mytabpull.l".from(classLoader)
-            val canPull = controller?.declaredMethods?.firstOrNull {
-                it.name == "i" && it.parameterCount == 0 && it.returnType == Boolean::class.javaPrimitiveType
-            }
-            if (canPull?.replace { false } != null) {
-                Log.d("我的页：已关闭顶部下拉活动入口")
-            } else {
-                Log.w("我的页：未定位到顶部下拉活动入口")
-            }
+    private const val CLS_MINE_PULL = "com.tencent.qqmusic.fragment.mymusic.my.mytabpull.l"
+    private const val CLS_MUSIC_WORLD = "com.tencent.qqmusic.cocos.lib.nolib.MusicWorldActivity\$Companion"
+    private const val CLS_CURRENT_LISTEN = "com.tencent.qqmusic.business.currentlisten.c"
+
+    override fun install(host: HostApi): AdapterResult {
+        var installed = 0
+        installed += hookMinePull(host)
+        installed += hookMusicWorld(host)
+        installed += hookVipBubble(host)
+        installed += hookLiveGuide(host)
+        installed += hookShareGuide(host)
+        installed += hookSlide(host)
+        installed += hookAdBar(host)
+        installed += hookBottomTips(host)
+        installed += hookCoverAds(host)
+        installed += hookUserGuide(host)
+
+        if (installed > 0) Log.done("首页净化：已接管 $installed 处")
+        return AdapterResult.ok(installed)
+    }
+
+    /** 我的页顶部下拉活动入口。 */
+    private fun hookMinePull(host: HostApi): Int {
+        if (!supportsMinePullRemoval) return 0
+        if (!sPrefs.getBoolean("hide_mine_pull_entrance", false)) return 0
+
+        val owner = host.clazz(ClassLocator(CLS_MINE_PULL, "我的页下拉入口")) ?: return 0
+        val canPull = owner.declaredMethods.firstOrNull {
+            it.name == "i" && it.parameterCount == 0 && it.returnType == Boolean::class.javaPrimitiveType
+        } ?: run {
+            Log.w("我的页：未定位到顶部下拉活动入口")
+            return 0
         }
-        if (sPrefs.getBoolean("hide_music_world", false)) {
-            // 21.x：音乐世界 = cocos 容器，唯一入口是 MusicWorldActivity.Companion.startGame(...)。
-            // 直接拦 startGame（含 $default 桥接），点了也进不去；老的 pullEntrance / mainDesktopHeader
-            // 在 21.x 都已不存在。
-            "com.tencent.qqmusic.cocos.lib.nolib.MusicWorldActivity\$Companion".from(classLoader)
-                ?.let { companion ->
-                    companion.hookBeforeMethod("startGame") { param -> param.result = null }
-                    companion.hookBeforeMethod("startGame\$default") { param -> param.result = null }
-                    Log.d("音乐世界：已拦 startGame 入口")
-                } ?: Log.w("音乐世界：MusicWorldActivity\$Companion 没找到（cocos 包被裁剪？）")
+        return if (host.replace(canPull) { false }) {
+            Log.done("我的页：已关闭顶部下拉活动入口")
+            1
+        } else 0
+    }
+
+    /** 音乐世界（cocos 容器）入口。 */
+    private fun hookMusicWorld(host: HostApi): Int {
+        if (!sPrefs.getBoolean("hide_music_world", false)) return 0
+
+        val companion = host.clazz(ClassLocator(CLS_MUSIC_WORLD, "音乐世界入口")) ?: run {
+            Log.w("音乐世界：MusicWorldActivity\$Companion 没找到（cocos 包被裁剪？）")
+            return 0
         }
-        if (sPrefs.getBoolean("hide_vip_bubble", false)) {
-            hookInfo.userInfoHolder.replaceMethod({ showBubble }) { null }
-            hookInfo.vipAdBarData.from(classLoader)?.declaredConstructors
-                ?.find { m -> m.parameterTypes.let { it.size == 10 && it[8] == Boolean::class.javaPrimitiveType } }
-                ?.hookBefore { it.args[8] = true }
+        // startGame 与它的 $default 桥接都要拦，点了才进不去
+        val targets = companion.declaredMethods
+            .filter { it.name == "startGame" || it.name == "startGame\$default" }
+        if (targets.isEmpty()) {
+            Log.w("音乐世界：startGame 未找到")
+            return 0
         }
-        if (sPrefs.getBoolean("purify_live_guide", false)) {
-            hookInfo.topAreaDelegate.replaceMethod({ initLiveGuide }) { null }
-            hookInfo.topAreaDelegate.showCurListen.name.ifNotEmpty {
-                hookInfo.topAreaDelegate.replaceMethod({ showCurListen }) { null }
-            }
-            if (supportsMinePullRemoval) {
-                val manager = "com.tencent.qqmusic.business.currentlisten.c".from(classLoader)
-                val canShowLabel = manager?.declaredMethods?.firstOrNull {
-                    it.name == "m" && it.returnType == Boolean::class.javaPrimitiveType &&
-                        it.parameterTypes.singleOrNull()?.name == "com.tencent.qqmusicplayerprocess.songinfo.SongInfo"
-                }
-                if (canShowLabel?.replace { false } != null) {
-                    Log.d("当前收听：已关闭歌曲页和歌词页的在听标签")
-                } else {
-                    Log.w("当前收听：未定位到在听标签显示条件")
-                }
-            }
-        }
-        if (sPrefs.getBoolean("purify_share_guide", false)) {
-            hookInfo.topAreaDelegate.replaceMethod({ showShareGuide }) { null }
-        }
-        if (sPrefs.getBoolean("forbid_slide", false)) {
-            hookInfo.playViewModel.hookBeforeMethod({ setCanSlide }) {
-                it.args[0].callMethod(hookInfo.playViewModel.postCanSlide, false)
-                it.result = null
-            }
-        }
-        if (sPrefs.getBoolean("hide_ad_bar", false)) {
-            hookInfo.adBar.clazz.from(classLoader)?.run {
-                hookAfterAllConstructors { param ->
-                    val view = param.thisObject as View
-                    view.visibility = View.GONE
-                }
-                val methods = hookInfo.adBar
-                    .methods.takeIf { it.size == 2 } ?: return@run
-                val methodA = methods[0].name
-                val methodB = methods[1].name
-                hookAfterMethod(methodA) { param ->
-                    val view = param.thisObject as View
-                    if (view.visibility == View.VISIBLE)
-                        view.callMethod(methodB)
-                }
-                hookAfterMethod(methodB) { param ->
-                    val view = param.thisObject as View
-                    if (view.visibility == View.VISIBLE)
-                        view.callMethod(methodA)
+        val count = targets.count { host.hookBefore(it) { param -> param.result = null } }
+        if (count > 0) Log.done("音乐世界：已拦 startGame 入口（$count 处）")
+        return count
+    }
+
+    /** 会员购买横条。 */
+    private fun hookVipBubble(host: HostApi): Int {
+        if (!sPrefs.getBoolean("hide_vip_bubble", false)) return 0
+
+        var count = 0
+        val holderOwner = hookInfo.userInfoHolder.clazz.from(classLoader)
+        if (host.replace(host.methodOf(holderOwner, hookInfo.userInfoHolder.showBubble)) { null }) count++
+
+        hookInfo.vipAdBarData.from(classLoader)?.declaredConstructors
+            ?.find { it.parameterTypes.let { types -> types.size == 10 && types[8] == Boolean::class.javaPrimitiveType } }
+            ?.let { ctor ->
+                if (runCatching { ctor.hookBefore { param -> param.args[8] = true } != null }.getOrDefault(false)) {
+                    count++
                 }
             }
+        return count
+    }
+
+    /** 播放页直播引导 + 当前收听标签。 */
+    private fun hookLiveGuide(host: HostApi): Int {
+        if (!sPrefs.getBoolean("purify_live_guide", false)) return 0
+
+        val owner = hookInfo.topAreaDelegate.clazz.from(classLoader)
+        var count = 0
+        if (host.replace(host.methodOf(owner, hookInfo.topAreaDelegate.initLiveGuide)) { null }) count++
+        if (hookInfo.topAreaDelegate.showCurListen.name.isNotEmpty()) {
+            if (host.replace(host.methodOf(owner, hookInfo.topAreaDelegate.showCurListen)) { null }) count++
         }
-        if (sPrefs.getBoolean("block_bottom_tips", false)) {
-            hookInfo.bottomTipController.replaceMethod({ updateBottomTips }) { null }
+        if (supportsMinePullRemoval) {
+            val manager = host.clazz(ClassLocator(CLS_CURRENT_LISTEN, "当前收听标签")) 
+            val canShowLabel = manager?.declaredMethods?.firstOrNull {
+                it.name == "m" && it.returnType == Boolean::class.javaPrimitiveType &&
+                    it.parameterTypes.singleOrNull()?.name ==
+                    "com.tencent.qqmusicplayerprocess.songinfo.SongInfo"
+            }
+            if (canShowLabel != null && host.replace(canShowLabel) { false }) {
+                Log.done("当前收听：已关闭歌曲页和歌词页的在听标签")
+                count++
+            }
         }
+        return count
+    }
+
+    /** 播放页右上角分享引导。 */
+    private fun hookShareGuide(host: HostApi): Int {
+        if (!sPrefs.getBoolean("purify_share_guide", false)) return 0
+        val owner = hookInfo.topAreaDelegate.clazz.from(classLoader)
+        return if (host.replace(host.methodOf(owner, hookInfo.topAreaDelegate.showShareGuide)) { null }) 1 else 0
+    }
+
+    /** 播放页禁止上划看视频。 */
+    private fun hookSlide(host: HostApi): Int {
+        if (!sPrefs.getBoolean("forbid_slide", false)) return 0
+        val owner = hookInfo.playViewModel.clazz.from(classLoader)
+        val method = host.methodOf(owner, hookInfo.playViewModel.setCanSlide)
+        return if (host.hookBefore(method) { param ->
+                param.args.getOrNull(0)
+                    ?.callMethod(hookInfo.playViewModel.postCanSlide.name, false)
+                param.result = null
+            }
+        ) 1 else 0
+    }
+
+    /** 我的收藏页推广横条。 */
+    private fun hookAdBar(host: HostApi): Int {
+        if (!sPrefs.getBoolean("hide_ad_bar", false)) return 0
+        val owner = hookInfo.adBar.clazz.from(classLoader) ?: return 0
+
+        var count = 0
+        runCatching {
+            owner.hookAfterAllConstructors { param ->
+                (param.thisObject as? View)?.visibility = View.GONE
+            }
+        }.onSuccess { count++ }
+
+        val methods = hookInfo.adBar.methods.takeIf { it.size == 2 } ?: return count
+        val methodA = methods[0].name
+        val methodB = methods[1].name
+        if (host.hookAfter(host.methodOf(owner, methods[0])) { param ->
+                val view = param.thisObject as? View ?: return@hookAfter
+                if (view.visibility == View.VISIBLE) view.callMethod(methodB)
+            }
+        ) count++
+        if (host.hookAfter(host.methodOf(owner, methods[1])) { param ->
+                val view = param.thisObject as? View ?: return@hookAfter
+                if (view.visibility == View.VISIBLE) view.callMethod(methodA)
+            }
+        ) count++
+        return count
+    }
+
+    /** 播放页底部提示栏。 */
+    private fun hookBottomTips(host: HostApi): Int {
+        if (!sPrefs.getBoolean("block_bottom_tips", false)) return 0
+        val owner = hookInfo.bottomTipController.clazz.from(classLoader)
+        return if (host.replace(host.methodOf(owner, hookInfo.bottomTipController.updateBottomTips)) { null }) 1 else 0
+    }
+
+    /** 播放页封面推广（视频/曲风）。 */
+    private fun hookCoverAds(host: HostApi): Int {
         val blockCoverAds = sPrefs.getStringSet("block_cover_ads", null) ?: setOf()
+        var count = 0
+
         if (blockCoverAds.contains("video")) {
-            hookInfo.videoViewDelegate.replaceMethod({ onResult }) { null }
+            val owner = hookInfo.videoViewDelegate.clazz.from(classLoader)
+            if (host.replace(host.methodOf(owner, hookInfo.videoViewDelegate.onResult)) { null }) count++
         }
         if (blockCoverAds.contains("genre")) {
-            hookInfo.genreViewDelegate.replaceMethod({ onBind }) { null }
-            hookInfo.topSongViewDelegate.replaceMethod({ onBind }) { null }
+            val genreOwner = hookInfo.genreViewDelegate.clazz.from(classLoader)
+            if (host.replace(host.methodOf(genreOwner, hookInfo.genreViewDelegate.onBind)) { null }) count++
+            val topSongOwner = hookInfo.topSongViewDelegate.clazz.from(classLoader)
+            if (host.replace(host.methodOf(topSongOwner, hookInfo.topSongViewDelegate.onBind)) { null }) count++
         }
-        if (sPrefs.getBoolean("block_user_guide", false)) {
-            hookInfo.userGuideViewDelegate.replaceMethod({ showUserGuide }) { null }
-        }
+        return count
+    }
+
+    /** 播放页音乐人关注提醒。 */
+    private fun hookUserGuide(host: HostApi): Int {
+        if (!sPrefs.getBoolean("block_user_guide", false)) return 0
+        val owner = hookInfo.userGuideViewDelegate.clazz.from(classLoader)
+        return if (host.replace(host.methodOf(owner, hookInfo.userGuideViewDelegate.showUserGuide)) { null }) 1 else 0
     }
 }
