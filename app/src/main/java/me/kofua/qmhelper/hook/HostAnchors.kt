@@ -23,6 +23,7 @@ object HostAnchors {
         "EKeyHook" to "EKeyDecryptor#<init>(String) / EKeyDecryptor\$a#a(src,dest,eKey) / AudioStreamFileEKeyTable",
         "HomeTopTabHook" to "HomePageFragment#h5(x0) / x0#h()",
         "HomePageHook" to "MusicWorldActivity\$Companion#startGame",
+        "PlayerTopEntrancesHook" to "playernew.view.v4#L5(int) / playernew.view.do#n4 / Q7 / w5 / r5",
         "MusicPetHook" to "musicpet.x#r0 / playerstyle.d5#Z0(PlayerStyle) / Tme3dPlayerViewModel#j7",
         "CgiHook" to "JsonRespParser#parseModuleItem（按 cgi path 改 JSON）",
         "CopyHook" to "评论/专辑简介长按菜单",

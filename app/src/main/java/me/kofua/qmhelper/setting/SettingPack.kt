@@ -14,6 +14,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.kofua.qmhelper.BuildConfig
 import me.kofua.qmhelper.R
+import me.kofua.qmhelper.hook.HostAnchors
+import me.kofua.qmhelper.hook.HostProfile
 import me.kofua.qmhelper.hook.FeatureAvailability
 import me.kofua.qmhelper.hook.HomePageHook
 import me.kofua.qmhelper.hook.HookReporter
@@ -172,6 +174,10 @@ class SettingPack {
             R.string.prefs_purify_share_guide_title,
             R.string.prefs_purify_share_guide_summary
         )?.let { add(it) }
+        if (HostProfile.hostVersionCode == HostAnchors.TARGET_VERSION_CODE) {
+            add(Setting.switch("hide_player_earning_entry", R.string.prefs_hide_player_earning_entry_title))
+            add(Setting.switch("hide_player_skin_entry", R.string.prefs_hide_player_skin_entry_title))
+        }
         Setting.switch(
             "hide_music_pet",
             R.string.prefs_hide_music_pet_title,

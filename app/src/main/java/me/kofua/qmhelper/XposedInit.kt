@@ -167,6 +167,7 @@ class XposedInit : XposedModule() {
             HomeTopTabHook,
             HomePageHook,
             MusicPetHook,
+            PlayerTopEntrancesHook,
             CgiHook,
             SearchPageHook,
             CopyHook,
