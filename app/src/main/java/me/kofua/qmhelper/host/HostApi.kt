@@ -87,17 +87,6 @@ class HostApi(val classLoader: ClassLoader?) {
             .getOrDefault(false)
     }
 
-    /** 按条件批量挂前置 hook（如「所有返回 SplashShowType 的方法」）；返回装上的数量。 */
-    fun hookBeforeAll(owner: Class<*>?, filter: (Method) -> Boolean, hooker: Hooker): Int {
-        if (owner == null) return 0
-        var installed = 0
-        for (method in owner.declaredMethods) {
-            if (!filter(method)) continue
-            if (hookBefore(method, hooker)) installed++
-        }
-        return installed
-    }
-
     /** 给指定签名的构造器挂后置 hook（带回调）。 */
     fun hookAfterConstructor(
         owner: Class<*>?,

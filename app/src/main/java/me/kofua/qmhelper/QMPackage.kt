@@ -189,23 +189,6 @@ class QMPackage private constructor() {
                 nativeIdMethod?.let { nativeId = method { name = it.name } }
                 Log.d("homeTopTab 解析完成：h5=${addTabMethod.name} tabId=${tabIdMethod.name} nativeId=${nativeIdMethod?.name ?: "-"}")
             }
-            adManager = AdManager().apply {
-                val onStartIndex = dexHelper.encodeMethodIndex(
-                    "com.tencent.qqmusic.activity.AppStarterActivity".from(classLoader)
-                        ?.getDeclaredMethod("onStart") ?: return@apply
-                )
-                val getMethod = dexHelper.findMethodInvoking(
-                    onStartIndex,
-                    parameterShorty = "L",
-                    findFirst = false
-                ).asSequence().firstNotNullOfOrNull {
-                    dexHelper.decodeMethodIndex(it)?.takeIf { m ->
-                        m is Method && m.isNotStatic
-                    }
-                } ?: return@apply
-                clazz = clazz { name = getMethod.declaringClass.name }
-                get = method { name = getMethod.name }
-            }
             val settingBuilderClass = dexHelper.findMethodUsingString(
                 "onSwitchLister can't be null while type is TYPE_SWITCH"
             ).firstOrNull()?.let { dexHelper.decodeMethodIndex(it) }?.declaringClass

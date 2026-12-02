@@ -53,8 +53,6 @@ class MainDesktopHeader : ClassInfo() {
     var showMusicWorld: Method = defMethod
 }
 
-class AdManager(var get: Method = defMethod) : ClassInfo()
-
 class Setting : ClassInfo() {
     var with: Method = defMethod
     var type: Field = defField
@@ -245,7 +243,6 @@ class HookInfo : Serializable {
     var homePageFragment: HomePageFragment = HomePageFragment()
     var homeTopTab: HomeTopTab = HomeTopTab()
     var mainDesktopHeader: MainDesktopHeader = MainDesktopHeader()
-    var adManager: AdManager = AdManager()
     var setting: Setting = Setting()
     var personalEntryView: PersonalEntryView = PersonalEntryView()
     var bannerTips: BannerTips = BannerTips()

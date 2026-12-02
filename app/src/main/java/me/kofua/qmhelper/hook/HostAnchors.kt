@@ -18,7 +18,7 @@ object HostAnchors {
     /** 适配锚点说明：功能 → 依赖的宿主定位点。用于文档与排错，也方便以后按版本切换。 */
     val anchorTable: Map<String, String> = linkedMapOf(
         "SettingsHook" to "Setting#with / BaseRecyclerSettingFragment + BaseSettingPackage",
-        "SplashHook" to "SplashShowType.NO_AD / AdManager#get",
+        "SplashHook" to "OperExpertSplashAdapter#handleSplashWeightSort()",
         "LockScreenHook" to "qqmusicplayer 偏好 enableLockScreen",
         "EKeyHook" to "EKeyDecryptor#<init>(String) / EKeyDecryptor\$a#a(src,dest,eKey) / AudioStreamFileEKeyTable",
         "HomeTopTabHook" to "HomePageFragment#h5(x0) / x0#h()",
