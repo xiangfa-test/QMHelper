@@ -6,69 +6,58 @@ import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.host.HostFeatureHook
-import me.kofua.qmhelper.host.RobustReflection
+import me.kofua.qmhelper.host.MethodLocator
 import me.kofua.qmhelper.utils.Log
-import me.kofua.qmhelper.utils.ifNotEmpty
 import me.kofua.qmhelper.utils.sPrefs
 import me.kofua.qmhelper.utils.stringArray
 
-/**
- * 首页顶部 tab 过滤。
- *
- * 挂 `HomePageFragment#h5(x0):Boolean` —— 每个 tab 进列表前的闸门，返回 false 即不加入。
- * 参数 `x0` 的两个 id 来源：
- *  - `h():String` = tabId（乐馆="6"、直播="10"、有声="5"、会员="20"…）
- *  - `f():Int` = nativeLoadId
- *
- * `purify_home_top_tab` 里存的数字 id 会同时与这两者比对。
- */
+/** 挂首页标签入列表前的校验，保留用户已有的标签选项。 */
 object HomeTopTabHook : HostFeatureHook("HomeTopTabHook") {
 
-    private val purifyHomeTopTabIds by lazy {
-        sPrefs.getStringSet("purify_home_top_tab", null)
-            ?.sorted()?.mapNotNull { it.toIntOrNull() } ?: listOf()
-    }
-
-    private val purifyHomeTobTabNames by lazy {
-        stringArray(R.array.home_top_tab_values).map { it.toIntOrNull() ?: -1 }
-            .zip(stringArray(R.array.home_top_tab_entries))
-            .filter { purifyHomeTopTabIds.contains(it.first) }
-            .map { it.second }
-    }
+    private const val AUDIO = "7"
+    private const val AI_CREATE_SONG = "ai_create_song"
 
     override fun install(host: HostApi): AdapterResult {
-        if (purifyHomeTopTabIds.isEmpty()) return AdapterResult.skipped()
+        val hidden = sPrefs.getStringSet("purify_home_top_tab", null).orEmpty()
+        if (hidden.isEmpty()) return AdapterResult.skipped()
 
         val topTab = hookInfo.homeTopTab
-        if (topTab.addTab.name.isEmpty() || topTab.tabId.name.isEmpty()) {
-            Log.w("首页顶部tab：21.x 闸门没解析到（h5/tabId），功能不生效")
-            return AdapterResult.failed("HomePageFragment#h5 未解析")
-        }
-        val homeFragmentClass = topTab.clazz.from(classLoader) ?: run {
-            Log.w("首页顶部tab：HomePageFragment 加载失败")
-            return AdapterResult.failed("HomePageFragment 加载失败")
-        }
+        val owner = topTab.clazz.from(classLoader) ?: return AdapterResult.failed("首页标签容器未定位")
+        val addTab = host.methodOf(owner, topTab.addTab)
+            ?: return AdapterResult.failed("首页标签过滤方法未定位")
+        val dataClass = addTab.parameterTypes.singleOrNull()
+            ?: return AdapterResult.failed("首页标签配置类型未定位")
+        val tabId = host.methodOf(dataClass, topTab.tabId)
+            ?: return AdapterResult.failed("首页标签 ID 方法未定位")
+        val nativeId = topTab.nativeId.takeIf { it.name.isNotEmpty() }?.let { host.methodOf(dataClass, it) }
 
-        val tabId = topTab.tabId.name
-        val nativeId = topTab.nativeId.name
-        val method = host.methodOf(homeFragmentClass, topTab.addTab)
-        val installed = if (host.hookBefore(method) { param ->
-                val x0 = param.args.getOrNull(0) ?: return@hookBefore
-                val rawId = RobustReflection.getString(x0, tabId)
-                val idValue = rawId.toIntOrNull()
-                val native = nativeId.ifNotEmpty { RobustReflection.getInt(x0, nativeId, -1) }
-                val hit = (idValue != null && purifyHomeTopTabIds.contains(idValue)) ||
-                    (native != null && native >= 0 && purifyHomeTopTabIds.contains(native))
-                if (hit) {
-                    Log.step("首页顶部tab：拦截 tabId=$rawId nativeId=$native（${purifyHomeTobTabNames.joinToString()}）")
-                    param.result = false
-                }
-            }
-        ) 1 else 0
-
-        if (installed > 0) {
-            Log.done("首页顶部tab：已挂闸门（${topTab.addTab.name}）→ 过滤 ${purifyHomeTobTabNames.joinToString()}")
+        val hiddenTitles = buildSet {
+            if (AUDIO in hidden) addAll(listOf("听书", "有声"))
+            if (AI_CREATE_SONG in hidden) add("AI作歌")
         }
-        return AdapterResult.ok(installed)
+        // 部分实验标签由服务端分配 ID，采用宿主配置的显示名称判断。
+        val title = if (hiddenTitles.isNotEmpty()) {
+            host.method(MethodLocator(dataClass.name, "c", note = "首页标签名称"))
+                ?.takeIf { it.returnType == String::class.java }
+        } else null
+
+        val hiddenIds = hidden.mapNotNull(String::toIntOrNull).toSet()
+        if (hiddenIds.isEmpty() && title == null) return AdapterResult.failed("首页标签名称未定位")
+
+        if (!host.hookBefore(addTab) { param ->
+                val item = param.args.getOrNull(0) ?: return@hookBefore
+                val blocked = runCatching {
+                    val rawId = (tabId.invoke(item) as? String)?.toIntOrNull()
+                    val loadId = (nativeId?.invoke(item) as? Int)?.takeIf { it >= 0 }
+                    val name = (title?.invoke(item) as? String)?.filterNot(Char::isWhitespace)
+                    rawId in hiddenIds || loadId in hiddenIds || name in hiddenTitles
+                }.getOrDefault(false)
+                if (blocked) param.result = false
+            }) return AdapterResult.failed("首页标签 Hook 安装失败")
+
+        val names = stringArray(R.array.home_top_tab_values).zip(stringArray(R.array.home_top_tab_entries))
+            .filter { it.first in hidden }.joinToString { it.second }
+        Log.done("首页顶部标签：已接管 $names")
+        return AdapterResult.ok(1)
     }
 }
