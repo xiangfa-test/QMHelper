@@ -208,6 +208,21 @@ object QmLocators {
         "com.tencent.qqmusic.business.vip.n", "H", listOf(String::class.java), "自动展示会员购买提醒",
     )
 
+    val homeLongAudioVipBanner = MethodLocator(
+        "com.tencent.qqmusic.business.ad.recommend.n", "m",
+        listOf(ArrayList::class.java, "$HALL.views.CellRecyclerViewAdapter"),
+        "插入首页有声书会员横条",
+    )
+    val longAudioVipPurchasePopup = MethodLocator(
+        "com.tencent.qqmusic.business.longaudio.unblocking.p", "p0",
+        listOf(
+            "com.tencent.qqmusic.activity.baseactivity.BaseActivity",
+            "com.tencent.jce.longRadio.IsTrackCanPlayNeedPopUpResp",
+            "com.tencent.qqmusicplayerprocess.songinfo.SongInfo",
+        ),
+        "自动展示有声书会员购买弹窗",
+    )
+
     /** 播放页会员弱提醒的 delegate，`showDialogIfReady` 决定是否弹出推广卡片。 */
     val vipWeakReminderDelegate = "com.tencent.qqmusic.business.playernew.view.cj"
     const val VIP_WEAK_REMINDER_METHOD = "p2"

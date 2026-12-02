@@ -175,7 +175,7 @@
     <string name="prefs_hide_mine_profile_promotion_title">隐藏头像下方推广</string>
     <string name="prefs_mine_reopen_required">重新进入「我的」页后生效。</string>
     <string name="prefs_hide_home_vip_banner_title">隐藏会员推广及弹窗</string>
-    <string name="prefs_hide_home_vip_banner_summary">隐藏首页会员优惠卡片和自动弹出的购买提醒，刷新首页后生效。</string>
+    <string name="prefs_hide_home_vip_banner_summary">隐藏首页会员优惠卡片、有声书会员横条和自动购买提醒。已显示的横条在刷新首页后移除。</string>
     <string name="prefs_hide_vip_weak_reminder_title">屏蔽会员弱提醒</string>
     <string name="prefs_hide_vip_weak_reminder_summary">不再弹出播放页的「豪华绿钻专属特惠」等会员推广卡片</string>
     <string name="prefs_hide_music_pet_title">隐藏音乐宠物</string>

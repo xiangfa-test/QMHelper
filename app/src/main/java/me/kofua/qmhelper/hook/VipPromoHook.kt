@@ -1,5 +1,6 @@
 package me.kofua.qmhelper.hook
 
+import android.content.SharedPreferences
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.host.HostFeatureHook
@@ -15,6 +16,8 @@ object VipPromoHook : HostFeatureHook("VipPromoHook") {
     const val PREF_HIDE_HOME_VIP_BANNER = "hide_home_vip_banner"
 
     private val homeBannerBlocked = AtomicBoolean(false)
+    private val longAudioBannerBlocked = AtomicBoolean(false)
+    private val longAudioPopupBlocked = AtomicBoolean(false)
 
     fun supportsHomeBanner() = HostProfile.hostVersionCode == QmLocators.PROMO_HOST_VERSION
 
@@ -45,6 +48,7 @@ object VipPromoHook : HostFeatureHook("VipPromoHook") {
             if (host.hookBefore(QmLocators.homeVipPurchaseReminder) { param ->
                     if (prefs.getBoolean(PREF_HIDE_HOME_VIP_BANNER, true)) param.result = null
                 }) installed++
+            installed += hookLongAudioPromos(host, prefs)
         }
         if (hidePlayerReminder && blockPlayerReminder(host)) installed++
         return if (installed > 0) AdapterResult.ok(installed) else AdapterResult.failed("会员推广锚点未安装")
@@ -52,6 +56,30 @@ object VipPromoHook : HostFeatureHook("VipPromoHook") {
 
     private fun logHomeBlock() {
         if (homeBannerBlocked.compareAndSet(false, true)) Log.done("会员推广：已拦截首页会员优惠")
+    }
+
+    private fun hookLongAudioPromos(host: HostApi, prefs: SharedPreferences): Int {
+        var installed = 0
+        // 在广告管理器向推荐列表插入横条前过滤，保留标题和节目列表。
+        if (host.hookBefore(QmLocators.homeLongAudioVipBanner) { param ->
+                if (prefs.getBoolean(PREF_HIDE_HOME_VIP_BANNER, true)) {
+                    param.result = null
+                    if (longAudioBannerBlocked.compareAndSet(false, true)) {
+                        Log.done("会员推广：已拦截首页有声书会员横条")
+                    }
+                }
+            }) installed++
+
+        // 只跳过自动提醒的页面展示，沿用宿主的购买配置和主动入口。
+        if (host.hookBefore(QmLocators.longAudioVipPurchasePopup) { param ->
+                if (prefs.getBoolean(PREF_HIDE_HOME_VIP_BANNER, true)) {
+                    param.result = null
+                    if (longAudioPopupBlocked.compareAndSet(false, true)) {
+                        Log.done("会员推广：已拦截自动弹出的有声书购买提醒")
+                    }
+                }
+            }) installed++
+        return installed
     }
 
     private fun blockPlayerReminder(host: HostApi): Boolean {
