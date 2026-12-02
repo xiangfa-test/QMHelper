@@ -4,6 +4,7 @@ import android.app.Application
 import android.app.Instrumentation
 import android.content.res.Resources
 import android.os.Build
+import android.os.SystemClock
 import io.github.libxposed.api.XposedModule
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -83,6 +84,7 @@ class XposedInit : XposedModule() {
             Application::class.java,
         ) { param ->
             val application = param.args.getOrNull(0) as? Application ?: return@hookBeforeMethod
+            val moduleStart = SystemClock.elapsedRealtime()
             HookEnv.appContext = application
             val isMainProcess = !HookEnv.processName.contains(":")
             if (isMainProcess && FileLog.isEnabled) FileLog.setEnabled(true)
@@ -111,7 +113,10 @@ class XposedInit : XposedModule() {
                     Log.w("宿主版本 ${HostProfile.hostVersionCode} 不在适配列表 ${HostProfile.supportedVersionCodes.joinToString("/")}，失效的适配点会标记为 VERSION_INCOMPATIBLE")
                 }
                 preloadProxyClasses()
+                val hookStart = SystemClock.elapsedRealtime()
                 startHook(allHooks())
+                val hookTime = SystemClock.elapsedRealtime() - hookStart
+                Log.i("模块启动：准备 ${hookStart - moduleStart} ms，定位和安装 Hook $hookTime ms")
                 if (sPrefs.getBoolean("daily_sign_in", false)) {
                     handler.post(8000L) { mainScope.launch(Dispatchers.IO) { CoinCenterSignIn.run() } }
                 }

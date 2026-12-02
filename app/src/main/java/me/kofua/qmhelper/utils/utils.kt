@@ -59,12 +59,6 @@ fun getVersionCode(packageName: String) = try {
     -1
 }
 
-fun getPackageLastUpdateTime(packageName: String) = try {
-    systemContext.packageManager.getPackageInfo(packageName, 0).lastUpdateTime
-} catch (_: Throwable) {
-    0
-}
-
 /**
  * 宿主（QQ音乐）的 Application context。
  *

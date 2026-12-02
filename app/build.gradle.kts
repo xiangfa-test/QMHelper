@@ -2,6 +2,7 @@
 
 import org.gradle.configurationcache.extensions.capitalized
 import java.io.ByteArrayOutputStream
+import java.security.MessageDigest
 import java.util.Properties
 
 plugins {
@@ -25,6 +26,21 @@ fun String.execute(currentWorkingDir: File = file("./")): String {
 val gitCommitCount = "git rev-list HEAD --count".execute().toInt()
 val gitCommitHash = "git rev-parse --verify --short HEAD".execute()
 
+// Changes to discovery or its serialized model invalidate cached host method signatures.
+val locatorRevision = MessageDigest.getInstance("SHA-256").apply {
+    listOf(
+        "src/main/java/me/kofua/qmhelper/QMPackage.kt",
+        "src/main/java/me/kofua/qmhelper/data/hookinfo.kt",
+        "src/main/java/me/kofua/qmhelper/utils/DexHelper.kt",
+        "src/main/java/me/kofua/qmhelper/utils/xposed.kt",
+        "proguard-rules.pro",
+    ).forEach { path ->
+        update(file(path).readText().replace("\r\n", "\n").toByteArray())
+        update(0.toByte())
+    }
+    update(libs.dexkit.get().version.toString().toByteArray())
+}.digest().joinToString("") { "%02x".format(it) }
+
 android {
     namespace = "me.kofua.qmhelper"
     compileSdk = 34
@@ -38,6 +54,7 @@ android {
         targetSdk = 34
         versionCode = gitCommitCount
         versionName = appVerName
+        buildConfigField("String", "HOOK_LOCATOR_REVISION", "\"$locatorRevision\"")
 
         if (buildWithGitSuffix.toBoolean())
             versionNameSuffix = ".r$gitCommitCount.$gitCommitHash"

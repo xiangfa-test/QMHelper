@@ -2,10 +2,7 @@
 
 package me.kofua.qmhelper.data
 
-import java.io.ObjectInput
 import java.io.Serializable
-
-fun <T> ObjectInput.readAny() = readObject() as T
 
 fun clazz(action: Class.() -> Unit) = Class().apply(action)
 fun method(action: Method.() -> Unit) = Method().apply(action)
@@ -243,10 +240,6 @@ class BannerManager(var requestAd: Method = defMethod) : ClassInfo()
 class MusicWorldPullEntrance(var showButton: Method = defMethod) : ClassInfo()
 
 class HookInfo : Serializable {
-    var lastUpdateTime: Long = 0L
-    var clientVersionCode: Int = 0
-    var moduleVersionCode: Int = 0
-    var moduleVersionName: String = ""
     var baseFragment: BaseFragment = BaseFragment()
     var splashAdapter: Class = defClazz
     var homePageFragment: HomePageFragment = HomePageFragment()

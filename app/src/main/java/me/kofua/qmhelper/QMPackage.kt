@@ -9,9 +9,9 @@ import dalvik.system.BaseDexClassLoader
 import dalvik.system.PathClassLoader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import me.kofua.qmhelper.XposedInit.Companion.modulePath
 import me.kofua.qmhelper.data.*
 import me.kofua.qmhelper.host.HookInfoCache
+import me.kofua.qmhelper.host.apkDexFingerprint
 import me.kofua.qmhelper.utils.*
 import me.kofua.qmhelper.utils.BannerTips
 import org.json.JSONObject
@@ -20,7 +20,6 @@ import java.lang.reflect.Constructor
 import java.lang.reflect.Member
 import java.lang.reflect.Method
 import java.util.concurrent.CopyOnWriteArrayList
-import kotlin.math.max
 import kotlin.time.measureTimedValue
 
 infix fun Class.from(classLoader: ClassLoader) =
@@ -69,68 +68,63 @@ class QMPackage private constructor() {
     }
 
     private fun readHookInfo(): HookInfo {
-        val cache = HookInfoCache(File(currentContext.cacheDir, HOOK_INFO_FILE_NAME))
+        val context = currentContext
+        val cache = HookInfoCache(File(context.noBackupFilesDir, "qmhelper_hookinfo.dat"))
+        val (key, keyTime) = measureTimedValue {
+            runCatching {
+                val info = context.applicationInfo
+                val apks = listOf(info.sourceDir) + info.splitSourceDirs.orEmpty()
+                "${BuildConfig.HOOK_LOCATOR_REVISION}:${apkDexFingerprint(apks.map(::File))}"
+            }.onFailure { Log.w("读取宿主 Dex 指纹失败：${it.message}") }.getOrNull()
+        }
         val (cached, readTime) = measureTimedValue {
-            runCatching { cache.read()?.takeIf(::isCurrent) }
-                .onFailure { Log.w("读取定位缓存失败：${it.message}") }
-                .getOrNull()
+            key?.let {
+                runCatching { cache.read(it)?.takeIf(::hasNativeSettingsIfAvailable) }
+                    .onFailure { error -> Log.w("读取定位缓存失败：${error.message}") }
+                    .getOrNull()
+            }
         }
         if (cached != null) {
-            Log.d("读取定位缓存耗时 $readTime")
+            Log.i("启动定位：Dex 缓存命中，指纹 ${keyTime.inWholeMilliseconds} ms，读取 ${readTime.inWholeMilliseconds} ms")
             return cached
         }
 
-        val (fresh, scanTime) = measureTimedValue { initHookInfo() }
-        Log.d("重建定位信息耗时 $scanTime")
-        if (fresh.lastUpdateTime > 0) {
+        val (fresh, scanTime) = measureTimedValue { discover() }
+        Log.i("启动定位：Dex 重新分析 ${scanTime.inWholeMilliseconds} ms，指纹 ${keyTime.inWholeMilliseconds} ms")
+        if (key != null && fresh.cacheable && hasNativeSettingsIfAvailable(fresh.info)) {
             mainScope.launch(Dispatchers.IO) {
-                runCatching { cache.write(fresh) }.onFailure { Log.w("保存定位缓存失败：${it.message}") }
+                runCatching { cache.write(key, fresh.info) }
+                    .onFailure { Log.w("保存定位缓存失败：${it.message}") }
             }
         }
-        return fresh
+        return fresh.info
     }
 
-    private fun isCurrent(info: HookInfo): Boolean {
-        if (info.moduleVersionCode != BuildConfig.VERSION_CODE ||
-            info.moduleVersionName != BuildConfig.VERSION_NAME ||
-            info.clientVersionCode != getVersionCode(hostPackageName)
-        ) return false
-
-        val lastUpdateTime = max(getPackageLastUpdateTime(hostPackageName), File(modulePath).lastModified())
-        if (info.lastUpdateTime < lastUpdateTime) return false
-
+    private fun hasNativeSettingsIfAvailable(info: HookInfo): Boolean {
         val nativeSettingsClass = "com.tencent.qqmusic.fragment.debug.BaseRecyclerSettingFragment"
         return info.setting.nativeUi.fragmentClass.isNotEmpty() ||
             nativeSettingsClass.from(currentContext.classLoader) == null
     }
 
+    private data class Discovery(val info: HookInfo, val cacheable: Boolean)
+
+    private fun discover(): Discovery {
+        val classLoader = currentContext.classLoader
+        val dexClassLoader = classLoader.findDexClassLoader { delegator: BaseDexClassLoader ->
+            if (delegator.javaClass != PathClassLoader::class.java) {
+                delegator.getFirstFieldByExactTypeOrNull<BaseDexClassLoader>() ?: delegator
+            } else delegator
+        } ?: return Discovery(HookInfo(), false)
+
+        return DexHelper(dexClassLoader).use { dexHelper ->
+            Discovery(buildHookInfo(classLoader, dexHelper), dexHelper.isReady)
+        }
+    }
+
     companion object {
         val instance by lazy { QMPackage() }
-        private const val HOOK_INFO_FILE_NAME = "hookinfo.dat"
 
-        @JvmStatic
-        fun initHookInfo() = HookInfo().apply out@{
-            val classLoader = currentContext.classLoader
-            val dexClassLoaderDelegate = { delegator: BaseDexClassLoader ->
-                if (delegator.javaClass != PathClassLoader::class.java) {
-                    delegator.getFirstFieldByExactTypeOrNull<BaseDexClassLoader>() ?: delegator
-                } else delegator
-            }
-            //val classesList = classLoader.allClassesList(dexClassLoaderDelegate).asSequence()
-
-            // 1.1.4 那版在这里 System.loadLibrary("qmhelper") 挂自研 JNI（DexBuilder 引擎）。
-            // 现在 dex 索引换成 DexKit（libdexkit.so），加载由 DexHelper / NativeLib 按绝对路径
-            // 自行处理 —— 宿主进程里 System.loadLibrary 根本找不到模块 APK 里的 so。
-            val dexClassLoader =
-                classLoader.findDexClassLoader(dexClassLoaderDelegate) ?: return@out
-            val dexHelper = DexHelper(dexClassLoader)
-            lastUpdateTime = max(
-                getPackageLastUpdateTime(hostPackageName),
-                File(modulePath).lastModified()
-            )
-            clientVersionCode = getVersionCode(hostPackageName)
-            moduleVersionCode = BuildConfig.VERSION_CODE
-            moduleVersionName = BuildConfig.VERSION_NAME
+        private fun buildHookInfo(classLoader: ClassLoader, dexHelper: DexHelper) = HookInfo().apply {
             baseFragment = BaseFragment().apply {
                 val resumeMethod = dexHelper.findMethodUsingString(
                     "[onResume]this[%s]", true
@@ -871,7 +865,6 @@ class QMPackage private constructor() {
                 }
             }
 
-            dexHelper.close()
         }
     }
 }

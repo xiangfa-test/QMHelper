@@ -1,30 +1,63 @@
 package me.kofua.qmhelper
 
 import me.kofua.qmhelper.data.HookInfo
+import me.kofua.qmhelper.data.clazz
 import me.kofua.qmhelper.host.HookInfoCache
+import me.kofua.qmhelper.host.apkDexFingerprint
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 import java.io.IOException
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 class HookInfoCacheTest {
     @get:Rule
     val directory = TemporaryFolder()
 
     @Test
-    fun `publishes a complete replacement`() {
+    fun `publishes a complete replacement and checks the cache key`() {
         val cache = HookInfoCache(directory.root.resolve("hookinfo.dat"))
-        assertNull(cache.read())
+        assertNull(cache.read("locator:apk"))
 
-        cache.write(HookInfo().apply { clientVersionCode = 7755 })
-        assertEquals(7755, cache.read()?.clientVersionCode)
+        cache.write("locator:apk", info("OldSettings"))
+        assertEquals("OldSettings", cache.read("locator:apk")?.setting?.clazz?.name)
+        assertNull(cache.read("newLocator:apk"))
+        assertNull(cache.read("locator:newApk"))
 
-        cache.write(HookInfo().apply { clientVersionCode = 7758 })
-        assertEquals(7758, cache.read()?.clientVersionCode)
+        cache.write("locator:newApk", info("NewSettings"))
+        assertEquals("NewSettings", cache.read("locator:newApk")?.setting?.clazz?.name)
+        assertNull(cache.read("locator:apk"))
         assertEquals(listOf("hookinfo.dat"), directory.root.list()?.toList())
+    }
+
+    @Test
+    fun `resource-only changes and APK paths do not change the Dex fingerprint`() {
+        val base = apk("base.apk", "classes.dex" to "a", "classes2.dex" to "b", "res/image" to "v1")
+        val sameDex = apk("other/base.apk", "classes.dex" to "a", "classes2.dex" to "b", "res/image" to "v2")
+        val changedDex = apk("changed.apk", "classes.dex" to "a", "classes2.dex" to "c")
+        val split = apk("split.apk", "classes.dex" to "split")
+        val changedSplit = apk("changed-split.apk", "classes.dex" to "alter")
+        assertEquals(apkDexFingerprint(listOf(base, split)), apkDexFingerprint(listOf(sameDex, split)))
+        assertNotEquals(apkDexFingerprint(listOf(base, split)), apkDexFingerprint(listOf(changedDex, split)))
+        assertNotEquals(apkDexFingerprint(listOf(base, split)), apkDexFingerprint(listOf(base, changedSplit)))
+    }
+
+    @Test
+    fun `a truncated cache can be replaced`() {
+        val file = directory.newFile("hookinfo.dat")
+        val cache = HookInfoCache(file)
+        cache.write("locator:apk", info("OldSettings"))
+        file.writeBytes(file.readBytes().copyOf(20))
+        assertThrows(IOException::class.java) { cache.read("locator:apk") }
+
+        cache.write("locator:apk", info("NewSettings"))
+        assertEquals("NewSettings", cache.read("locator:apk")?.setting?.clazz?.name)
     }
 
     @Test
@@ -33,8 +66,24 @@ class HookInfoCacheTest {
         val marker = destination.resolve("marker").apply { writeText("existing") }
         val cache = HookInfoCache(destination)
 
-        assertThrows(IOException::class.java) { cache.write(HookInfo()) }
+        assertThrows(IOException::class.java) { cache.write("locator:apk", HookInfo()) }
         assertEquals("existing", marker.readText())
         assertEquals(listOf("hookinfo.dat"), directory.root.list()?.toList())
     }
+
+    private fun info(settingsName: String) = HookInfo().apply {
+        setting.clazz = clazz { name = settingsName }
+    }
+
+    private fun apk(name: String, vararg entries: Pair<String, String>): File =
+        directory.root.resolve(name).also { apk ->
+            apk.parentFile?.mkdirs()
+            ZipOutputStream(apk.outputStream()).use { zip ->
+                for ((entry, text) in entries) {
+                    zip.putNextEntry(ZipEntry(entry))
+                    zip.write(text.toByteArray())
+                    zip.closeEntry()
+                }
+            }
+        }
 }
