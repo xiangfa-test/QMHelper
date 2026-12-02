@@ -15,7 +15,9 @@ import kotlinx.coroutines.withContext
 import me.kofua.qmhelper.BuildConfig
 import me.kofua.qmhelper.R
 import me.kofua.qmhelper.hook.AdPageHook
+import me.kofua.qmhelper.hook.CommonAdsHook
 import me.kofua.qmhelper.hook.FeatureAvailability
+import me.kofua.qmhelper.hook.HomeFortuneCard
 import me.kofua.qmhelper.hook.HomeFeedRefreshHook
 import me.kofua.qmhelper.hook.HomePageHook
 import me.kofua.qmhelper.hook.HookReporter
@@ -88,6 +90,14 @@ class SettingPack {
                 R.string.prefs_disable_home_auto_refresh_summary,
             ))
         }
+        if (HomeFortuneCard.isSupported()) {
+            add(Setting.switch(
+                HomeFortuneCard.PREF_HIDE_FORTUNE,
+                R.string.prefs_hide_home_fortune_title,
+                R.string.prefs_home_refresh_required,
+                defValue = true,
+            ))
+        }
         if (VipPromoHook.supportsHomeBanner()) {
             add(Setting.switch(
                 VipPromoHook.PREF_HIDE_HOME_VIP_BANNER,
@@ -127,6 +137,14 @@ class SettingPack {
 
         if (HomePageHook.supportsMinePullRemoval) {
             add(Setting.category(R.string.prefs_category_mine_card))
+            if (CommonAdsHook.supportsMineProfilePromotion()) {
+                add(Setting.switch(
+                    CommonAdsHook.PREF_HIDE_MINE_PROFILE_PROMOTION,
+                    R.string.prefs_hide_mine_profile_promotion_title,
+                    R.string.prefs_mine_reopen_required,
+                    defValue = true,
+                ))
+            }
             add(restartSwitch("hide_mine_profile_vip", R.string.prefs_hide_mine_profile_vip_title))
             add(restartSwitch("hide_mine_profile_cash", R.string.prefs_hide_mine_profile_cash_title))
             add(restartSwitch("hide_mine_profile_coin", R.string.prefs_hide_mine_profile_coin_title))

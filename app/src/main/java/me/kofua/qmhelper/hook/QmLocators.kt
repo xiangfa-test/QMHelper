@@ -151,6 +151,34 @@ object QmLocators {
         "j7", emptyList(), "3D 场景宠物状态序号",
     )
 
+    // 首页推荐横排与「我的」页头像下方推广
+    private const val HALL = "com.tencent.qqmusic.modular.module.musichall"
+    private const val BINDABLE_MODEL = "$HALL.beans.k"
+    const val PROMO_HOST_VERSION = 7758
+    val fortuneRowBind = MethodLocator(
+        "$HALL.views.viewholders.cell.BlockListViewHolder", "onBindViewHolder",
+        listOf(BINDABLE_MODEL, "int", "int", BINDABLE_MODEL, BINDABLE_MODEL), "绑定首页横排卡片",
+    )
+    const val CARD_LIST_MODEL = "$HALL.beans.m"
+    const val CARD_MODEL = "$HALL.beans.CardModel"
+    val cardListChildren = MethodLocator(CARD_LIST_MODEL, "d", emptyList(), "获取横排卡片列表")
+    val copyCardList = MethodLocator(
+        CARD_LIST_MODEL, "a", listOf(CARD_LIST_MODEL, "boolean"), "复制横排卡片属性",
+    )
+    val cardStyle = MethodLocator(CARD_MODEL, "getStyle", emptyList(), "识别卡片样式")
+    val cardExtra = MethodLocator(CARD_MODEL, "getMiscellany", listOf(String::class.java), "读取卡片属性")
+
+    val mineProfilePromotions = listOf(
+        MethodLocator(
+            "com.tencent.qqmusic.fragment.mymusic.recommend.banner.MyMusicBannerSlotCoordinator",
+            "t", emptyList(), "获取我的页统一推广横幅",
+        ),
+        MethodLocator(
+            "com.tencent.qqmusic.fragment.mymusic.recommend.banner.i",
+            "t", emptyList(), "获取我的页活动横幅",
+        ),
+    )
+
     // 广告页面与会员推广
     val rewardAdActivity = ClassLocator(
         "com.tencent.qqmusic.business.ad.reward.QQMusicRewardADActivity",
@@ -161,12 +189,23 @@ object QmLocators {
         "广点通广告落地页",
     )
 
-    const val HOME_VIP_BANNER_HOST_VERSION = 7758
     val homeVipBannerPlacement = MethodLocator(
         "com.tencent.qqmusic.modular.module.musichall.views.viewholders.cell.VipBannerAdViewHolder\$a",
         "c",
         listOf("com.tencentmusic.ad.integration.nativead.TMENativeAdAsset", List::class.java),
         "首页会员推广卡片位置",
+    )
+
+    val homeVipOperation = MethodLocator(
+        "com.tencent.qqmusic.business.ad.recommend.banner.w", "f",
+        listOf(
+            "com.tencent.qqmusic.business.ad.recommend.banner.j", ArrayList::class.java,
+            "$HALL.views.CellRecyclerViewAdapter", "boolean", "java.lang.Boolean",
+        ),
+        "插入首页会员运营卡片并触发购买提醒",
+    )
+    val homeVipPurchaseReminder = MethodLocator(
+        "com.tencent.qqmusic.business.vip.n", "H", listOf(String::class.java), "自动展示会员购买提醒",
     )
 
     /** 播放页会员弱提醒的 delegate，`showDialogIfReady` 决定是否弹出推广卡片。 */

@@ -21,6 +21,9 @@ import org.json.JSONObject
 object CommonAdsHook : HostFeatureHook("CommonAdsHook") {
 
     private const val KEY = "block_common_ads"
+    const val PREF_HIDE_MINE_PROFILE_PROMOTION = "hide_mine_profile_promotion"
+
+    fun supportsMineProfilePromotion() = HostProfile.hostVersionCode == QmLocators.PROMO_HOST_VERSION
     private const val FREE_LISTEN_PROMO_PAGE = "dialog_advip_countdown"
 
     override fun install(host: HostApi): AdapterResult {
@@ -46,7 +49,14 @@ object CommonAdsHook : HostFeatureHook("CommonAdsHook") {
             installed += hookSeparatePromotions(host, prefs)
         }
 
-        if (installed > 0) Log.done("三方推广：已接管 $installed 处")
+        if (supportsMineProfilePromotion()) {
+            installed += QmLocators.mineProfilePromotions.count { locator ->
+                host.hookBefore(locator) { param ->
+                    if (prefs.getBoolean(PREF_HIDE_MINE_PROFILE_PROMOTION, true)) param.result = null
+                }
+            }
+        }
+        if (installed > 0) Log.done("推广：已接管 $installed 处")
         return AdapterResult.ok(installed)
     }
 
@@ -54,7 +64,9 @@ object CommonAdsHook : HostFeatureHook("CommonAdsHook") {
         var installed = listOf(QmLocators.mineMiddleAd, QmLocators.mineAdBanner, QmLocators.freeListenPromoDialog)
             .count { locator ->
                 host.hookBefore(locator) { param ->
-                    if (prefs.getBoolean(KEY, false)) param.result = null
+                    if (prefs.getBoolean(KEY, false) ||
+                        (locator == QmLocators.mineAdBanner && prefs.getBoolean(PREF_HIDE_MINE_PROFILE_PROMOTION, true))
+                    ) param.result = null
                 }
             }
 

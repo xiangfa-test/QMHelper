@@ -39,6 +39,7 @@ object HomePageHook : HostFeatureHook("HomePageHook") {
     override fun install(host: HostApi): AdapterResult {
         var installed = 0
         installed += hookSearchBarEntrances(host)
+        installed += HomeFortuneCard.install(host)
         installed += MineProfileCard.install(host)
         installed += hookMinePull(host)
         installed += hookVipBubble(host)

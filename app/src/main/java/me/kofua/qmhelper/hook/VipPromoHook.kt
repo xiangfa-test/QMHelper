@@ -8,7 +8,7 @@ import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.sPrefs
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** 首页推荐流的会员推广卡片，以及播放页的会员弱提醒。 */
+/** 首页的会员优惠及购买提醒，以及播放页的会员弱提醒。 */
 object VipPromoHook : HostFeatureHook("VipPromoHook") {
 
     const val PREF_HIDE_VIP_REMINDER = "hide_vip_weak_reminder"
@@ -16,7 +16,7 @@ object VipPromoHook : HostFeatureHook("VipPromoHook") {
 
     private val homeBannerBlocked = AtomicBoolean(false)
 
-    fun supportsHomeBanner() = HostProfile.hostVersionCode == QmLocators.HOME_VIP_BANNER_HOST_VERSION
+    fun supportsHomeBanner() = HostProfile.hostVersionCode == QmLocators.PROMO_HOST_VERSION
 
     override fun install(host: HostApi): AdapterResult {
         val prefs = sPrefs
@@ -29,15 +29,29 @@ object VipPromoHook : HostFeatureHook("VipPromoHook") {
                 if (prefs.getBoolean(PREF_HIDE_HOME_VIP_BANNER, true)) {
                     // 首次插入和刷新时重新定位都把 null 视为未找到可插入的位置。
                     param.result = null
-                    if (homeBannerBlocked.compareAndSet(false, true)) {
-                        Log.done("会员推广：已拦截首页会员推广卡片")
-                    }
+                    logHomeBlock()
                 }
             }
         ) installed++
 
+        if (homeSupported) {
+            // 运营分支会在插入卡片之前触发自动购买提醒。false 表示本次未插入。
+            if (host.hookBefore(QmLocators.homeVipOperation) { param ->
+                    if (prefs.getBoolean(PREF_HIDE_HOME_VIP_BANNER, true)) {
+                        param.result = false
+                        logHomeBlock()
+                    }
+                }) installed++
+            if (host.hookBefore(QmLocators.homeVipPurchaseReminder) { param ->
+                    if (prefs.getBoolean(PREF_HIDE_HOME_VIP_BANNER, true)) param.result = null
+                }) installed++
+        }
         if (hidePlayerReminder && blockPlayerReminder(host)) installed++
         return if (installed > 0) AdapterResult.ok(installed) else AdapterResult.failed("会员推广锚点未安装")
+    }
+
+    private fun logHomeBlock() {
+        if (homeBannerBlocked.compareAndSet(false, true)) Log.done("会员推广：已拦截首页会员优惠")
     }
 
     private fun blockPlayerReminder(host: HostApi): Boolean {

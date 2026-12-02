@@ -170,8 +170,12 @@
     <string name="prefs_hide_player_skin_entry_title">隐藏换肤入口</string>
     <string name="prefs_block_ad_page_title">屏蔽广告页面</string>
     <string name="prefs_block_ad_page_summary">拦截「看广告免费听」这类全屏激励视频和广告落地页，打开即关闭</string>
-    <string name="prefs_hide_home_vip_banner_title">隐藏会员推广卡片</string>
-    <string name="prefs_hide_home_vip_banner_summary">隐藏推荐流里的绿钻优惠等会员推广，刷新首页后生效。</string>
+    <string name="prefs_hide_home_fortune_title">隐藏运势牌</string>
+    <string name="prefs_home_refresh_required">刷新首页后生效。</string>
+    <string name="prefs_hide_mine_profile_promotion_title">隐藏头像下方推广</string>
+    <string name="prefs_mine_reopen_required">重新进入「我的」页后生效。</string>
+    <string name="prefs_hide_home_vip_banner_title">隐藏会员推广及弹窗</string>
+    <string name="prefs_hide_home_vip_banner_summary">隐藏首页会员优惠卡片和自动弹出的购买提醒，刷新首页后生效。</string>
     <string name="prefs_hide_vip_weak_reminder_title">屏蔽会员弱提醒</string>
     <string name="prefs_hide_vip_weak_reminder_summary">不再弹出播放页的「豪华绿钻专属特惠」等会员推广卡片</string>
     <string name="prefs_hide_music_pet_title">隐藏音乐宠物</string>
