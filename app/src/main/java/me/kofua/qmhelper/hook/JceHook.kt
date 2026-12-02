@@ -6,6 +6,7 @@ import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.host.RobustReflection
+import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.sPrefs
 
 /**
@@ -15,6 +16,9 @@ import me.kofua.qmhelper.utils.sPrefs
 object JceHook : HostFeatureHook("JceHook") {
 
     private const val TYPE_PLAYER_STYLE = "com.tencent.jce.playerStyle.PlayerStyleRsp"
+
+    /** 21.x 的主题查询还会走 V2 响应，字段结构相同。 */
+    private const val TYPE_PLAYER_STYLE_V2 = "com.tencent.jce.playerStyle.PlayerStyleV2Rsp"
     private const val TYPE_APPLY_ICON = "com.tencent.jce.personal.ApplyIconRsp"
     private const val TYPE_GET_ICON = "com.tencent.jce.personal.GetIconRsp"
     private const val TYPE_LYRIC_FONT =
@@ -50,14 +54,20 @@ object JceHook : HostFeatureHook("JceHook") {
                 // 21.x 里同一个锚点字符串还会命中别的类，参数不一定是 Class —— 对不上直接放行
                 val type = (param.args.getOrNull(1) as? Class<*>)?.name ?: return@hookAfter
                 when {
-                    type == TYPE_PLAYER_STYLE && hidden && unlockTheme -> {
+                    (type == TYPE_PLAYER_STYLE || type == TYPE_PLAYER_STYLE_V2) && hidden && unlockTheme -> {
                         val result = param.result ?: return@hookAfter
-                        RobustReflection.get(result, "alert")?.let {
-                            RobustReflection.set(it, "revertTheme", 0)
+                        // 宿主会优先读 cache_* 里的上一份响应，两套都要改
+                        for (field in listOf("alert", "cache_alert")) {
+                            RobustReflection.get(result, field)?.let {
+                                RobustReflection.set(it, "revertTheme", 0)
+                            }
                         }
-                        RobustReflection.get(result, "styleConf")?.let {
-                            RobustReflection.set(it, "status", 0)
+                        for (field in listOf("styleConf", "cache_styleConf")) {
+                            RobustReflection.get(result, field)?.let {
+                                RobustReflection.set(it, "status", 0)
+                            }
                         }
+                        markOnce(type.substringAfterLast('.'))
                     }
 
                     (type == TYPE_APPLY_ICON || type == TYPE_GET_ICON) && hidden && unlockTheme -> {
@@ -65,11 +75,13 @@ object JceHook : HostFeatureHook("JceHook") {
                             RobustReflection.set(it, "enable", 1)
                             RobustReflection.set(it, "authType", 0)
                         }
+                        markOnce("IconRsp")
                     }
 
                     type == TYPE_LYRIC_FONT && hidden && unlockFont -> {
                         (RobustReflection.get(param.result, "fontList") as? Array<*>)
                             ?.forEach { RobustReflection.set(it, "auth", 0) }
+                        markOnce("LyricFontRsp")
                     }
                 }
             }
@@ -78,4 +90,11 @@ object JceHook : HostFeatureHook("JceHook") {
         return if (installed > 0) AdapterResult.ok(installed)
         else AdapterResult.failed("JCE 响应转换挂载失败")
     }
+
+    /** 每种响应只记一次，用来确认改写真的发生。 */
+    private fun markOnce(tag: String) {
+        if (marked.add(tag)) Log.done("JCE 改写：$tag")
+    }
+
+    private val marked: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf())
 }
