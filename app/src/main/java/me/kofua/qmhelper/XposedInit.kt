@@ -95,6 +95,14 @@ class XposedInit : XposedModule() {
                 // 广告 CGI 记录只在主进程开一份会话文件，子进程不重复建
                 AdCgiDump.startIfEnabled()
 
+                @Suppress("DEPRECATION")
+                val hostInfo = runCatching { application.packageManager.getPackageInfo(packageName, 0) }.getOrNull()
+                @Suppress("DEPRECATION")
+                val hostVersionCode = hostInfo?.versionCode ?: -1
+                val hostVersionName = hostInfo?.versionName ?: "(unknown)"
+                HostProfile.hostVersionCode = hostVersionCode
+                HostProfile.hostVersionName = hostVersionName
+
                 Log.step("QQMusic process launched ...")
                 Log.done("QMHelper version: ${BuildConfig.VERSION_NAME}(${BuildConfig.VERSION_CODE}) from ${HookEnv.moduleApkPath}${if (isBuiltIn) " (BuiltIn)" else ""}")
                 if (Log.level >= Log.LEVEL_FULL) {
@@ -102,17 +110,14 @@ class XposedInit : XposedModule() {
                         val apk = java.io.File(HookEnv.moduleApkPath)
                         Log.step("模块 APK：${apk.length()} 字节，mtime=${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date(apk.lastModified()))}")
                     }
-                    Log.step("QQMusic version: ${getPackageVersion(packageName)} (${if (is64) "64" else "32"}bit)")
+                    Log.step("QQMusic version: $packageName@$hostVersionName($hostVersionCode) (${if (is64) "64" else "32"}bit)")
                     Log.step("SDK: ${Build.VERSION.RELEASE}(${Build.VERSION.SDK_INT}); Phone: ${Build.BRAND} ${Build.MODEL}")
                     Log.step("Config: ${sPrefs.all}")
                 }
 
-                HostProfile.hostVersionCode = getVersionCode(packageName)
-                HostProfile.hostVersionName = getPackageVersion(packageName).substringAfter("@").substringBefore("(")
                 if (!HostProfile.isSupported()) {
                     Log.w("宿主版本 ${HostProfile.hostVersionCode} 不在适配列表 ${HostProfile.supportedVersionCodes.joinToString("/")}，失效的适配点会标记为 VERSION_INCOMPATIBLE")
                 }
-                preloadProxyClasses()
                 val hookStart = SystemClock.elapsedRealtime()
                 startHook(allHooks())
                 val hookTime = SystemClock.elapsedRealtime() - hookStart

@@ -2,11 +2,7 @@ package me.kofua.qmhelper.utils
 
 import android.content.Context
 import com.android.dx.stock.ProxyBuilder
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import me.kofua.qmhelper.classLoader
-import me.kofua.qmhelper.hookInfo
-import me.kofua.qmhelper.qmPackage
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.Method
 
@@ -48,17 +44,3 @@ fun Any.invocationHandler(handler: InvocationHandler) =
     ProxyBuilder.setInvocationHandler(this, handler)
 
 fun Any.callSuper(m: Method, vararg args: Any?): Any? = ProxyBuilder.callSuper(this, m, *args)
-
-/**
- * 预热：把设置页要用的动态子类提前在后台线程生成（首次生成要写 dex 缓存，慢）。
- *
- * 21.x 的解析结果在 `hookInfo.setting.nativeUi` 里（见 QMPackage#setting 块），
- * 类定位失败时这里什么都不做 —— 入口仍会退回自绘 Dialog（ModuleSettingsDialog）。
- */
-fun preloadProxyClasses() = mainScope.launch(Dispatchers.IO) {
-    val nativeUi = hookInfo.setting.nativeUi
-    val fragmentClass = nativeUi.fragmentClass.from(classLoader) ?: return@launch
-    fragmentClass.proxy(nativeUi.settingPackageMethod, nativeUi.titleMethod)
-    val packageClass = nativeUi.packageClass.from(classLoader) ?: return@launch
-    packageClass.proxy(nativeUi.createSettingProviderMethod)
-}

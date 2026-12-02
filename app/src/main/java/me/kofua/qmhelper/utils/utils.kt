@@ -53,12 +53,6 @@ fun getPackageVersion(packageName: String) = try {
     "(unknown)"
 }
 
-fun getVersionCode(packageName: String) = try {
-    systemContext.packageManager.getPackageInfo(packageName, 0).versionCode
-} catch (_: Throwable) {
-    -1
-}
-
 /**
  * 宿主（QQ音乐）的 Application context。
  *

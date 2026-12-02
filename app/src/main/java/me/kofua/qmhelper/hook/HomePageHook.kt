@@ -11,12 +11,10 @@ import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.callMethod
-import me.kofua.qmhelper.utils.getVersionCode
 import me.kofua.qmhelper.utils.getObjectFieldOrNull
 import me.kofua.qmhelper.utils.hookBeforeMethod
 import me.kofua.qmhelper.utils.hookAfterAllConstructors
 import me.kofua.qmhelper.utils.hookBefore
-import me.kofua.qmhelper.utils.hostPackageName
 import me.kofua.qmhelper.utils.sPrefs
 
 /**
@@ -29,9 +27,8 @@ object HomePageHook : HostFeatureHook("HomePageHook") {
 
 
     /** 这几个混淆方法只在已核对的版本上存在（21.0.5.5 起）。 */
-    val supportsMinePullRemoval by lazy {
-        getVersionCode(hostPackageName) in intArrayOf(7755, 7758)
-    }
+    val supportsMinePullRemoval: Boolean
+        get() = HostProfile.hostVersionCode == 7755 || HostProfile.hostVersionCode == 7758
 
     private const val CLS_MINE_PULL = "com.tencent.qqmusic.fragment.mymusic.my.mytabpull.l"
     private const val CLS_CURRENT_LISTEN = "com.tencent.qqmusic.business.currentlisten.c"
