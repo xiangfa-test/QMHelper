@@ -95,13 +95,15 @@ class XposedInit : XposedModule() {
 
                 Log.step("QQMusic process launched ...")
                 Log.done("QMHelper version: ${BuildConfig.VERSION_NAME}(${BuildConfig.VERSION_CODE}) from ${HookEnv.moduleApkPath}${if (isBuiltIn) " (BuiltIn)" else ""}")
-                runCatching {
-                    val apk = java.io.File(HookEnv.moduleApkPath)
-                    Log.step("模块 APK：${apk.length()} 字节，mtime=${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date(apk.lastModified()))}")
+                if (Log.level >= Log.LEVEL_FULL) {
+                    runCatching {
+                        val apk = java.io.File(HookEnv.moduleApkPath)
+                        Log.step("模块 APK：${apk.length()} 字节，mtime=${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date(apk.lastModified()))}")
+                    }
+                    Log.step("QQMusic version: ${getPackageVersion(packageName)} (${if (is64) "64" else "32"}bit)")
+                    Log.step("SDK: ${Build.VERSION.RELEASE}(${Build.VERSION.SDK_INT}); Phone: ${Build.BRAND} ${Build.MODEL}")
+                    Log.step("Config: ${sPrefs.all}")
                 }
-                Log.step("QQMusic version: ${getPackageVersion(packageName)} (${if (is64) "64" else "32"}bit)")
-                Log.step("SDK: ${Build.VERSION.RELEASE}(${Build.VERSION.SDK_INT}); Phone: ${Build.BRAND} ${Build.MODEL}")
-                Log.step("Config: ${sPrefs.all}")
 
                 HostProfile.hostVersionCode = getVersionCode(packageName)
                 HostProfile.hostVersionName = getPackageVersion(packageName).substringAfter("@").substringBefore("(")

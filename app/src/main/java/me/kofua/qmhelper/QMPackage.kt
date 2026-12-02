@@ -11,12 +11,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import me.kofua.qmhelper.XposedInit.Companion.modulePath
 import me.kofua.qmhelper.data.*
+import me.kofua.qmhelper.host.HookInfoCache
 import me.kofua.qmhelper.utils.*
 import me.kofua.qmhelper.utils.BannerTips
 import org.json.JSONObject
 import java.io.File
-import java.io.ObjectInputStream
-import java.io.ObjectOutputStream
 import java.lang.reflect.Constructor
 import java.lang.reflect.Member
 import java.lang.reflect.Method
@@ -59,59 +58,50 @@ class QMPackage private constructor() {
     val mERJniClass by Weak { "com.tencent.qqmusic.modular.framework.encrypt.logic.MERJni" from classLoader }
     val baseFragmentClass by Weak { hookInfo.baseFragment.clazz from classLoader }
 
-    val hookInfo = run {
-        val (result, time) = measureTimedValue { readHookInfo() }
-        Log.d("Load hook info took $time")
-        mainScope.launch(Dispatchers.IO) {
-            result.toJson()?.let {
-                JSONObject(it).toString(2)
-            }.let { Log.d("Loaded hook info:\n$it") }
+    val hookInfo = readHookInfo().also { info ->
+        if (Log.level >= Log.LEVEL_FULL) {
+            mainScope.launch(Dispatchers.IO) {
+                if (Log.level >= Log.LEVEL_FULL) {
+                    info.toJson()?.let { Log.d("Loaded hook info:\n${JSONObject(it).toString(2)}") }
+                }
+            }
         }
-        result
     }
 
     private fun readHookInfo(): HookInfo {
-        try {
-            val hookInfoFile = File(currentContext.cacheDir, HOOK_INFO_FILE_NAME)
-            Log.d("Reading hook info: $hookInfoFile")
-            val start = System.currentTimeMillis()
-            if (hookInfoFile.isFile && hookInfoFile.canRead()) {
-                val lastUpdateTime = getPackageLastUpdateTime(hostPackageName)
-                val lastModuleUpdateTime = File(modulePath).lastModified()
-                val info = hookInfoFile.inputStream().use {
-                    runCatchingOrNull { ObjectInputStream(it).readAny<HookInfo>() } ?: HookInfo()
-                }
-                // 结构完整性校验：升级模块（新增 HookInfo 字段）后，旧缓存反序列化回来
-                // 新字段全是默认值 —— 必须作废重建，否则新功能"看起来没生效"。
-                // 校验 1.2.0 新增的 nativeUi；宿主没有 BaseRecyclerSettingFragment 时视为不适用。
-                val nativeUiClassExists =
-                    "com.tencent.qqmusic.fragment.debug.BaseRecyclerSettingFragment"
-                        .from(currentContext.classLoader) != null
-                val cacheStructurallyValid =
-                    !nativeUiClassExists || info.setting.nativeUi.fragmentClass.isNotEmpty()
-                if (cacheStructurallyValid &&
-                    info.lastUpdateTime >= max(lastUpdateTime, lastModuleUpdateTime) &&
-                    getVersionCode(hostPackageName) == info.clientVersionCode &&
-                    BuildConfig.VERSION_CODE == info.moduleVersionCode &&
-                    BuildConfig.VERSION_NAME == info.moduleVersionName
-                ) {
-                    val end = System.currentTimeMillis()
-                    Log.d("Read hook info from cache success, took ${end - start} ms")
-                    return info
-                }
-            }
-        } catch (e: Throwable) {
-            Log.w(e)
+        val cache = HookInfoCache(File(currentContext.cacheDir, HOOK_INFO_FILE_NAME))
+        val (cached, readTime) = measureTimedValue {
+            runCatching { cache.read()?.takeIf(::isCurrent) }
+                .onFailure { Log.w("读取定位缓存失败：${it.message}") }
+                .getOrNull()
         }
-        return initHookInfo().also {
-            try {
-                val hookInfoFile = File(currentContext.cacheDir, HOOK_INFO_FILE_NAME)
-                if (hookInfoFile.exists()) hookInfoFile.delete()
-                hookInfoFile.outputStream().use { o -> ObjectOutputStream(o).writeObject(it) }
-            } catch (e: Exception) {
-                Log.e(e)
+        if (cached != null) {
+            Log.d("读取定位缓存耗时 $readTime")
+            return cached
+        }
+
+        val (fresh, scanTime) = measureTimedValue { initHookInfo() }
+        Log.d("重建定位信息耗时 $scanTime")
+        if (fresh.lastUpdateTime > 0) {
+            mainScope.launch(Dispatchers.IO) {
+                runCatching { cache.write(fresh) }.onFailure { Log.w("保存定位缓存失败：${it.message}") }
             }
         }
+        return fresh
+    }
+
+    private fun isCurrent(info: HookInfo): Boolean {
+        if (info.moduleVersionCode != BuildConfig.VERSION_CODE ||
+            info.moduleVersionName != BuildConfig.VERSION_NAME ||
+            info.clientVersionCode != getVersionCode(hostPackageName)
+        ) return false
+
+        val lastUpdateTime = max(getPackageLastUpdateTime(hostPackageName), File(modulePath).lastModified())
+        if (info.lastUpdateTime < lastUpdateTime) return false
+
+        val nativeSettingsClass = "com.tencent.qqmusic.fragment.debug.BaseRecyclerSettingFragment"
+        return info.setting.nativeUi.fragmentClass.isNotEmpty() ||
+            nativeSettingsClass.from(currentContext.classLoader) == null
     }
 
     companion object {
