@@ -82,10 +82,6 @@ val isBuiltIn get() = modulePath.endsWith("so") || modulePath.contains("lspatch"
 
 val is64 get() = currentContext.applicationInfo.nativeLibraryDir.contains("64")
 
-val logFile by lazy { File(currentContext.externalCacheDir, "log.txt") }
-
-val oldLogFile by lazy { File(currentContext.externalCacheDir, "old_log.txt") }
-
 val sPrefs
     get() = currentContext.getSharedPreferences("qmhelper", Context.MODE_MULTI_PROCESS)!!
 
@@ -95,8 +91,6 @@ val sCaches
 @SuppressLint("DiscouragedApi")
 fun getResId(name: String, type: String) =
     currentContext.resources.getIdentifier(name, type, currentContext.packageName)
-
-val shouldSaveLog get() = sPrefs.getBoolean("save_log", false)
 
 fun Any?.reflexToString() = this?.javaClass?.declaredFields?.joinToString {
     "${it.name}: ${

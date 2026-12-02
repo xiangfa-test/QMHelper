@@ -367,12 +367,9 @@ class SettingPack {
 
         Setting.switch(
             string(R.string.prefs_save_log_title),
-            string(R.string.prefs_save_log_summary, logFile.absolutePath),
-            isSwitchOn = { shouldSaveLog },
-            onSwitchChanged = { enabled ->
-                sPrefs.edit { putBoolean("save_log", enabled) }
-                FileLog.setEnabled(enabled)
-            },
+            string(R.string.prefs_save_log_summary, FileLog.currentFile.absolutePath),
+            isSwitchOn = { FileLog.isEnabled },
+            onSwitchChanged = FileLog::updateEnabled,
         )?.let { add(it) }
         Setting.button(R.string.prefs_share_log_title) {
             onShareLogClicked()
@@ -622,60 +619,61 @@ class SettingPack {
             BannerTips.failed(R.string.ad_cgi_not_found)
             return
         }
-        // 和「分享日志」同一条通道：先复制到宿主 fileprovider 暴露的目录，再用 ACTION_SEND 发出去
-        val target = File(host.cacheDir, "com_qq_e_download/ad_cgi.txt")
-        runCatching { target.parentFile?.mkdirs(); file.copyTo(target, overwrite = true) }
-            .onFailure {
-                Log.e("导出广告 CGI 失败：${it.message}")
-                BannerTips.failed(R.string.ad_cgi_share_failed)
-                return
-            }
-        val uri = "content://${host.packageName}.fileprovider/gdt_sdk_download_path2/ad_cgi.txt".toUri()
-        host.startActivity(
-            Intent.createChooser(
-                Intent().apply {
-                    action = Intent.ACTION_SEND
-                    putExtra(Intent.EXTRA_STREAM, uri)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    setDataAndType(uri, "text/plain")
-                },
-                string(R.string.prefs_share_ad_cgi_title),
-            ),
+        shareDiagnosticFile(
+            host, file, "ad_cgi.txt", "text/plain",
+            R.string.prefs_share_ad_cgi_title, R.string.ad_cgi_share_failed,
         )
     }
 
     private fun onShareLogClicked() {
-        if (!logFile.exists() && !oldLogFile.exists() && !FileLog.rotatedFile.exists()) {
+        val host = activity ?: return
+        val current = FileLog.currentFile
+        val previous = FileLog.previousFile
+        if (!current.isFile && !previous.isFile) {
             BannerTips.failed(R.string.not_found_log_file)
             return
         }
-        AlertDialog.Builder(activity, themeIdForDialog)
+
+        AlertDialog.Builder(host, themeIdForDialog)
             .setTitle(string(R.string.prefs_share_log_title))
-            .setItems(
-                arrayOf(
-                    "log.txt",
-                    string(R.string.old_log_item, FileLog.rotatedFile.takeIf { it.exists() }?.name ?: oldLogFile.name)
-                )
-            ) { _, which ->
-                val toShareLog = if (which == 0) logFile else FileLog.rotatedFile.takeIf { it.exists() } ?: oldLogFile
-                if (toShareLog.exists()) {
-                    toShareLog.copyTo(
-                        File(activity?.cacheDir, "com_qq_e_download/log.txt"),
-                        overwrite = true
-                    )
-                    val uri =
-                        "content://${activity?.packageName}.fileprovider/gdt_sdk_download_path2/log.txt".toUri()
-                    activity?.startActivity(Intent.createChooser(Intent().apply {
-                        action = Intent.ACTION_SEND
-                        putExtra(Intent.EXTRA_STREAM, uri)
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        setDataAndType(uri, "text/log")
-                    }, string(R.string.prefs_share_log_title)))
-                } else {
+            .setItems(arrayOf(current.name, string(R.string.old_log_item, previous.name))) { _, which ->
+                val selected = if (which == 0) current else previous
+                if (!selected.isFile) {
                     BannerTips.failed(R.string.log_file_not_exist)
+                    return@setItems
                 }
+                shareDiagnosticFile(
+                    host, selected, current.name, "text/plain",
+                    R.string.prefs_share_log_title, R.string.log_share_failed,
+                )
             }
             .show()
+    }
+
+    private fun shareDiagnosticFile(
+        host: Activity,
+        source: File,
+        fileName: String,
+        mimeType: String,
+        title: Int,
+        failure: Int,
+    ) {
+        runCatching {
+            // QQ 音乐的 FileProvider 用此路径映射自己的广告 SDK 缓存目录。
+            val target = File(host.cacheDir, "com_qq_e_download/$fileName")
+            target.parentFile?.mkdirs()
+            source.copyTo(target, overwrite = true)
+            val uri = "content://${host.packageName}.fileprovider/gdt_sdk_download_path2/$fileName".toUri()
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                setDataAndType(uri, mimeType)
+            }
+            host.startActivity(Intent.createChooser(intent, string(title)))
+        }.onFailure {
+            Log.e("分享诊断文件失败：${it.message}")
+            BannerTips.failed(failure)
+        }
     }
 
     fun checkUpdate(dialog: Boolean, force: Boolean = false) = mainScope.launch(Dispatchers.IO) {

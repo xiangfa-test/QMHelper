@@ -18,7 +18,7 @@ import android.util.Log as ALog
  * ## 去处
  *
  * 每条日志都会写 logcat；设置里「写入 LSPosed 日志」打开时（默认开）同时写进
- * 框架日志（模块页 → 日志，或 `/data/adb/lspd/log/modules_*.log`）。
+ * 框架日志。启用「保存日志到文件」后，模块也会将这些日志保存到文件。
  */
 object Log {
 
@@ -29,7 +29,7 @@ object Log {
     private const val keyLevel = "log_level"
     private const val keyToXposed = "log_to_xposed"
     private const val maxLength = 3000
-    private const val TAG = "QMHelper"
+    internal const val TAG = "QMHelper"
 
     /** 当前级别，默认「正常」。设置改动后调用 [refresh]。 */
     @Volatile
@@ -88,6 +88,7 @@ object Log {
     @JvmStatic
     private fun emit(priority: Int, text: String) {
         ALog.println(priority, TAG, text)
+        FileLog.append(priority, text)
         // 框架还没挂上时跳过，避免同一行在 logcat 里出现两次
         if (toXposed && HookEnv.module != null) HookEnv.log(priority, TAG, text)
     }

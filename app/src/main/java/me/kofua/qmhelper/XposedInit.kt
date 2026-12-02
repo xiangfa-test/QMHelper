@@ -84,13 +84,14 @@ class XposedInit : XposedModule() {
         ) { param ->
             val application = param.args.getOrNull(0) as? Application ?: return@hookBeforeMethod
             HookEnv.appContext = application
+            val isMainProcess = !HookEnv.processName.contains(":")
+            if (isMainProcess && FileLog.isEnabled) FileLog.setEnabled(true)
             Log.refresh()
             HookEnv.loadModuleResources(application)?.let { HookEnv.moduleResources = it }
 
-            if (!HookEnv.processName.contains(":")) {
+            if (isMainProcess) {
                 // 广告 CGI 记录只在主进程开一份会话文件，子进程不重复建
                 AdCgiDump.startIfEnabled()
-                if (shouldSaveLog) FileLog.setEnabled(true)
 
                 Log.step("QQMusic process launched ...")
                 Log.done("QMHelper version: ${BuildConfig.VERSION_NAME}(${BuildConfig.VERSION_CODE}) from ${HookEnv.moduleApkPath}${if (isBuiltIn) " (BuiltIn)" else ""}")
