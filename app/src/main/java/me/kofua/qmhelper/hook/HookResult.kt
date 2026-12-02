@@ -5,6 +5,7 @@ package me.kofua.qmhelper.hook
  */
 enum class HookStatus {
     SUCCESS,
+    METADATA_INCOMPLETE,
     TARGET_NOT_FOUND,
     METHOD_NOT_FOUND,
     FIELD_NOT_FOUND,

@@ -26,12 +26,21 @@ object JceHook : HostFeatureHook("JceHook") {
         val unlockFont = sPrefs.getBoolean("unlock_font", false)
         if (!hidden || (!unlockTheme && !unlockFont)) return AdapterResult.skipped()
 
-        val owner = hookInfo.jceRespConverter.clazz.from(classLoader)
+        val converter = hookInfo.jceRespConverter
+        val parser = converter.parse
+        if (converter.clazz.name.isBlank() || parser.name.isBlank() ||
+            parser.paramTypes.size != 2 || parser.paramTypes.any { it.isBlank() }
+        ) {
+            HookReporter.noteMiss(HookStatus.METADATA_INCOMPLETE, "JCE 转换器定位记录不完整")
+            return AdapterResult.ok(0)
+        }
+
+        val owner = converter.clazz.from(classLoader)
         if (owner == null) {
             HookReporter.noteMiss(HookStatus.TARGET_NOT_FOUND, "JCE 响应转换目标不可用")
             return AdapterResult.ok(0)
         }
-        val method = host.methodOf(owner, hookInfo.jceRespConverter.parse) ?: return AdapterResult.ok(0)
+        val method = host.methodOf(owner, parser) ?: return AdapterResult.ok(0)
         val installed = if (host.hookAfter(method) { param ->
                 // 21.x 里同一个锚点字符串还会命中别的类，参数不一定是 Class —— 对不上直接放行
                 val type = (param.args.getOrNull(1) as? Class<*>)?.name ?: return@hookAfter
