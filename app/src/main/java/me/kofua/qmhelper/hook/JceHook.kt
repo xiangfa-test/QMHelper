@@ -12,6 +12,9 @@ import me.kofua.qmhelper.utils.sPrefs
 /**
  * 解锁装扮 / 字体：在 JCE 响应解析完成后按响应类型改字段。
  * 只按类型匹配，不依赖具体类名。
+ *
+ * 每种响应第一次命中时记一条「字段=原值→新值」，用来确认改写真的落到对象上；
+ * 字段不存在时也会写进这条记录，便于区分「没命中方法」和「命中了但字段名变了」。
  */
 object JceHook : HostFeatureHook("JceHook") {
 
@@ -50,38 +53,45 @@ object JceHook : HostFeatureHook("JceHook") {
         val unlockTheme = sPrefs.getBoolean("unlock_theme", false)
         val unlockFont = sPrefs.getBoolean("unlock_font", false)
         if (!hidden || (!unlockTheme && !unlockFont)) return AdapterResult.skipped()
+        // 排查用：每种响应类型第一次出现时记一条，默认关，避免每次启动刷屏
+        val traceTypes = sPrefs.getBoolean("jce_trace_types", false)
         val installed = if (host.hookAfter(method) { param ->
                 // 21.x 里同一个锚点字符串还会命中别的类，参数不一定是 Class —— 对不上直接放行
                 val type = (param.args.getOrNull(1) as? Class<*>)?.name ?: return@hookAfter
+                if (traceTypes) trace(type)
                 when {
                     (type == TYPE_PLAYER_STYLE || type == TYPE_PLAYER_STYLE_V2) && hidden && unlockTheme -> {
                         val result = param.result ?: return@hookAfter
+                        val detail = StringBuilder()
                         // 宿主会优先读 cache_* 里的上一份响应，两套都要改
                         for (field in listOf("alert", "cache_alert")) {
-                            RobustReflection.get(result, field)?.let {
-                                RobustReflection.set(it, "revertTheme", 0)
-                            }
+                            detail.append(setInt(result, field, "revertTheme", 0)).append(' ')
                         }
                         for (field in listOf("styleConf", "cache_styleConf")) {
-                            RobustReflection.get(result, field)?.let {
-                                RobustReflection.set(it, "status", 0)
-                            }
+                            detail.append(setInt(result, field, "status", 0)).append(' ')
                         }
-                        markOnce(type.substringAfterLast('.'))
+                        markOnce(type.substringAfterLast('.'), detail.toString())
                     }
 
                     (type == TYPE_APPLY_ICON || type == TYPE_GET_ICON) && hidden && unlockTheme -> {
-                        RobustReflection.get(param.result, "auth")?.let {
-                            RobustReflection.set(it, "enable", 1)
-                            RobustReflection.set(it, "authType", 0)
-                        }
-                        markOnce("IconRsp")
+                        val detail = StringBuilder()
+                        detail.append(setInt(param.result, "auth", "enable", 1)).append(' ')
+                        detail.append(setInt(param.result, "auth", "authType", 0))
+                        markOnce(type.substringAfterLast('.'), detail.toString())
                     }
 
                     type == TYPE_LYRIC_FONT && hidden && unlockFont -> {
-                        (RobustReflection.get(param.result, "fontList") as? Array<*>)
-                            ?.forEach { RobustReflection.set(it, "auth", 0) }
-                        markOnce("LyricFontRsp")
+                        val fonts = (RobustReflection.get(param.result, "fontList") as? Array<*>)
+                        var changed = 0
+                        fonts?.forEach {
+                            val before = RobustReflection.get(it, "auth")
+                            RobustReflection.set(it, "auth", 0)
+                            if (before != 0) changed++
+                        }
+                        markOnce(
+                            "LyricFontRsp",
+                            "fontList=${fonts?.size ?: -1}首 auth≠0→0 的 ${changed} 首",
+                        )
                     }
                 }
             }
@@ -91,10 +101,27 @@ object JceHook : HostFeatureHook("JceHook") {
         else AdapterResult.failed("JCE 响应转换挂载失败")
     }
 
+    /** 把 [holder] 的某个字段读出来、改成 [value]，返回「字段名=旧→新」或失败原因。 */
+    private fun setInt(holder: Any?, owner: String, name: String, value: Int): String {
+        val target = RobustReflection.get(holder, owner)
+            ?: return "$owner=空"
+        val before = RobustReflection.get(target, name)
+            ?: return "$owner.$name=字段缺失"
+        RobustReflection.set(target, name, value)
+        return "$owner.$name=$before→${RobustReflection.get(target, name)}"
+    }
+
     /** 每种响应只记一次，用来确认改写真的发生。 */
-    private fun markOnce(tag: String) {
-        if (marked.add(tag)) Log.done("JCE 改写：$tag")
+    private fun markOnce(tag: String, detail: String) {
+        if (marked.add(tag)) Log.done("JCE 改写：$tag ${detail.trim()}")
+    }
+
+    /** 观察用：把流过的响应类型各记一次，确认锚点覆盖到的类型和宿主实际下发的一致。 */
+    private fun trace(type: String) {
+        if (!traced.add(type)) return
+        Log.w("JCE 类型：$type")
     }
 
     private val marked: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf())
+    private val traced: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf())
 }
