@@ -783,15 +783,29 @@ class QMPackage private constructor() {
             jceRespConverter = JceResponseConverter().apply {
                 // 同一个字符串在 21.x 里有两处引用：真正的 JCE 响应转换器（参数是 Object, Class）
                 // 和 safefeedback 里一个无关的强转日志。这里按参数签名挑掉后者（否则 hook 会抛 ClassCastException）。
-                val parseMethod = dexHelper.findMethodUsingString(
-                    "JceResponseItemConverter",
-                    findFirst = false,
-                ).firstOrNull { m ->
-                    m.parameterTypes.size == 2 && m.parameterTypes[1] == Class::class.java
-                } ?: return@apply
-                parse = method {
-                    name = parseMethod.name
-                    paramTypes = parseMethod.paramTypes
+                try {
+                    val raw = dexHelper.findMethodUsingString(
+                        "JceResponseItemConverter",
+                        findFirst = false,
+                    )
+                    // 按参数类型名挑，DexKit 解析出的 Class 对象与模块内的不是同一实例，用 == 判不出来。
+                    val parseMethod = raw.firstOrNull { m ->
+                        m.parameterTypes.size == 2 &&
+                            m.parameterTypes[0].name == "java.lang.Object" &&
+                            m.parameterTypes[1].name == "java.lang.Class"
+                    }
+                    if (parseMethod != null) {
+                        clazz = clazz { name = parseMethod.declaringClass.name }
+                        parse = method {
+                            name = parseMethod.name
+                            paramTypes = parseMethod.paramTypes
+                        }
+                        Log.step("JCE 定位：已选中 ${parseMethod.declaringClass.name}#${parseMethod.name}")
+                    } else {
+                        Log.w("JCE 定位：没有参数为 (Object, Class) 的转换方法，命中 ${raw.size} 个")
+                    }
+                } catch (e: Throwable) {
+                    Log.e("JCE 定位异常：${e}")
                 }
             }
             webRequestHeaders = WebRequestHeaders().apply {

@@ -21,17 +21,17 @@ object JceHook : HostFeatureHook("JceHook") {
         "com.tencent.qqmusic.business.playernew.view.playerlyric.model.QueryLyricFontRsp"
 
     override fun install(host: HostApi): AdapterResult {
-        val hidden = sPrefs.getBoolean("hidden", false)
-        val unlockTheme = sPrefs.getBoolean("unlock_theme", false)
-        val unlockFont = sPrefs.getBoolean("unlock_font", false)
-        if (!hidden || (!unlockTheme && !unlockFont)) return AdapterResult.skipped()
-
         val converter = hookInfo.jceRespConverter
         val parser = converter.parse
         if (converter.clazz.name.isBlank() || parser.name.isBlank() ||
             parser.paramTypes.size != 2 || parser.paramTypes.any { it.isBlank() }
         ) {
-            HookReporter.noteMiss(HookStatus.METADATA_INCOMPLETE, "JCE 转换器定位记录不完整")
+            HookReporter.noteMiss(
+                HookStatus.METADATA_INCOMPLETE,
+                "JCE 转换器定位记录不完整（clazz=${converter.clazz.name.ifBlank { "空" }}" +
+                    "，method=${parser.name.ifBlank { "空" }}" +
+                    "，参数=${parser.paramTypes.joinToString(",") { it.ifBlank { "空" } }}）",
+            )
             return AdapterResult.ok(0)
         }
 
@@ -41,6 +41,11 @@ object JceHook : HostFeatureHook("JceHook") {
             return AdapterResult.ok(0)
         }
         val method = host.methodOf(owner, parser) ?: return AdapterResult.ok(0)
+
+        val hidden = sPrefs.getBoolean("hidden", false)
+        val unlockTheme = sPrefs.getBoolean("unlock_theme", false)
+        val unlockFont = sPrefs.getBoolean("unlock_font", false)
+        if (!hidden || (!unlockTheme && !unlockFont)) return AdapterResult.skipped()
         val installed = if (host.hookAfter(method) { param ->
                 // 21.x 里同一个锚点字符串还会命中别的类，参数不一定是 Class —— 对不上直接放行
                 val type = (param.args.getOrNull(1) as? Class<*>)?.name ?: return@hookAfter
