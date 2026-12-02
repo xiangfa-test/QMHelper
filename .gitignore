@@ -9,5 +9,6 @@
 *.apk
 signing.properties
 keystore.properties
+/ci-keystore.properties
 .kotlin/
 dist/

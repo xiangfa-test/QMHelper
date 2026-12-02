@@ -12,6 +12,12 @@
 
 正式版 1.4.2 修复了开启「隐藏开屏推广」后的启动等待问题。首页「AI 作歌」隐藏与「听书／有声」标签过滤修复已进入源码，随下一次正式发布提供。
 
+## CI 测试包
+
+提交推送到 `master` 后，GitHub Actions 会运行单元测试和 Android Lint，并构建 APK。打开一次成功的主分支构建，在 **Artifacts** 下载 `QMHelper-CI-r…` 压缩包，解压后安装 APK。构建产物保留 14 天。[GitHub Actions](https://github.com/xiangfa-test/QMHelper/actions/workflows/android.yml)
+
+主分支测试包名为 `io.github.xiangfa_test.qmhelper.ci`，可以和正式版并存，也可以覆盖安装此前同签名的主分支测试包。在 LSPosed 为 QQ 音乐启用测试包前，请先关闭正式版的作用域。拉取请求的预览包使用单独的包名和临时签名，切换到另一次预览构建时可能需要先卸载旧预览包。
+
 ## 功能概览
 
 | 范围 | 功能 |

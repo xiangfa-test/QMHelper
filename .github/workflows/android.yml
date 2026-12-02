@@ -1,88 +1,108 @@
-name: Build
+name: CI 测试包
 
 on:
   push:
-    branches: [ master ]
+    branches: [master]
   pull_request:
-    branches: [ master ]
+    branches: [master]
   workflow_dispatch:
+    inputs:
+      notify_telegram:
+        description: 将主分支测试包发送到 Telegram 频道
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
 
 jobs:
   build:
-    name: Build
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     env:
-      CCACHE_DIR: ${{ github.workspace }}/.ccache
-      CCACHE_COMPILERCHECK: "%compiler% -dumpmachine; %compiler% -dumpversion"
-      CCACHE_NOHASHDIR: true
-      CCACHE_MAXSIZE: 1G
+      CI_VARIANT: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/master' && 'main' || 'preview' }}
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
-          submodules: 'recursive'
           fetch-depth: 0
+          persist-credentials: false
 
-      - name: Setup JDK 17
-        uses: actions/setup-java@v4
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
         with:
-          distribution: 'temurin'
-          java-version: '17'
-          cache: 'gradle'
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
 
-      - name: Set up ccache
-        uses: hendrikmuhs/ccache-action@v1.2
-        with:
-          key: ${{ runner.os }}-${{ github.sha }}
-          restore-keys: ${{ runner.os }}
-
-      - name: Generate signing config
-        # 签名材料只从 Secret 注入，仓库里不留任何 keystore 路径依赖
-        env:
-          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+      - name: Check Android SDK
         run: |
-          if [ -n "$SIGNING_KEY" ]; then
-            echo -n "$SIGNING_KEY" | base64 -d > signing.jks
-            {
-              echo "releaseStoreFile=signing.jks"
-              echo "releaseStorePassword=android"
-              echo "releaseKeyAlias=androiddebugkey"
-              echo "releaseKeyPassword=android"
-            } >> gradle.properties
-            echo "已注入签名配置"
-          else
-            echo "未提供 SIGNING_KEY，将使用 debug 签名（仅用于构建验证）"
+          if [[ ! -d "$ANDROID_HOME/platforms/android-34" || ! -x "$ANDROID_HOME/build-tools/34.0.0/apksigner" ]]; then
+            sdkmanager "platforms;android-34" "build-tools;34.0.0"
           fi
 
-      - name: Unit tests
-        run: ./gradlew test --stacktrace
-
-      - name: Android lint
-        run: ./gradlew lint --stacktrace
-
-      - name: Build with Gradle
+      - name: Configure CI signing
+        if: env.CI_VARIANT == 'main'
+        env:
+          CI_KEYSTORE: ${{ secrets.CI_TEST_KEYSTORE_BASE64 }}
+          CI_KEY_PASSWORD: ${{ secrets.CI_TEST_KEYSTORE_PASSWORD }}
         run: |
-          echo 'org.gradle.caching=true' >> gradle.properties
-          echo 'org.gradle.parallel=true' >> gradle.properties
-          echo 'org.gradle.vfs.watch=true' >> gradle.properties
-          echo 'android.native.buildOutput=verbose' >> gradle.properties
-          ./gradlew -PbuildWithGitSuffix=true assembleDebug assembleRelease --stacktrace
+          if [[ -z "$CI_KEYSTORE" || -z "$CI_KEY_PASSWORD" ]]; then
+            echo "::error::The repository CI signing secrets are missing."
+            exit 1
+          fi
+          umask 077
+          keystore="$RUNNER_TEMP/qmhelper-ci.p12"
+          printf '%s' "$CI_KEYSTORE" | base64 --decode > "$keystore"
+          printf 'keystore.path=%s\nkeystore.password=%s\nkey.alias=qmhelper-ci\nkey.password=%s\n' \
+            "$keystore" "$CI_KEY_PASSWORD" "$CI_KEY_PASSWORD" > ci-keystore.properties
 
-      - name: Upload built apk
-        if: success()
-        uses: actions/upload-artifact@v4
+      - name: Test, lint and build APK
+        run: |
+          ./gradlew --build-cache --stacktrace -PciArtifact="$CI_VARIANT" -PbuildWithGitSuffix=true \
+            :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
+
+      - name: Verify and name APK
+        id: apk
+        run: |
+          sdk_tools="$ANDROID_HOME/build-tools/34.0.0"
+          apk="app/build/outputs/apk/release/app-release.apk"
+          package="io.github.xiangfa_test.qmhelper.ci"
+          if [[ "$CI_VARIANT" == "preview" ]]; then
+            package="$package.preview"
+          fi
+          "$sdk_tools/apksigner" verify --print-certs "$apk"
+          actual_package=$("$sdk_tools/aapt2" dump packagename "$apk")
+          if [[ "$actual_package" != "$package" ]]; then
+            echo "::error::Unexpected APK package: $actual_package"
+            exit 1
+          fi
+          test "$(unzip -p "$apk" META-INF/xposed/scope.list)" = "com.tencent.qqmusic"
+          name="QMHelper-CI-r$(git rev-list --count HEAD)-$(git rev-parse --short HEAD)"
+          mkdir -p ci-output
+          cp "$apk" "ci-output/$name.apk"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - name: Upload test APK
+        uses: actions/upload-artifact@v7
         with:
-          name: snapshot
-          path: |
-            app/build/outputs/apk
-            app/build/outputs/mapping
+          name: ${{ steps.apk.outputs.name }}
+          path: ci-output/${{ steps.apk.outputs.name }}.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload R8 mapping
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.apk.outputs.name }}-mapping
+          path: app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: ignore
           retention-days: 14
 
       - name: Upload failure diagnostics
-        # 构建/适配失败时把 R8、lint、测试报告一起留下，便于定位
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: failure-logs
           path: |
@@ -92,16 +112,17 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
-      - name: Post to channel
-        if: github.event_name == 'push' && github.ref == 'refs/heads/master' && success()
+      - name: Post to Telegram
+        if: github.event_name == 'workflow_dispatch' && inputs.notify_telegram && env.CI_VARIANT == 'main'
         env:
           CHANNEL_ID: ${{ secrets.TELEGRAM_TO }}
           BOT_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
-          COMMIT_MESSAGE: |+
-            ${{ github.event.head_commit.message }}
-            by `${{ github.event.head_commit.author.name }}` [detail](${{ github.event.head_commit.url }})
+          APK_NAME: ${{ steps.apk.outputs.name }}
         run: |
-          release=$(find app/build/outputs/apk/release -name "*.apk" | head -1)
-          if [ -z "$release" ]; then echo "没有找到 APK，跳过通知"; exit 0; fi
-          ESCAPED=$(python3 -c 'import json,os,urllib.parse; print(urllib.parse.quote(json.dumps(os.environ["COMMIT_MESSAGE"].replace(".","\\.").replace("#","\\#"))))')
-          curl -sS "https://api.telegram.org/bot${BOT_TOKEN}/sendMediaGroup?chat_id=${CHANNEL_ID}&media=%5B%7B%22type%22:%22document%22,%20%22media%22:%22attach://release%22,%22parse_mode%22:%22MarkdownV2%22,%22caption%22:${ESCAPED}%7D%5D" -F "release=@$release"
+          if [[ -z "$CHANNEL_ID" || -z "$BOT_TOKEN" ]]; then
+            echo "::error::The Telegram notification secrets are missing."
+            exit 1
+          fi
+          curl --fail --silent --show-error --output /dev/null \
+            --form-string "chat_id=$CHANNEL_ID" --form "document=@ci-output/$APK_NAME.apk" \
+            "https://api.telegram.org/bot${BOT_TOKEN}/sendDocument"

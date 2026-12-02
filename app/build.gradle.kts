@@ -41,13 +41,26 @@ val locatorRevision = MessageDigest.getInstance("SHA-256").apply {
     update(libs.dexkit.get().version.toString().toByteArray())
 }.digest().joinToString("") { "%02x".format(it) }
 
+val ciArtifact = providers.gradleProperty("ciArtifact").orNull
+val packageSuffix = when (ciArtifact) {
+    null -> ""
+    "main" -> ".ci"
+    "preview" -> ".ci.preview"
+    else -> error("ciArtifact must be main or preview")
+}
+
 android {
     namespace = "me.kofua.qmhelper"
     compileSdk = 34
     buildToolsVersion = "34.0.0"
 
     defaultConfig {
-        applicationId = "io.github.xiangfa_test.qmhelper"
+        applicationId = "io.github.xiangfa_test.qmhelper$packageSuffix"
+        manifestPlaceholders["moduleLabel"] = when (ciArtifact) {
+            "main" -> "Q 音助手 CI"
+            "preview" -> "Q 音助手 CI 预览"
+            else -> "@string/app_name"
+        }
         // libxposed API 102 只支持 Android 8.0+（LSPosed 更是 9+），minSdk 跟着提上来，
         // 顺带避免在 API 23 上误用 java.lang.reflect.Executable 这类 26+ 的 API
         minSdk = 26
@@ -61,21 +74,19 @@ android {
     }
 
     signingConfigs {
-        val keystoreFile = rootProject.file("keystore.properties")
-        if (keystoreFile.isFile) {
+        val keystoreFile = when (ciArtifact) {
+            "main" -> rootProject.file("ci-keystore.properties").also {
+                require(it.isFile) { "CI signing requires ci-keystore.properties" }
+            }
+            "preview" -> null
+            else -> rootProject.file("keystore.properties")
+        }
+        if (keystoreFile?.isFile == true) {
             val prop = Properties().apply {
                 keystoreFile.inputStream().use(this::load)
             }
             create("release").apply {
-                storeFile = rootProject.file(prop.getProperty("keystore.path"))
-                storePassword = prop.getProperty("keystore.password")
-                keyAlias = prop.getProperty("key.alias")
-                keyPassword = prop.getProperty("key.password")
-            }
-            // 复用同一把密钥给 debug，这样 debug / release 能互相覆盖安装，
-            // 也省掉 AGP 去 ~/.android 生成默认 debug.keystore 的需求（本机那个目录不可写）。
-            // 注意：AGP 8.x 会预置一个名为 debug 的 SigningConfig，所以用 maybeCreate。
-            maybeCreate("debug").apply {
+                if (ciArtifact == "main") storeType = "PKCS12"
                 storeFile = rootProject.file(prop.getProperty("keystore.path"))
                 storePassword = prop.getProperty("keystore.password")
                 keyAlias = prop.getProperty("key.alias")
