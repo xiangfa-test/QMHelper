@@ -5,8 +5,12 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.InputStream
+import java.io.InvalidClassException
 import java.io.ObjectInputStream
 import java.io.ObjectOutputStream
+import java.io.ObjectStreamClass
+import java.io.OutputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
@@ -19,7 +23,7 @@ internal class HookInfoCache(private val file: File) {
         return file.inputStream().buffered().use { input ->
             val header = DataInputStream(input)
             if (header.readInt() != FORMAT || header.readUTF() != key) return null
-            ObjectInputStream(input).use { it.readObject() as? HookInfo }
+            HookInfoInput(input).use { it.readObject() as? HookInfo }
         }
     }
 
@@ -33,7 +37,7 @@ internal class HookInfoCache(private val file: File) {
                     writeInt(FORMAT)
                     writeUTF(key)
                 }
-                ObjectOutputStream(buffer).use { output ->
+                HookInfoOutput(buffer).use { output ->
                     output.writeObject(info)
                     output.flush()
                     stream.fd.sync()
@@ -49,7 +53,42 @@ internal class HookInfoCache(private val file: File) {
     }
 
     private companion object {
-        const val FORMAT = 1
+        const val FORMAT = 2
+    }
+}
+
+/** Write cache lists as platform types so their names are stable across R8 builds. */
+private class HookInfoOutput(output: OutputStream) : ObjectOutputStream(output) {
+    init {
+        enableReplaceObject(true)
+    }
+
+    override fun replaceObject(value: Any?): Any? =
+        if (value is List<*> && value.javaClass != ArrayList::class.java) ArrayList(value) else value
+}
+
+/**
+ * R8 can change inferred serialVersionUID values while keeping the serialized fields identical.
+ * The caller already checked the locator revision. Only replace a module DTO descriptor when
+ * its wire fields still match the current class exactly.
+ */
+private class HookInfoInput(input: InputStream) : ObjectInputStream(input) {
+    override fun readClassDescriptor(): ObjectStreamClass {
+        val stored = super.readClassDescriptor()
+        if (!stored.name.startsWith("me.kofua.qmhelper.data.")) return stored
+        val type = Class.forName(stored.name, false, HookInfo::class.java.classLoader)
+        val current = ObjectStreamClass.lookup(type) ?: return stored
+        if (stored.serialVersionUID == current.serialVersionUID) return stored
+
+        val oldFields = stored.fields
+        val newFields = current.fields
+        if (oldFields.size != newFields.size || oldFields.indices.any { i ->
+                val old = oldFields[i]
+                val new = newFields[i]
+                old.name != new.name || old.typeCode != new.typeCode || old.typeString != new.typeString
+            }
+        ) throw InvalidClassException(stored.name, "定位缓存字段结构已变化")
+        return current
     }
 }
 

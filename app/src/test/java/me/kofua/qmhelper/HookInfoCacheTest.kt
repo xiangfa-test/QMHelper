@@ -5,6 +5,7 @@ import me.kofua.qmhelper.data.clazz
 import me.kofua.qmhelper.host.HookInfoCache
 import me.kofua.qmhelper.host.apkDexFingerprint
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -13,6 +14,8 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.IOException
+import java.io.InvalidClassException
+import java.nio.ByteBuffer
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -69,6 +72,42 @@ class HookInfoCacheTest {
         assertThrows(IOException::class.java) { cache.write("locator:apk", HookInfo()) }
         assertEquals("existing", marker.readText())
         assertEquals(listOf("hookinfo.dat"), directory.root.list()?.toList())
+    }
+
+    @Test
+    fun `empty Kotlin lists are stored without Kotlin class descriptors`() {
+        val file = directory.newFile("hookinfo.dat")
+        val cache = HookInfoCache(file)
+        cache.write("locator:apk", info("Settings"))
+        val wire = file.readBytes().toString(Charsets.ISO_8859_1)
+        assertFalse(wire.contains("kotlin.collections.EmptyList"))
+        assertEquals(emptyList<Any>(), cache.read("locator:apk")?.adResponseData?.item)
+    }
+
+    @Test
+    fun `compiler-generated serial UID changes do not invalidate identical fields`() {
+        val file = directory.newFile("hookinfo.dat")
+        val cache = HookInfoCache(file)
+        cache.write("locator:apk", info("Settings"))
+        val bytes = file.readBytes()
+        val className = "me.kofua.qmhelper.data.ClassInfo"
+        val uidStart = bytes.findAscii(className) + className.length
+        val uid = ByteBuffer.wrap(bytes)
+        uid.putLong(uidStart, uid.getLong(uidStart) xor 1L)
+        file.writeBytes(bytes)
+        assertEquals("Settings", cache.read("locator:apk")?.setting?.clazz?.name)
+
+        val fieldStart = bytes.findAscii("clazz", uidStart + Long.SIZE_BYTES)
+        bytes[fieldStart] = 'x'.code.toByte()
+        file.writeBytes(bytes)
+        assertThrows(InvalidClassException::class.java) { cache.read("locator:apk") }
+    }
+
+    private fun ByteArray.findAscii(text: String, start: Int = 0): Int {
+        val pattern = text.toByteArray(Charsets.US_ASCII)
+        return (start..size - pattern.size).first { offset ->
+            pattern.indices.all { this[offset + it] == pattern[it] }
+        }
     }
 
     private fun info(settingsName: String) = HookInfo().apply {
