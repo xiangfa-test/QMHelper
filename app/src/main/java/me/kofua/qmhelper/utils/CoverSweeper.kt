@@ -6,6 +6,7 @@ import android.os.SystemClock
 import android.provider.MediaStore
 import me.kofua.qmhelper.classLoader
 import java.io.File
+import java.lang.reflect.Method
 import java.nio.file.Files
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.ScheduledFuture
@@ -15,7 +16,7 @@ import java.util.concurrent.TimeUnit
  * 给没有加密的音乐文件补专辑封面。
  *
  * 只处理明文文件（flac / mp3），加密文件跳过。
- * 下载完成后合并扫描。没有下载回调的版本在返回前台时补扫。
+ * 下载完成后批量处理回调给出的文件。定位不到文件时限频补扫下载目录。
  */
 object CoverSweeper {
 
@@ -29,9 +30,12 @@ object CoverSweeper {
     private val worker = ScheduledThreadPoolExecutor(1) { work ->
         Thread(work, "QMHelper-CoverSweeper").apply { isDaemon = true }
     }.apply { removeOnCancelPolicy = true }
-    private var pending: ScheduledFuture<*>? = null
+    private val pendingDownloads = LinkedHashSet<File>()
+    private var pendingDownloadJob: ScheduledFuture<*>? = null
+    private var downloadGeneration = 0L
+    private var fallbackPending = false
+    private var nextFallbackAt = 0L
     private var hooked: Boolean? = null
-    private var lastResumeScan: Long? = null
     private var manualScanRunning = false
 
     data class ScanResult(val added: Int, val alreadyCovered: Int, val skipped: Int)
@@ -64,50 +68,93 @@ object CoverSweeper {
         if (!sPrefs.getBoolean(KEY_SWITCH, false)) return
         if (hooked == null) {
             hooked = installDownloadHooks()
-            if (hooked == true) Log.done("补封面：已挂下载完成回调")
-            else Log.w("补封面：下载回调不可用，返回前台时补扫")
-            lastResumeScan = SystemClock.elapsedRealtime()
-            schedule(SETTLE_MS, "启动扫描")
-        } else if (hooked == false) {
-            val now = SystemClock.elapsedRealtime()
-            if (now - (lastResumeScan ?: now) < RESUME_INTERVAL_MS) return
-            lastResumeScan = now
-            schedule(0, "返回前台")
+            if (hooked == true) {
+                Log.done("补封面：已挂下载完成回调")
+            } else {
+                Log.w("补封面：下载回调不可用，返回前台时补扫")
+                scheduleFallback(SETTLE_MS)
+            }
+        } else if (hooked == false && SystemClock.elapsedRealtime() >= nextFallbackAt) {
+            scheduleFallback(0)
         }
     }
 
-    private fun onDownloadFinished() {
-        if (sPrefs.getBoolean(KEY_SWITCH, false)) schedule(SETTLE_MS, "下载完成")
+    private fun onDownloadFinished(task: Any?, pathGetter: Method?) {
+        if (!sPrefs.getBoolean(KEY_SWITCH, false)) return
+        val file = runCatching { pathGetter?.invoke(task) as? String }.getOrNull()
+            ?.takeIf { it.isNotBlank() }
+            ?.let(::File)?.takeIf { it.isAbsolute }
+        when {
+            file == null -> scheduleFallback(SETTLE_MS)
+            extOf(file) != null -> scheduleDownload(file)
+        }
     }
 
     @Synchronized
-    private fun schedule(delay: Long, reason: String) {
-        pending?.cancel(false)
-        pending = worker.schedule({ sweep(reason) }, delay, TimeUnit.MILLISECONDS)
+    private fun scheduleDownload(file: File) {
+        pendingDownloads.add(file)
+        val generation = ++downloadGeneration
+        pendingDownloadJob?.cancel(false)
+        pendingDownloadJob = worker.schedule({ sweepDownloads(generation) }, SETTLE_MS, TimeUnit.MILLISECONDS)
+    }
+
+    private fun sweepDownloads(generation: Long) {
+        val files = synchronized(this) {
+            if (generation != downloadGeneration) return
+            pendingDownloadJob = null
+            pendingDownloads.toList().also { pendingDownloads.clear() }
+        }
+        if (!sPrefs.getBoolean(KEY_SWITCH, false)) return
+        val existing = files.filter { it.isFile && !Files.isSymbolicLink(it.toPath()) }
+        val now = System.currentTimeMillis()
+        val (ready, settling) = existing.partition { now - it.lastModified() >= SETTLE_MS }
+        if (ready.isNotEmpty()) sweep("下载完成", downloads = ready)
+        if (settling.isNotEmpty()) {
+            worker.schedule({ sweep("下载完成", downloads = settling) }, SETTLE_MS, TimeUnit.MILLISECONDS)
+        }
+        if (files.any { !it.isFile }) scheduleFallback(SETTLE_MS)
+    }
+
+    @Synchronized
+    private fun scheduleFallback(delay: Long) {
+        if (fallbackPending) return
+        fallbackPending = true
+        val due = maxOf(delay, nextFallbackAt - SystemClock.elapsedRealtime())
+        worker.schedule({
+            synchronized(this) {
+                fallbackPending = false
+                nextFallbackAt = SystemClock.elapsedRealtime() + RESUME_INTERVAL_MS
+            }
+            sweep("目录补扫")
+        }, due, TimeUnit.MILLISECONDS)
     }
 
     private fun installDownloadHooks(): Boolean {
+        val taskClass = "com.tencent.qqmusic.business.musicdownload.DownloadSongTask".from(classLoader)
+        val pathGetter = taskClass?.let { findMethodExactOrNull(it, "getFilePath") }
+            ?.takeIf { it.returnType == String::class.java }
         var hooked = false
         runCatching {
             val listener = "com.tencent.qqmusic.business.musicdownload.u".from(classLoader)
             if (listener != null) {
-                hooked = listener.hookAfterMethod("onFinish", Any::class.java) {
-                    onDownloadFinished()
+                hooked = listener.hookAfterMethod("onFinish", Any::class.java) { param ->
+                    onDownloadFinished(param.args.firstOrNull(), pathGetter)
                 } != null
             }
         }.onFailure { Log.w("补封面：挂 onFinish 失败 ${it.message}") }
         runCatching {
             val manager = "com.tencent.qqmusic.business.musicdownload.t".from(classLoader)
-            val taskClass = "com.tencent.qqmusic.business.musicdownload.DownloadSongTask".from(classLoader)
             if (manager != null && taskClass != null) {
-                val handle = manager.hookAfterMethod("M0", taskClass) { onDownloadFinished() }
+                val handle = manager.hookAfterMethod("M0", taskClass) { param ->
+                    onDownloadFinished(param.args.firstOrNull(), pathGetter)
+                }
                 hooked = hooked || handle != null
             }
         }.onFailure { Log.w("补封面：挂 M0 失败 ${it.message}") }
         return hooked
     }
 
-    private fun sweep(reason: String, manual: Boolean = false): ScanResult? {
+    private fun sweep(reason: String, manual: Boolean = false, downloads: List<File>? = null): ScanResult? {
         if (!manual && !sPrefs.getBoolean(KEY_SWITCH, false)) return null
         try {
             if (!loaded) {
@@ -117,7 +164,7 @@ object CoverSweeper {
             var added = 0
             var alreadyCovered = 0
             var skipped = 0
-            val songs = if (manual) localSongs() else downloadSongs()
+            val songs = if (manual) localSongs() else downloads?.asSequence() ?: downloadSongs()
             for (file in songs) {
                 if (!manual && !sPrefs.getBoolean(KEY_SWITCH, false)) break
                 when (attach(file, manual)) {
@@ -167,6 +214,7 @@ object CoverSweeper {
 
     private fun attach(file: File, manual: Boolean): Outcome {
         val ext = extOf(file) ?: return Outcome.SKIPPED
+        if (!file.isFile || Files.isSymbolicLink(file.toPath())) return Outcome.SKIPPED
         val fingerprint = fingerprint(file)
         if (!manual && fingerprint in done) return Outcome.SKIPPED
         // 文件可能还在下载或被其他应用写入。
