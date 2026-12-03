@@ -21,6 +21,7 @@ import me.kofua.qmhelper.hook.FeatureAvailability
 import me.kofua.qmhelper.hook.HomeFortuneCard
 import me.kofua.qmhelper.hook.HomeFeedRefreshHook
 import me.kofua.qmhelper.hook.HomePageHook
+import me.kofua.qmhelper.hook.HomeTopTabHook
 import me.kofua.qmhelper.hook.HookReporter
 import me.kofua.qmhelper.hook.PlayerTopEntrancesHook
 import me.kofua.qmhelper.hook.SettingsHook
@@ -591,11 +592,15 @@ class SettingPack {
     }
 
     private fun onPurifyHomeTopTabClicked() {
-        val checkedTabIds = sPrefs.getStringSet("purify_home_top_tab", null) ?: setOf()
-        val tabs = stringArray(R.array.home_top_tab_entries)
-        val tabIds = stringArray(R.array.home_top_tab_values)
-        showMultiChoiceDialog(tabs, tabIds, checkedTabIds) {
-            sPrefs.edit { putStringSet("purify_home_top_tab", it) }
+        val key = HomeTopTabHook.PREF_HIDDEN_TABS
+        val checkedTabIds = sPrefs.getStringSet(key, null).orEmpty()
+        val options = HomeTopTabHook.options()
+        showMultiChoiceDialog(
+            options.map { it.label }.toTypedArray(),
+            options.map { it.key }.toTypedArray(),
+            checkedTabIds,
+        ) {
+            sPrefs.edit { putStringSet(key, it) }
             BannerTips.success(R.string.prefs_restart_required)
         }
     }
