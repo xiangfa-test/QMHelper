@@ -1,11 +1,15 @@
 package me.kofua.qmhelper.hook
 
+import android.os.Bundle
+import android.text.SpannableString
 import android.view.View
+import me.kofua.qmhelper.R
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.utils.getObjectFieldOrNull
 import me.kofua.qmhelper.utils.sPrefs
+import me.kofua.qmhelper.utils.string
 import java.util.WeakHashMap
 
 object SearchPageHook : HostFeatureHook("SearchPageHook") {
@@ -25,6 +29,29 @@ object SearchPageHook : HostFeatureHook("SearchPageHook") {
         }
 
         var installed = 0
+        val desktopHint by lazy { string(R.string.search_input_default_hint) }
+        val searchPageHint by lazy { string(R.string.search_page_default_hint) }
+        if (host.hookBefore(QmLocators.searchAnimatedHint) { param ->
+                if (!enabled("scroll")) return@hookBefore
+                param.args[0] = desktopHint
+                param.args[1] = null
+                param.args[2] = false
+            }
+        ) installed++
+        if (host.hookBefore(QmLocators.searchInitialData) { param ->
+                if (!enabled("scroll")) return@hookBefore
+                val args = param.args[0] as? Bundle ?: return@hookBefore
+                // 防止入口传入的推荐词成为空输入时提交的查询。
+                param.args[0] = Bundle(args).apply {
+                    remove("BUNDLE_CURRENT_INPUT_HINTS")
+                    remove("BUNDLE_AI_AGENT_SEARCH_HINT")
+                }
+            }
+        ) installed++
+        if (host.hookBefore(QmLocators.searchBuildHint) { param ->
+                if (enabled("scroll")) param.result = SpannableString(searchPageHint)
+            }
+        ) installed++
         if (host.hookBefore(QmLocators.searchShortcuts) { param ->
                 val shortcuts = param.thisObject as? View ?: return@hookBefore
                 if (hideIfEnabled(shortcuts, "shortcuts")) param.result = null

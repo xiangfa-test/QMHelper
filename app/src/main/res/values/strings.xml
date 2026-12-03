@@ -106,6 +106,8 @@
     <string name="tg_maintainer_second_url" translatable="false">https://t.me/onelazyfish</string>
     <string name="prefs_block_live_title">隐藏直播推荐</string>
     <string name="prefs_purify_search_title">隐藏搜索内容</string>
+    <string name="search_input_default_hint">搜索歌曲名/歌手名/专辑名</string>
+    <string name="search_page_default_hint">搜索音乐、视频、歌单、歌手、用户</string>
     <string name="prefs_hide_ad_bar_title">隐藏收藏页推广横条</string>
     <string name="prefs_category_hidden">隐藏功能</string>
     <string name="prefs_hidden_title">启用隐藏功能</string>

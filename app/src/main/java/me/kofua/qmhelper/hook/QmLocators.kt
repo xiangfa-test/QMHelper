@@ -296,13 +296,27 @@ object QmLocators {
         "com.tme.qqmusic.knative.data.KuiklyRouterInfo",
     )
 
+    private const val ONLINE_SEARCH = "com.tencent.qqmusic.fragment.search.OnlineSearchFragment"
+
+    val searchAnimatedHint = MethodLocator(
+        "com.tencent.qqmusic.ui.SearchInputAnimationView",
+        "setHint", listOf(String::class.java, String::class.java, "boolean"), "首页和我的页搜索框提示",
+    )
+    val searchInitialData = MethodLocator(
+        ONLINE_SEARCH, "initData", listOf("android.os.Bundle"), "搜索页接收入口传入的推荐词",
+    )
+    val searchBuildHint = MethodLocator(
+        ONLINE_SEARCH, "S4",
+        listOf("com.tencent.qqmusic.business.online.response.gson.SearchResultHintItemGson"),
+        "生成搜索页输入框提示",
+    )
+
     val searchShortcuts = MethodLocator(
         "com.tencent.qqmusic.fragment.search.view.SearchFunctionView",
         "setData", listOf(List::class.java), "搜索页快捷入口",
     )
     val searchYuanbao = MethodLocator(
-        "com.tencent.qqmusic.fragment.search.OnlineSearchFragment",
-        "U4", emptyList(), "搜索页元宝入口",
+        ONLINE_SEARCH, "U4", emptyList(), "搜索页元宝入口",
     )
     const val SEARCH_YUANBAO_VIEW_FIELD = "C0"
     val desktopSearchYuanbao = MethodLocator(
