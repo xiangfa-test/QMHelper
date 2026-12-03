@@ -24,6 +24,7 @@ import me.kofua.qmhelper.hook.HookReporter
 import me.kofua.qmhelper.hook.PlayerTopEntrancesHook
 import me.kofua.qmhelper.hook.SettingsHook
 import me.kofua.qmhelper.hook.VideoPreloadHook
+import me.kofua.qmhelper.hook.WebViewPreloadHook
 import me.kofua.qmhelper.hook.VipPromoHook
 import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.ui.ModuleSettingsDialog
@@ -274,12 +275,22 @@ class SettingPack {
             defValue = true,
         )?.also { add(it) }
 
-        if (VideoPreloadHook.isSupported()) {
+        if (VideoPreloadHook.isSupported() || WebViewPreloadHook.isSupported()) {
             add(Setting.category(R.string.prefs_category_performance))
+        }
+        if (VideoPreloadHook.isSupported()) {
             add(restartSwitch(
                 VideoPreloadHook.PREF_SKIP_VIDEO_PRELOAD,
                 R.string.prefs_skip_video_preload_title,
                 R.string.prefs_skip_video_preload_summary,
+            ))
+        }
+
+        if (WebViewPreloadHook.isSupported()) {
+            add(restartSwitch(
+                WebViewPreloadHook.PREF_SKIP_WEBVIEW_PRELOAD,
+                R.string.prefs_skip_webview_preload_title,
+                R.string.prefs_skip_webview_preload_summary,
             ))
         }
 

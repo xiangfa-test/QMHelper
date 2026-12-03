@@ -154,6 +154,8 @@
     <string name="prefs_purify_share_guide_title">隐藏分享引导</string>
     <string name="prefs_purify_share_guide_summary">隐藏右上角的分享引导动画。</string>
     <string name="prefs_category_performance">性能</string>
+    <string name="prefs_skip_webview_preload_title">减少网页预建</string>
+    <string name="prefs_skip_webview_preload_summary">跳过提前创建备用网页组件，打开内置网页时按需创建。</string>
     <string name="prefs_skip_video_preload_title">减少视频组件预加载</string>
     <string name="prefs_skip_video_preload_summary">跳过启动时的视频组件预加载，打开相关内容时按需初始化。</string>
     <string name="prefs_block_common_ads_title">屏蔽第三方推广</string>

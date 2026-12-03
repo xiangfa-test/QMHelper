@@ -176,6 +176,7 @@ class XposedInit : XposedModule() {
             SettingsHook,
             SplashHook,
             VideoPreloadHook,
+            WebViewPreloadHook,
             LockScreenHook,
             EKeyHook,
             HomeTopTabHook,

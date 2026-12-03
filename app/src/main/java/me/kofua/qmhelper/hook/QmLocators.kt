@@ -188,6 +188,11 @@ object QmLocators {
         "com.tencent.qqmusic.boot.task.bootfinish.l", "p", note = "启动完成后的 ThumbPlayer 预加载",
     )
 
+    const val WEBVIEW_POOL_HOST_VERSION = 7758
+    val xsonicWebViewPoolPreload = MethodLocator(
+        "com.tencent.qqmusiccommon.xsonic.u", "K", note = "XSonic 备用 WebView 预建",
+    )
+
     // 广告页面与会员推广
     val rewardAdActivity = ClassLocator(
         "com.tencent.qqmusic.business.ad.reward.QQMusicRewardADActivity",
