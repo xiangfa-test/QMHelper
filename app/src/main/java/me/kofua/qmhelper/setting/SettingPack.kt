@@ -86,13 +86,6 @@ class SettingPack {
             onPurifyHomeTopTabClicked()
         })
         add(Setting.switch("block_live", R.string.prefs_block_live_title))
-        if (HomeFeedRefreshHook.isSupported()) {
-            add(Setting.switch(
-                HomeFeedRefreshHook.PREF_DISABLE_AUTO_REFRESH,
-                R.string.prefs_disable_home_auto_refresh_title,
-                R.string.prefs_disable_home_auto_refresh_summary,
-            ))
-        }
         if (HomeFortuneCard.isSupported()) {
             add(Setting.switch(
                 HomeFortuneCard.PREF_HIDE_FORTUNE,
@@ -164,6 +157,40 @@ class SettingPack {
             R.string.prefs_purify_red_dots_title,
             R.string.prefs_purify_red_dots_summary,
         ))
+    }
+
+    private fun experimentalSettings() = buildList {
+        if (HomeFeedRefreshHook.isSupported()) {
+            add(Setting.switch(
+                HomeFeedRefreshHook.PREF_DISABLE_AUTO_REFRESH,
+                R.string.prefs_disable_home_auto_refresh_title,
+                R.string.prefs_disable_home_auto_refresh_summary,
+            ))
+        }
+
+        if (VideoPreloadHook.isSupported()) {
+            add(restartSwitch(
+                VideoPreloadHook.PREF_SKIP_VIDEO_PRELOAD,
+                R.string.prefs_skip_video_preload_title,
+                R.string.prefs_skip_video_preload_summary,
+            ))
+        }
+
+        if (WebViewPreloadHook.isSupported()) {
+            add(restartSwitch(
+                WebViewPreloadHook.PREF_SKIP_WEBVIEW_PRELOAD,
+                R.string.prefs_skip_webview_preload_title,
+                R.string.prefs_skip_webview_preload_summary,
+            ))
+        }
+
+        if (AudioPreloadHook.isSupported()) {
+            add(restartSwitch(
+                AudioPreloadHook.PREF_LIMIT_AUDIO_PRELOAD,
+                R.string.prefs_limit_audio_preload_title,
+                R.string.prefs_limit_audio_preload_summary,
+            ))
+        }
     }
 
     fun getSettings() = buildList {
@@ -276,35 +303,14 @@ class SettingPack {
             defValue = true,
         )?.also { add(it) }
 
-        if (VideoPreloadHook.isSupported() || WebViewPreloadHook.isSupported() || AudioPreloadHook.isSupported()) {
-            add(Setting.category(R.string.prefs_category_performance))
-        }
-        if (VideoPreloadHook.isSupported()) {
-            add(restartSwitch(
-                VideoPreloadHook.PREF_SKIP_VIDEO_PRELOAD,
-                R.string.prefs_skip_video_preload_title,
-                R.string.prefs_skip_video_preload_summary,
-            ))
-        }
-
-        if (WebViewPreloadHook.isSupported()) {
-            add(restartSwitch(
-                WebViewPreloadHook.PREF_SKIP_WEBVIEW_PRELOAD,
-                R.string.prefs_skip_webview_preload_title,
-                R.string.prefs_skip_webview_preload_summary,
-            ))
-        }
-
-        if (AudioPreloadHook.isSupported()) {
-            add(restartSwitch(
-                AudioPreloadHook.PREF_LIMIT_AUDIO_PRELOAD,
-                R.string.prefs_limit_audio_preload_title,
-                R.string.prefs_limit_audio_preload_summary,
-            ))
-        }
-
         Setting.category(R.string.prefs_category_misc)
             ?.let { add(it) }
+        val experimentalOptions = experimentalSettings()
+        if (experimentalOptions.isNotEmpty()) {
+            add(pageEntry(R.string.prefs_page_experimental) {
+                listOf(Setting.category(R.string.prefs_experimental_notice)) + experimentalOptions
+            })
+        }
         Setting.switch(
             "fix_song_filename",
             R.string.prefs_fix_song_filename_title,

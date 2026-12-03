@@ -153,7 +153,8 @@
     <string name="prefs_scan_local_covers_result">补全 %1$d 首，已有封面 %2$d 首，未添加 %3$d 首</string>
     <string name="prefs_purify_share_guide_title">隐藏分享引导</string>
     <string name="prefs_purify_share_guide_summary">隐藏右上角的分享引导动画。</string>
-    <string name="prefs_category_performance">性能</string>
+    <string name="prefs_page_experimental">实验性功能</string>
+    <string name="prefs_experimental_notice">实验性功能可能无法按预期工作</string>
     <string name="prefs_limit_audio_preload_title">减少后续歌曲预取</string>
     <string name="prefs_limit_audio_preload_summary">保留对下一首歌曲的预取，减少更后面歌曲的提前下载。</string>
     <string name="prefs_skip_webview_preload_title">减少网页预建</string>
