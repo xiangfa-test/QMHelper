@@ -175,6 +175,7 @@ class XposedInit : XposedModule() {
         val normalHooks = listOf(
             SettingsHook,
             SplashHook,
+            VideoPreloadHook,
             LockScreenHook,
             EKeyHook,
             HomeTopTabHook,

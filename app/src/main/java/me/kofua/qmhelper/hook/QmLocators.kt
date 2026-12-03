@@ -179,6 +179,15 @@ object QmLocators {
         ),
     )
 
+    // 21.0.5.8 启动完成任务中的视频 SDK 预加载。
+    const val VIDEO_PRELOAD_HOST_VERSION = 7758
+    val thumbPlayerInit = MethodLocator(
+        "com.tencent.qqmusic.qvp.player.config.e", "b", note = "ThumbPlayer 初始化",
+    )
+    val thumbPlayerPreloadCaller = MethodLocator(
+        "com.tencent.qqmusic.boot.task.bootfinish.l", "p", note = "启动完成后的 ThumbPlayer 预加载",
+    )
+
     // 广告页面与会员推广
     val rewardAdActivity = ClassLocator(
         "com.tencent.qqmusic.business.ad.reward.QQMusicRewardADActivity",

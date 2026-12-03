@@ -153,6 +153,9 @@
     <string name="prefs_scan_local_covers_result">补全 %1$d 首，已有封面 %2$d 首，未添加 %3$d 首</string>
     <string name="prefs_purify_share_guide_title">隐藏分享引导</string>
     <string name="prefs_purify_share_guide_summary">隐藏右上角的分享引导动画。</string>
+    <string name="prefs_category_performance">性能</string>
+    <string name="prefs_skip_video_preload_title">减少视频组件预加载</string>
+    <string name="prefs_skip_video_preload_summary">跳过启动时的视频组件预加载，打开相关内容时按需初始化。</string>
     <string name="prefs_block_common_ads_title">屏蔽第三方推广</string>
     <string name="prefs_block_common_ads_summary">同时隐藏「我的」页短剧广告和看广告免费听歌弹窗。</string>
     <string name="prefs_global_light_effect_title">关闭律动光效</string>
