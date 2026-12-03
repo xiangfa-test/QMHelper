@@ -193,6 +193,15 @@ object QmLocators {
         "com.tencent.qqmusiccommon.xsonic.u", "K", note = "XSonic 备用 WebView 预建",
     )
 
+    const val AUDIO_PRELOAD_HOST_VERSION = 7758
+    val nextSongPreloadCount = MethodLocator(
+        "com.tencent.qqmusicplayerprocess.audio.playermanager.p2p.AudioStreamNewP2PPreloadManager",
+        "A", note = "后续歌曲预取数量上限",
+    )
+    val preloadNextNextSong = MethodLocator(
+        "com.tencent.qqmusicplayerprocess.audio.playlist.w", "Y6", note = "独立的下下首歌曲预取",
+    )
+
     // 广告页面与会员推广
     val rewardAdActivity = ClassLocator(
         "com.tencent.qqmusic.business.ad.reward.QQMusicRewardADActivity",

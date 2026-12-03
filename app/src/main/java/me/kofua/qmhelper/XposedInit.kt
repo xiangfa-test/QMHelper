@@ -126,7 +126,10 @@ class XposedInit : XposedModule() {
                     handler.post(8000L) { mainScope.launch(Dispatchers.IO) { CoinCenterSignIn.run() } }
                 }
             } else {
-                // 子进程：锁屏开关的读写闸门 + eKey 采集（播放/下载都发生在这里）。
+                // 子进程：锁屏、eKey 和播放队列各自在宿主对应进程处理。
+                if (HookEnv.processName == "$TARGET_PACKAGE:QQPlayerService") {
+                    AudioPreloadHook.hook()
+                }
                 try {
                     LockScreenHook.hookInChildProcess()
                 } catch (t: Throwable) {

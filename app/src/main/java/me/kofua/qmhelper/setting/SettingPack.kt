@@ -15,6 +15,7 @@ import kotlinx.coroutines.withContext
 import me.kofua.qmhelper.BuildConfig
 import me.kofua.qmhelper.R
 import me.kofua.qmhelper.hook.AdPageHook
+import me.kofua.qmhelper.hook.AudioPreloadHook
 import me.kofua.qmhelper.hook.CommonAdsHook
 import me.kofua.qmhelper.hook.FeatureAvailability
 import me.kofua.qmhelper.hook.HomeFortuneCard
@@ -275,7 +276,7 @@ class SettingPack {
             defValue = true,
         )?.also { add(it) }
 
-        if (VideoPreloadHook.isSupported() || WebViewPreloadHook.isSupported()) {
+        if (VideoPreloadHook.isSupported() || WebViewPreloadHook.isSupported() || AudioPreloadHook.isSupported()) {
             add(Setting.category(R.string.prefs_category_performance))
         }
         if (VideoPreloadHook.isSupported()) {
@@ -291,6 +292,14 @@ class SettingPack {
                 WebViewPreloadHook.PREF_SKIP_WEBVIEW_PRELOAD,
                 R.string.prefs_skip_webview_preload_title,
                 R.string.prefs_skip_webview_preload_summary,
+            ))
+        }
+
+        if (AudioPreloadHook.isSupported()) {
+            add(restartSwitch(
+                AudioPreloadHook.PREF_LIMIT_AUDIO_PRELOAD,
+                R.string.prefs_limit_audio_preload_title,
+                R.string.prefs_limit_audio_preload_summary,
             ))
         }
 
