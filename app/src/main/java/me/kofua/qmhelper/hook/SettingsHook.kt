@@ -321,6 +321,11 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
 
     private fun hookRedDots(host: HostApi): Int {
         if (!purifyRedDots) return 0
+        if (HostProfile.hostVersionCode == QmLocators.SETTING_BADGE_HOST_VERSION) {
+            return hookSettingBadges(host, QmLocators.settingRowBind, "m", "n") +
+                hookSettingBadges(host, QmLocators.messageRowBind, "i", "h")
+        }
+
         var count = 0
 
         if (hookInfo.personalEntryView.update.name.isNotEmpty()) {
@@ -347,6 +352,28 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
             ) count++
         }
         return count
+    }
+
+    private fun hookSettingBadges(
+        host: HostApi,
+        bind: MethodLocator,
+        dotField: String,
+        countField: String,
+    ): Int {
+        val method = host.method(bind) ?: return 0
+        val dot = host.locator.field(method.declaringClass, dotField)
+            ?.takeIf { it.type == ImageView::class.java }
+        val badge = host.locator.field(method.declaringClass, countField)
+            ?.takeIf { it.type.name == QmLocators.SETTING_BADGE_VIEW }
+        if (dot == null && badge == null) return 0
+
+        // 消息请求返回后宿主会重新绑定视图，每次绑定后都清理角标。
+        return if (host.hookAfter(method) { param ->
+                val row = param.thisObject ?: return@hookAfter
+                (dot?.get(row) as? View)?.visibility = View.GONE
+                (badge?.get(row) as? View)?.visibility = View.GONE
+            }
+        ) 1 else 0
     }
 
     // ------------------------------------------------------------------ 打开设置面板

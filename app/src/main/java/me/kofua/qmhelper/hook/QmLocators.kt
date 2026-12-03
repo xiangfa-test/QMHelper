@@ -10,6 +10,20 @@ import me.kofua.qmhelper.host.MethodLocator
  */
 object QmLocators {
 
+    // ------------------------------------------------------------------ 设置页红点
+
+    const val SETTING_BADGE_HOST_VERSION = 7758
+    const val SETTING_BADGE_VIEW = "com.tencent.qqmusic.fragment.morefeatures.ui.BadgeView"
+    private const val SETTING = "com.tencent.qqmusic.fragment.morefeatures.settings.base.Setting"
+    private const val SETTING_VIEW_PACKAGE = "com.tencent.qqmusic.fragment.morefeatures.settings.view"
+
+    val settingRowBind = MethodLocator(
+        "$SETTING_VIEW_PACKAGE.SettingView", "setSetting", listOf(SETTING), "绑定普通设置项",
+    )
+    val messageRowBind = MethodLocator(
+        "$SETTING_VIEW_PACKAGE.MsgEntryView", "setSetting", listOf(SETTING), "绑定消息入口",
+    )
+
     // ------------------------------------------------------------------ 锁屏开关
 
     /** 宿主播放器偏好里的锁屏总开关。 */
