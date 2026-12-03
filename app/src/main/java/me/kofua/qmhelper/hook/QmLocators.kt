@@ -88,10 +88,33 @@ object QmLocators {
         MINE_AD_MANAGER, "M", listOf(ArrayList::class.java, "int"), "插入我的页信息流广告",
     )
     val mineAdBanner = MethodLocator(MINE_AD_MANAGER, "m", emptyList(), "构建我的页广告横幅")
+    val homeRecommendedAdLoaded = MethodLocator(
+        "com.tencent.qqmusic.business.ad.recommend.y\$a", "onAdLoaded",
+        listOf(List::class.java), "首页推荐信息流广告回调",
+    )
     val freeListenPromoDialog = MethodLocator(
         "com.tencent.qqmusic.advip.mgr.c", "h",
         listOf("android.content.Context", String::class.java, "com.tencent.qqmusic.ui.dialog.i"),
         "展示免费试听推广弹窗",
+    )
+    private const val FREE_MODE_DIALOG_MANAGER = "com.tencent.qqmusic.business.ad.freemode.x1"
+    val greenVipTrialAdDialog = MethodLocator(
+        FREE_MODE_DIALOG_MANAGER, "f0", emptyList(), "绿钻体验卡推广弹窗",
+    )
+    val setFreeModeDialogPlaybackBlock = MethodLocator(
+        FREE_MODE_DIALOG_MANAGER, "d0", listOf("boolean"), "设置免广告弹窗的播放等待状态",
+    )
+    private const val MINIBAR_TOP_TIP = "com.tencent.qqmusic.minibarviptips.view.MinibarTopTipView"
+    val showMinibarTopTip = MethodLocator(
+        MINIBAR_TOP_TIP, "r0",
+        listOf("com.tencent.qqmusic.minibarviptips.data.o", "com.tencent.qqmusicplayerprocess.songinfo.SongInfo"),
+        "展示底部迷你播放栏提示",
+    )
+    val dismissMinibarTopTip = MethodLocator(
+        MINIBAR_TOP_TIP, "h", listOf("int", "boolean"), "收起底部迷你播放栏提示",
+    )
+    val minibarTipContent = MethodLocator(
+        "com.tencent.qqmusic.minibarviptips.data.o", "b", emptyList(), "播放栏提示文案",
     )
     val kuiklyRoute = MethodLocator(
         "com.tencent.qqmusic.fragment.jump.k", "H", listOf("android.content.Context", String::class.java),

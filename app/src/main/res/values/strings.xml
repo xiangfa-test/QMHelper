@@ -162,7 +162,7 @@
     <string name="prefs_skip_video_preload_title">减少视频组件预加载</string>
     <string name="prefs_skip_video_preload_summary">跳过启动时的视频组件预加载，打开相关内容时按需初始化。</string>
     <string name="prefs_block_common_ads_title">屏蔽第三方推广</string>
-    <string name="prefs_block_common_ads_summary">同时隐藏「我的」页短剧广告和看广告免费听歌弹窗。</string>
+    <string name="prefs_block_common_ads_summary">同时隐藏首页推荐流广告、「我的」页短剧广告和看广告领奖弹窗。</string>
     <string name="prefs_global_light_effect_title">关闭律动光效</string>
     <string name="prefs_unlock_theme_title">解锁所有装扮</string>
     <string name="prefs_daily_sign_in_title">金币中心自动签到</string>
@@ -183,7 +183,7 @@
     <string name="prefs_hide_mine_profile_promotion_title">隐藏头像下方推广</string>
     <string name="prefs_mine_reopen_required">重新进入「我的」页后生效。</string>
     <string name="prefs_hide_home_vip_banner_title">隐藏会员推广及弹窗</string>
-    <string name="prefs_hide_home_vip_banner_summary">隐藏首页会员优惠卡片、有声书会员横条和自动购买提醒。已显示的横条在刷新首页后移除。</string>
+    <string name="prefs_hide_home_vip_banner_summary">隐藏首页会员优惠卡片、有声书会员横条、底部播放栏开通提醒和自动购买弹窗。已显示的首页横条在刷新后移除。</string>
     <string name="prefs_hide_vip_weak_reminder_title">屏蔽会员弱提醒</string>
     <string name="prefs_hide_vip_weak_reminder_summary">不再弹出播放页的「豪华绿钻专属特惠」等会员推广卡片</string>
     <string name="prefs_hide_music_pet_title">隐藏音乐宠物</string>

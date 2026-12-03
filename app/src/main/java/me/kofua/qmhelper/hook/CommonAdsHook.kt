@@ -11,6 +11,7 @@ import me.kofua.qmhelper.host.RobustReflection
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.sPrefs
 import org.json.JSONObject
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * 过滤带广告标记的推广，以及单独下发的广告卡片和弹窗。
@@ -70,6 +71,19 @@ object CommonAdsHook : HostFeatureHook("CommonAdsHook") {
                 }
             }
 
+        if (hookGreenVipTrialAd(host, prefs)) installed++
+        val reportedHomeAd = AtomicBoolean(false)
+        if (host.hookBefore(QmLocators.homeRecommendedAdLoaded) { param ->
+                val ads = param.args.firstOrNull() as? List<*> ?: return@hookBefore
+                if (ads.isNotEmpty() && prefs.getBoolean(KEY, false)) {
+                    // Follow the host's no-ad branch before inserting any recommendation card.
+                    param.args[0] = emptyList<Any>()
+                    if (reportedHomeAd.compareAndSet(false, true)) {
+                        Log.i("推广：已屏蔽首页推荐流广告")
+                    }
+                }
+            }) installed++
+
         // 同一个免费试听推广页也可由服务端配置通过 Kuikly 路由打开。
         if (host.hookBefore(QmLocators.kuiklyRoute) { param ->
                 val route = param.args.getOrNull(1) as? String ?: return@hookBefore
@@ -79,6 +93,22 @@ object CommonAdsHook : HostFeatureHook("CommonAdsHook") {
             }
         ) installed++
         return installed
+    }
+
+    private fun hookGreenVipTrialAd(host: HostApi, prefs: SharedPreferences): Boolean {
+        val show = host.method(QmLocators.greenVipTrialAdDialog) ?: return false
+        val setPlaybackBlock = host.method(QmLocators.setFreeModeDialogPlaybackBlock) ?: return false
+        if (show.returnType != Void.TYPE || setPlaybackBlock.returnType != Void.TYPE) return false
+        val reported = AtomicBoolean(false)
+        return host.hookBefore(show) { param ->
+            if (!prefs.getBoolean(KEY, false)) return@hookBefore
+            // Match the host's failed-show path so playback does not wait for a dialog.
+            val cleared = runCatching { setPlaybackBlock.invoke(param.thisObject, false) }.isSuccess
+            if (cleared) {
+                param.result = null
+                if (reported.compareAndSet(false, true)) Log.i("推广：已屏蔽绿钻体验卡弹窗")
+            }
+        }
     }
 
     private fun isFreeListenPromo(route: String): Boolean = runCatching {

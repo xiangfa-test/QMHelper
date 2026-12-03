@@ -49,6 +49,7 @@ object VipPromoHook : HostFeatureHook("VipPromoHook") {
                     if (prefs.getBoolean(PREF_HIDE_HOME_VIP_BANNER, true)) param.result = null
                 }) installed++
             installed += hookLongAudioPromos(host, prefs)
+            if (hookMinibarSubscriptionPromo(host, prefs)) installed++
         }
         if (hidePlayerReminder && blockPlayerReminder(host)) installed++
         return if (installed > 0) AdapterResult.ok(installed) else AdapterResult.failed("会员推广锚点未安装")
@@ -80,6 +81,30 @@ object VipPromoHook : HostFeatureHook("VipPromoHook") {
                 }
             }) installed++
         return installed
+    }
+
+    private fun hookMinibarSubscriptionPromo(host: HostApi, prefs: SharedPreferences): Boolean {
+        val show = host.method(QmLocators.showMinibarTopTip) ?: return false
+        val dismiss = host.method(QmLocators.dismissMinibarTopTip) ?: return false
+        val content = host.method(QmLocators.minibarTipContent) ?: return false
+        if (show.returnType != Void.TYPE || dismiss.returnType != Void.TYPE ||
+            show.parameterTypes.firstOrNull() != content.declaringClass || content.returnType != String::class.java
+        ) return false
+
+        val reported = AtomicBoolean(false)
+        return host.hookBefore(show) { param ->
+            val tip = param.args.firstOrNull() ?: return@hookBefore
+            if (!prefs.getBoolean(PREF_HIDE_HOME_VIP_BANNER, true)) return@hookBefore
+            val text = runCatching { content.invoke(tip) as? String }.getOrNull()?.filterNot(Char::isWhitespace)
+                ?: return@hookBefore
+            val subscription = "开通会员" in text || "开通绿钻" in text || "开通超级会员" in text
+            if (subscription && ("立即开通" in text || "享上亿曲库" in text)) {
+                // Reuse the same dismissal as the host's rejected-tip path.
+                runCatching { dismiss.invoke(param.thisObject, 1, true) }
+                param.result = null
+                if (reported.compareAndSet(false, true)) Log.i("会员推广：已屏蔽底部播放栏开通提醒")
+            }
+        }
     }
 
     private fun blockPlayerReminder(host: HostApi): Boolean {
