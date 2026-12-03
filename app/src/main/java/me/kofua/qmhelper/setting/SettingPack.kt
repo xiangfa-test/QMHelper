@@ -194,6 +194,13 @@ class SettingPack {
     }
 
     fun getSettings() = buildList {
+        val experimentalOptions = experimentalSettings()
+        if (experimentalOptions.isNotEmpty()) {
+            add(pageEntry(R.string.prefs_page_experimental) {
+                listOf(Setting.category(R.string.prefs_experimental_notice)) + experimentalOptions
+            })
+        }
+
         add(Setting.category(R.string.prefs_category_purify))
         add(pageEntry(R.string.prefs_page_home, ::homeSettings))
         add(pageEntry(R.string.prefs_page_mine, ::mineSettings))
@@ -305,12 +312,6 @@ class SettingPack {
 
         Setting.category(R.string.prefs_category_misc)
             ?.let { add(it) }
-        val experimentalOptions = experimentalSettings()
-        if (experimentalOptions.isNotEmpty()) {
-            add(pageEntry(R.string.prefs_page_experimental) {
-                listOf(Setting.category(R.string.prefs_experimental_notice)) + experimentalOptions
-            })
-        }
         Setting.switch(
             "fix_song_filename",
             R.string.prefs_fix_song_filename_title,
