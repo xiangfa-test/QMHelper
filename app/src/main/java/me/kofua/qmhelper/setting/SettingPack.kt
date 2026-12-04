@@ -162,6 +162,14 @@ class SettingPack {
     }
 
     private fun experimentalSettings() = buildList {
+        if (PushNotificationHook.isSupported()) {
+            add(Setting.switch(
+                PushNotificationHook.PREF_BLOCK_PROMOTIONAL_PUSH,
+                R.string.prefs_block_promotional_push_title,
+                R.string.prefs_block_promotional_push_summary,
+            ))
+        }
+
         if (HomeFeedRefreshHook.isSupported()) {
             add(Setting.switch(
                 HomeFeedRefreshHook.PREF_DISABLE_AUTO_REFRESH,
@@ -212,13 +220,6 @@ class SettingPack {
             R.string.prefs_block_common_ads_title,
             R.string.prefs_block_common_ads_summary,
         ))
-        if (PushNotificationHook.isSupported()) {
-            add(Setting.switch(
-                PushNotificationHook.PREF_BLOCK_PROMOTIONAL_PUSH,
-                R.string.prefs_block_promotional_push_title,
-                R.string.prefs_block_promotional_push_summary,
-            ))
-        }
 
         add(Setting.category(R.string.prefs_category_main))
         add(restartSwitch("copy_enhance", R.string.prefs_copy_enhance_title, R.string.prefs_copy_enhance_summary))
