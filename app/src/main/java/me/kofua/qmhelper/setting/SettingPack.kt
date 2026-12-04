@@ -24,6 +24,7 @@ import me.kofua.qmhelper.hook.HomePageHook
 import me.kofua.qmhelper.hook.HomeTopTabHook
 import me.kofua.qmhelper.hook.HookReporter
 import me.kofua.qmhelper.hook.PlayerTopEntrancesHook
+import me.kofua.qmhelper.hook.PushNotificationHook
 import me.kofua.qmhelper.hook.SettingsHook
 import me.kofua.qmhelper.hook.VideoPreloadHook
 import me.kofua.qmhelper.hook.WebViewPreloadHook
@@ -211,6 +212,13 @@ class SettingPack {
             R.string.prefs_block_common_ads_title,
             R.string.prefs_block_common_ads_summary,
         ))
+        if (PushNotificationHook.isSupported()) {
+            add(Setting.switch(
+                PushNotificationHook.PREF_BLOCK_PROMOTIONAL_PUSH,
+                R.string.prefs_block_promotional_push_title,
+                R.string.prefs_block_promotional_push_summary,
+            ))
+        }
 
         add(Setting.category(R.string.prefs_category_main))
         add(restartSwitch("copy_enhance", R.string.prefs_copy_enhance_title, R.string.prefs_copy_enhance_summary))

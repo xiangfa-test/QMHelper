@@ -10,6 +10,19 @@ import me.kofua.qmhelper.host.MethodLocator
  */
 object QmLocators {
 
+    // ------------------------------------------------------------------ 推广通知
+
+    const val PROMOTIONAL_PUSH_HOST_VERSION = 7758
+    private const val FREE_MODE_PUSH = "com.tencent.qqmusic.business.ad.freemode.push.f"
+    val promotionalPushMethods = listOf(
+        MethodLocator(FREE_MODE_PUSH, "q", note = "全曲库免费听到期通知"),
+        MethodLocator(FREE_MODE_PUSH, "r", note = "免费模式到期通知"),
+        MethodLocator(
+            "com.tencent.qqmusic.business.ad.carAd.d", "m",
+            listOf("android.content.Context", "android.app.Notification"), "车载广告通知",
+        ),
+    )
+
     // ------------------------------------------------------------------ 设置页红点
 
     const val SETTING_BADGE_HOST_VERSION = 7758

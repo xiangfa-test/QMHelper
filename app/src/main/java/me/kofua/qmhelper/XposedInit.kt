@@ -194,6 +194,7 @@ class XposedInit : XposedModule() {
             CopyHook,
             MiscHook,
             CommonAdsHook,
+            PushNotificationHook,
             WebViewHook,
             JceHook,
         )
