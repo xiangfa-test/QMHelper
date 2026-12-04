@@ -65,6 +65,11 @@ android {
         // 顺带避免在 API 23 上误用 java.lang.reflect.Executable 这类 26+ 的 API
         minSdk = 26
         targetSdk = 34
+
+        ndk {
+            abiFilters += listOf("arm64-v8a", "x86_64")
+        }
+
         versionCode = gitCommitCount
         versionName = appVerName
         buildConfigField("String", "HOOK_LOCATOR_REVISION", "\"$locatorRevision\"")
