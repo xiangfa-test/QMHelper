@@ -9,7 +9,6 @@ import org.luckypray.dexkit.query.matchers.MethodsMatcher
 import org.luckypray.dexkit.result.MethodData
 import java.lang.reflect.Constructor
 import java.lang.reflect.Field
-import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Member
 import java.lang.reflect.Method
 
@@ -252,9 +251,6 @@ class DexHelper(private val classLoader: ClassLoader) : AutoCloseable {
             }?.let { return it.also { m -> m.isAccessible = true } }
             current = current.superclass
         }
-        return current?.let { null }
+        return null
     }
-
-    @Suppress("unused")
-    private fun unused(ctor: Constructor<*>, t: InvocationTargetException) = Unit
 }

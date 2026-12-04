@@ -2,7 +2,6 @@ package me.kofua.qmhelper.host
 
 import me.kofua.qmhelper.hook.BaseHook
 import me.kofua.qmhelper.hook.HookReporter
-import me.kofua.qmhelper.hook.HookResult
 import me.kofua.qmhelper.hook.HookStatus
 import me.kofua.qmhelper.utils.Hooker
 import me.kofua.qmhelper.utils.Log
@@ -146,26 +145,14 @@ data class AdapterResult(
     }
 }
 
-/** 只负责「定位 + 适配」，不掺业务逻辑。 */
-interface HostAdapter {
-    val name: String
-    fun attach(host: HostApi): AdapterResult
-}
-
-/** 只负责功能本身，通过 [HostApi] 跟宿主打交道。 */
-interface Feature {
-    val name: String
-    fun install(host: HostApi): AdapterResult
-}
-
 /**
- * 把 [Feature] 接进现有 BaseHook 体系：一个功能一个 object，`install(host)` 里只写业务。
+ * 把宿主功能接进 BaseHook 体系：一个功能一个 object，`install(host)` 里只写业务。
  *
  * 这样老 hook 可以逐个迁过来，迁移期间两套写法并存、互不影响。
  */
-abstract class HostFeatureHook(final override val feature: String) : BaseHook, Feature {
+abstract class HostFeatureHook(final override val feature: String) : BaseHook {
 
-    final override val name: String get() = feature
+    abstract fun install(host: HostApi): AdapterResult
 
     final override fun install() {
         val host = HostApi(classLoader)
@@ -181,7 +168,3 @@ abstract class HostFeatureHook(final override val feature: String) : BaseHook, F
         }
     }
 }
-
-/** 内部工具：把 [HookResult] 的状态转成一句人话。 */
-internal fun HookResult.describe(): String =
-    "$feature=${status.name}(installed=$installed)"

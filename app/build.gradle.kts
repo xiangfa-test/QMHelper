@@ -34,6 +34,7 @@ val locatorRevision = MessageDigest.getInstance("SHA-256").apply {
         "src/main/java/me/kofua/qmhelper/data/hookinfo.kt",
         "src/main/java/me/kofua/qmhelper/utils/DexHelper.kt",
         "src/main/java/me/kofua/qmhelper/utils/xposed.kt",
+        "src/main/java/me/kofua/qmhelper/utils/Reflection.kt",
         "proguard-rules.pro",
     ).forEach { path ->
         update(file(path).readText().replace("\r\n", "\n").toByteArray())
