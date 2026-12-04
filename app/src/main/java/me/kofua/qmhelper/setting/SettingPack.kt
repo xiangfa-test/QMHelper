@@ -22,7 +22,6 @@ import me.kofua.qmhelper.hook.HomeFortuneCard
 import me.kofua.qmhelper.hook.HomeFeedRefreshHook
 import me.kofua.qmhelper.hook.HomePageHook
 import me.kofua.qmhelper.hook.HomeTopTabHook
-import me.kofua.qmhelper.hook.HookReporter
 import me.kofua.qmhelper.hook.PlayerTopEntrancesHook
 import me.kofua.qmhelper.hook.PushNotificationHook
 import me.kofua.qmhelper.hook.SettingsHook
@@ -32,15 +31,13 @@ import me.kofua.qmhelper.hook.VipPromoHook
 import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.ui.ModuleSettingsDialog
 import me.kofua.qmhelper.utils.*
-import org.json.JSONArray
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
 import kotlin.system.exitProcess
 
 class SettingPack {
     var activity by Weak<Activity> { null }
 
+    private val diagnostics = SettingsDiagnostics { activity }
     private var clickCounter = 0
 
     companion object {
@@ -211,6 +208,17 @@ class SettingPack {
             })
         }
 
+        addGeneralSettings()
+        addSearchSettings()
+        addPlayerSettings()
+        addLocalMusicSettings()
+        addHiddenSettings()
+        addDiagnosticSettings()
+        addManagementSettings()
+        addAboutSettings()
+    }
+
+    private fun MutableList<Setting>.addGeneralSettings() {
         add(Setting.category(R.string.prefs_category_purify))
         add(pageEntry(R.string.prefs_page_home, ::homeSettings))
         add(pageEntry(R.string.prefs_page_mine, ::mineSettings))
@@ -229,48 +237,52 @@ class SettingPack {
             R.string.prefs_vip_station_sign_in_title,
             R.string.prefs_next_launch_required,
         ))
+    }
 
+    private fun MutableList<Setting>.addSearchSettings() {
         add(Setting.category(R.string.prefs_category_search_comments))
-        Setting.button(R.string.prefs_purify_search_title, R.string.prefs_purify_search_timing) {
+        add(Setting.button(R.string.prefs_purify_search_title, R.string.prefs_purify_search_timing) {
             onPurifySearchClicked()
-        }?.let { add(it) }
-        Setting.switch(
+        })
+        add(Setting.switch(
             "block_comment_banners",
             R.string.prefs_block_comment_banners_title,
-        )?.let { add(it) }
-        Setting.switch(
+        ))
+        add(Setting.switch(
             "remove_comment_recommend",
             R.string.prefs_remove_comment_recommend_title,
-        )?.let { add(it) }
+        ))
+    }
 
+    private fun MutableList<Setting>.addPlayerSettings() {
         add(Setting.category(R.string.prefs_category_player))
-        restartSwitch(
+        add(restartSwitch(
             "purify_live_guide",
             R.string.prefs_purify_live_guide_title,
             R.string.prefs_purify_live_guide_summary,
-        )?.let { add(it) }
-        Setting.switch(
+        ))
+        add(Setting.switch(
             "forbid_slide",
             R.string.prefs_forbid_slide_title,
-        )?.let { add(it) }
-        Setting.switch(
+        ))
+        add(Setting.switch(
             "block_bottom_tips",
             R.string.prefs_block_bottom_tips_title,
-        )?.let { add(it) }
-        Setting.button(
+        ))
+        add(Setting.button(
             R.string.prefs_block_cover_ads_title,
         ) {
             onBlockCoverAdsClicked()
-        }?.let { add(it) }
-        Setting.switch(
+        })
+        add(Setting.switch(
             "block_user_guide",
             R.string.prefs_block_user_guide_title,
-        )?.let { add(it) }
-        Setting.switch(
+        ))
+        add(Setting.switch(
             "purify_share_guide",
             R.string.prefs_purify_share_guide_title,
             R.string.prefs_purify_share_guide_summary
-        )?.let { add(it) }
+        ))
         if (PlayerTopEntrancesHook.isSupported()) {
             add(switchWithNotice(
                 PlayerTopEntrancesHook.PREF_HIDE_EARNING,
@@ -283,12 +295,12 @@ class SettingPack {
                 R.string.prefs_player_reopen_required,
             ))
         }
-        Setting.switch(
+        add(Setting.switch(
             "hide_music_pet",
             R.string.prefs_hide_music_pet_title,
             R.string.prefs_hide_music_pet_summary,
             defValue = true,
-        )?.let { add(it) }
+        ))
         add(switchWithNotice(
             AdPageHook.PREF_BLOCK_AD_PAGE,
             R.string.prefs_block_ad_page_title,
@@ -303,14 +315,14 @@ class SettingPack {
             R.string.prefs_hide_vip_weak_reminder_summary,
             defValue = true,
         ))
-        Setting.switch(
+        add(Setting.switch(
             R.string.prefs_global_light_effect_title,
             isSwitchOn = { !qmSp.getBoolean("KEY_GLOBAL_LIGHT_EFFECT_SWITCH", true) },
             onSwitchChanged = { enabled ->
                 qmSp.edit { putBoolean("KEY_GLOBAL_LIGHT_EFFECT_SWITCH", !enabled) }
             }
-        )?.also { add(it) }
-        Setting.switch(
+        ))
+        add(Setting.switch(
             "disable_lock_screen",
             string(R.string.prefs_disable_lock_screen_title),
             FeatureAvailability.appendNote(
@@ -318,21 +330,22 @@ class SettingPack {
                 "LockScreenHook",
             ),
             defValue = true,
-        )?.also { add(it) }
+        ))
+    }
 
-        Setting.category(R.string.prefs_category_misc)
-            ?.let { add(it) }
-        Setting.switch(
+    private fun MutableList<Setting>.addLocalMusicSettings() {
+        add(Setting.category(R.string.prefs_category_misc))
+        add(Setting.switch(
             "fix_song_filename",
             R.string.prefs_fix_song_filename_title,
             R.string.prefs_fix_song_filename_summary,
-        )?.let { add(it) }
-        Setting.switch(
+        ))
+        add(Setting.switch(
             "allow_save_to_sdcard_extern",
             R.string.prefs_allow_save_to_sdcard_extern_title,
             R.string.prefs_allow_save_to_sdcard_extern_summary,
-        )?.let { add(it) }
-        Setting.switch(
+        ))
+        add(Setting.switch(
             R.string.prefs_auto_cover_download_title,
             R.string.prefs_auto_cover_download_summary,
             isSwitchOn = { sPrefs.getBoolean("auto_cover_download", false) },
@@ -340,18 +353,19 @@ class SettingPack {
                 sPrefs.edit { putBoolean("auto_cover_download", enabled) }
                 if (enabled) CoverSweeper.onHostResumed()
             },
-        )?.let { add(it) }
+        ))
 
         add(Setting.button(
             R.string.prefs_scan_local_covers_title,
             R.string.prefs_scan_local_covers_summary,
             arrow = false,
         ) { scanLocalCovers() })
+    }
 
+    private fun MutableList<Setting>.addHiddenSettings() {
         if (sPrefs.getBoolean("hidden", false)) {
-            Setting.category(R.string.prefs_category_hidden)
-                ?.let { add(it) }
-            Setting.switch(
+            add(Setting.category(R.string.prefs_category_hidden))
+            add(Setting.switch(
                 R.string.prefs_hidden_title,
                 isSwitchOn = { sPrefs.getBoolean("hidden", false) },
                 onSwitchChanged = { enabled ->
@@ -362,38 +376,39 @@ class SettingPack {
                         BannerTips.success(R.string.hidden_disabled)
                     }
                 }
-            )?.let { add(it) }
-            Setting.button(
+            ))
+            add(Setting.button(
                 string(R.string.prefs_decrypt_downloads_title),
                 FeatureAvailability.note("EKeyHook").takeIf { it.isNotEmpty() },
             ) {
                 onDecryptButtonClicked()
-            }?.let { add(it) }
-            Setting.switch(
+            })
+            add(Setting.switch(
                 "unlock_theme",
                 R.string.prefs_unlock_theme_title
-            )?.let { add(it) }
-            Setting.switch(
+            ))
+            add(Setting.switch(
                 "unlock_font",
                 R.string.prefs_unlock_font_title,
                 R.string.prefs_unlock_font_summary
-            )?.let { add(it) }
-            Setting.switch(
+            ))
+            add(Setting.switch(
                 "unlock_lyric_kinetic",
                 R.string.prefs_unlock_lyric_kinetic_title
-            )?.let { add(it) }
+            ))
         }
+    }
 
-        Setting.category(R.string.prefs_category_dev)
-            ?.let { add(it) }
-        Setting.button(
+    private fun MutableList<Setting>.addDiagnosticSettings() {
+        add(Setting.category(R.string.prefs_category_dev))
+        add(Setting.button(
             string(R.string.prefs_log_level_title),
             string(R.string.prefs_log_level_summary),
             rightDesc = Log.levelName(),
         ) {
-            onLogLevelClicked()
-        }?.let { add(it) }
-        Setting.switch(
+            diagnostics.showLogLevel()
+        })
+        add(Setting.switch(
             R.string.prefs_log_to_xposed_title,
             R.string.prefs_log_to_xposed_summary,
             isSwitchOn = { sPrefs.getBoolean("log_to_xposed", true) },
@@ -401,8 +416,8 @@ class SettingPack {
                 sPrefs.edit { putBoolean("log_to_xposed", enabled) }
                 Log.refresh()
             }
-        )?.let { add(it) }
-        Setting.switch(
+        ))
+        add(Setting.switch(
             string(R.string.prefs_dump_ad_cgi_title),
             string(R.string.prefs_dump_ad_cgi_summary),
             isSwitchOn = { AdCgiDump.recording },
@@ -417,70 +432,71 @@ class SettingPack {
                     BannerTips.success(string(R.string.ad_cgi_recording_stopped, AdCgiDump.lines))
                 }
             }
-        )?.let { add(it) }
-        Setting.button(
+        ))
+        add(Setting.button(
             string(R.string.prefs_share_ad_cgi_title),
         ) {
-            onShareAdCgiClicked()
-        }?.let { add(it) }
-        Setting.button(
+            diagnostics.shareAdCgi()
+        })
+        add(Setting.button(
             string(R.string.prefs_hook_status_title),
             string(R.string.prefs_hook_status_summary),
         ) {
-            showHookStatus()
-        }?.let { add(it) }
+            diagnostics.showHookStatus()
+        })
 
-        Setting.switch(
+        add(Setting.switch(
             string(R.string.prefs_save_log_title),
             string(R.string.prefs_save_log_summary, FileLog.currentFile.absolutePath),
             isSwitchOn = { FileLog.isEnabled },
             onSwitchChanged = FileLog::updateEnabled,
-        )?.let { add(it) }
-        Setting.button(R.string.prefs_share_log_title) {
-            onShareLogClicked()
-        }?.let { add(it) }
-        Setting.category(R.string.prefs_category_settings)
-            ?.let { add(it) }
-        Setting.button(
+        ))
+        add(Setting.button(R.string.prefs_share_log_title) {
+            diagnostics.shareLog()
+        })
+    }
+
+    private fun MutableList<Setting>.addManagementSettings() {
+        add(Setting.category(R.string.prefs_category_settings))
+        add(Setting.button(
             R.string.reboot_host,
         ) {
             activity?.let { restartApplication(it) }
-        }?.let { add(it) }
+        })
 
-        Setting.category(R.string.prefs_category_backup)
-            ?.let { add(it) }
-        Setting.button(R.string.prefs_export_title) {
+        add(Setting.category(R.string.prefs_category_backup))
+        add(Setting.button(R.string.prefs_export_title) {
             onExportClicked()
-        }?.let { add(it) }
-        Setting.button(R.string.prefs_import_title) {
+        })
+        add(Setting.button(R.string.prefs_import_title) {
             onImportClicked()
-        }?.let { add(it) }
+        })
+    }
 
-        Setting.category(R.string.prefs_category_about)
-            ?.let { add(it) }
-        Setting.button(
+    private fun MutableList<Setting>.addAboutSettings() {
+        add(Setting.category(R.string.prefs_category_about))
+        add(Setting.button(
             string(R.string.prefs_version_title),
             rightDesc = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
         ) {
             onVersionClicked()
-        }?.let { add(it) }
-        val latestVer = sCaches.getString("fork_latest_version", "")
-        Setting.button(
+        })
+        add(Setting.button(
             R.string.prefs_check_update_title,
-            rightDesc = if (!latestVer.isNullOrEmpty()) R.string.found_update else null
+            rightDesc = if (ReleaseUpdateChecker.hasCachedUpdate()) R.string.found_update else null
         ) {
             checkUpdate(dialog = true, force = true)
-        }?.let { add(it) }
-        Setting.button(
+        })
+        add(Setting.button(
             R.string.prefs_author_title,
         ) {
             onAuthorClicked()
-        }?.let { add(it) }
-        Setting.button(
+        })
+        add(Setting.button(
             R.string.prefs_tg_channel_title,
         ) {
             onTGChannelClicked()
-        }?.let { add(it) }
+        })
     }
 
     private fun scanLocalCovers() {
@@ -577,29 +593,6 @@ class SettingPack {
         }
     }
 
-    private fun showHookStatus() {
-        AlertDialog.Builder(activity, themeIdForDialog)
-            .setTitle(string(R.string.prefs_hook_status_title))
-            .setMessage(HookReporter.summary())
-            .setPositiveButton(android.R.string.ok) { _, _ -> }
-            .show()
-    }
-
-    private fun onLogLevelClicked() {
-        val levels = arrayOf(Log.LEVEL_WARN, Log.LEVEL_NORMAL, Log.LEVEL_FULL)
-        val labels = levels.map { Log.levelName(it) }.toTypedArray()
-        val current = levels.indexOf(sPrefs.getInt("log_level", Log.LEVEL_NORMAL)).coerceAtLeast(0)
-        AlertDialog.Builder(activity, themeIdForDialog)
-            .setTitle(string(R.string.prefs_log_level_title))
-            .setSingleChoiceItems(labels, current) { dialog, which ->
-                sPrefs.edit { putInt("log_level", levels[which]) }
-                Log.refresh()
-                dialog.dismiss()
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-    }
-
     private fun onPurifyHomeTopTabClicked() {
         val key = HomeTopTabHook.PREF_HIDDEN_TABS
         val checkedTabIds = sPrefs.getStringSet(key, null).orEmpty()
@@ -681,143 +674,8 @@ class SettingPack {
         }
     }
 
-    private fun onShareAdCgiClicked() {
-        val host = activity ?: return
-        val file = AdCgiDump.latestSession()
-        if (file == null || !file.isFile || file.length() == 0L) {
-            BannerTips.failed(R.string.ad_cgi_not_found)
-            return
-        }
-        shareDiagnosticFile(
-            host, file, "ad_cgi.txt", "text/plain",
-            R.string.prefs_share_ad_cgi_title, R.string.ad_cgi_share_failed,
-        )
-    }
-
-    private fun onShareLogClicked() {
-        val host = activity ?: return
-        val current = FileLog.currentFile
-        val previous = FileLog.previousFile
-        if (!current.isFile && !previous.isFile) {
-            BannerTips.failed(R.string.not_found_log_file)
-            return
-        }
-
-        AlertDialog.Builder(host, themeIdForDialog)
-            .setTitle(string(R.string.prefs_share_log_title))
-            .setItems(arrayOf(current.name, string(R.string.old_log_item, previous.name))) { _, which ->
-                val selected = if (which == 0) current else previous
-                if (!selected.isFile) {
-                    BannerTips.failed(R.string.log_file_not_exist)
-                    return@setItems
-                }
-                shareDiagnosticFile(
-                    host, selected, current.name, "text/plain",
-                    R.string.prefs_share_log_title, R.string.log_share_failed,
-                )
-            }
-            .show()
-    }
-
-    private fun shareDiagnosticFile(
-        host: Activity,
-        source: File,
-        fileName: String,
-        mimeType: String,
-        title: Int,
-        failure: Int,
-    ) {
-        runCatching {
-            // QQ 音乐的 FileProvider 用此路径映射自己的广告 SDK 缓存目录。
-            val target = File(host.cacheDir, "com_qq_e_download/$fileName")
-            target.parentFile?.mkdirs()
-            source.copyTo(target, overwrite = true)
-            val uri = "content://${host.packageName}.fileprovider/gdt_sdk_download_path2/$fileName".toUri()
-            val intent = Intent(Intent.ACTION_SEND).apply {
-                putExtra(Intent.EXTRA_STREAM, uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                setDataAndType(uri, mimeType)
-            }
-            host.startActivity(Intent.createChooser(intent, string(title)))
-        }.onFailure {
-            Log.e("分享诊断文件失败：${it.message}")
-            BannerTips.failed(failure)
-        }
-    }
-
-    fun checkUpdate(dialog: Boolean, force: Boolean = false) = mainScope.launch(Dispatchers.IO) {
-        val lastCheckTime = sCaches.getLong("fork_last_check_update_time", 0L)
-        if (!force && System.currentTimeMillis() - lastCheckTime < 10 * 60 * 1000)
-            return@launch
-        val jsonArray = runCatching {
-            val source = URL(string(R.string.releases_url))
-            val response = readGitHubRelease(source) { connection ->
-                check(connection.responseCode == HttpURLConnection.HTTP_OK) {
-                    "HTTP ${connection.responseCode}"
-                }
-                connection.inputStream.bufferedReader().use { it.readText() }
-            }
-            JSONArray(response)
-        }.recoverCatching {
-            Log.w("GitHub Releases API 请求失败：${it.message}")
-            val latest = URL(string(R.string.latest_release_url))
-            readGitHubRelease(latest) { connection ->
-                connection.instanceFollowRedirects = false
-                val location = connection.getHeaderField("Location")
-                val tag = location?.let { target ->
-                    val uri = URL(latest, target)
-                    uri.path.removePrefix("/xiangfa-test/QMHelper/releases/tag/")
-                        .takeIf {
-                            uri.host == latest.host &&
-                                uri.path.startsWith("/xiangfa-test/QMHelper/releases/tag/") &&
-                                parseReleaseVersion(it.removePrefix("v")) != null
-                        }
-                }
-                checkNotNull(tag) { "GitHub 最新发布跳转不可用（HTTP ${connection.responseCode}）" }
-                JSONArray().put(org.json.JSONObject().put("tag_name", tag))
-            }
-        }.getOrElse {
-            Log.w(it.message ?: "检查更新失败")
-            if (dialog) BannerTips.error(R.string.check_update_failed)
-            return@launch
-        }
-        sCaches.edit { putLong("fork_last_check_update_time", System.currentTimeMillis()) }
-        var latestVer = ""
-        var latestVerTag = ""
-        var changelog = ""
-        for (result in jsonArray) {
-            if (result.optBoolean("draft") || result.optBoolean("prerelease")) continue
-            val tagName = result.optString("tag_name")
-            val version = tagName.removePrefix("v")
-            val latest = parseReleaseVersion(version) ?: continue
-            val current = parseReleaseVersion(BuildConfig.VERSION_NAME) ?: break
-            if (compareValuesBy(latest, current, { it.first }, { it.second }, { it.third }) > 0) {
-                latestVer = version
-                latestVerTag = tagName
-                changelog = result.optString("body").substringAfterLast("更新日志").trim()
-                break
-            }
-        }
-        if (latestVer.isNotEmpty()) {
-            sCaches.edit { putString("fork_latest_version", latestVer) }
-            if (!dialog) return@launch
-            withContext(Dispatchers.Main) {
-                activity?.showMessageDialog(
-                    string(R.string.found_update_with_version, latestVer),
-                    changelog,
-                    string(R.string.update_now),
-                    string(R.string.i_know)
-                ) {
-                    val uri = string(R.string.update_url, latestVerTag).toUri()
-                    activity?.startActivity(Intent(Intent.ACTION_VIEW, uri))
-                }
-            }
-        } else {
-            sCaches.edit { remove("fork_latest_version") }
-            if (!dialog) return@launch
-            BannerTips.success(R.string.no_update)
-        }
-    }
+    fun checkUpdate(dialog: Boolean, force: Boolean = false) =
+        ReleaseUpdateChecker.check(dialog, force) { activity }
 
     private fun onVersionClicked() {
         if (sPrefs.getBoolean("hidden", false)) return
@@ -828,24 +686,6 @@ class SettingPack {
         } else if (clickCounter >= 4) {
             BannerTips.success(string(R.string.hidden_remain_click_count, 7 - clickCounter))
         }
-    }
-
-    private inline fun <T> readGitHubRelease(url: URL, read: (HttpURLConnection) -> T): T {
-        val request = url.openConnection() as HttpURLConnection
-        return try {
-            request.connectTimeout = 8_000
-            request.readTimeout = 8_000
-            request.setRequestProperty("User-Agent", "QMHelper/${BuildConfig.VERSION_NAME}")
-            read(request)
-        } finally {
-            request.disconnect()
-        }
-    }
-
-    private fun parseReleaseVersion(version: String): Triple<Int, Int, Int>? {
-        val parts = version.split('.').map { it.toIntOrNull() ?: return null }
-        if (parts.size != 3 || parts.any { it < 0 }) return null
-        return Triple(parts[0], parts[1], parts[2])
     }
 
     private fun onAuthorClicked() = showLinks(

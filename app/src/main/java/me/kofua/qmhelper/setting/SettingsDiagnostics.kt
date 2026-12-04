@@ -1,0 +1,108 @@
+package me.kofua.qmhelper.setting
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import me.kofua.qmhelper.R
+import me.kofua.qmhelper.hook.HookReporter
+import me.kofua.qmhelper.utils.AdCgiDump
+import me.kofua.qmhelper.utils.BannerTips
+import me.kofua.qmhelper.utils.FileLog
+import me.kofua.qmhelper.utils.Log
+import me.kofua.qmhelper.utils.edit
+import me.kofua.qmhelper.utils.sPrefs
+import me.kofua.qmhelper.utils.string
+import me.kofua.qmhelper.utils.themeIdForDialog
+import me.kofua.qmhelper.utils.toUri
+import java.io.File
+
+internal class SettingsDiagnostics(private val currentActivity: () -> Activity?) {
+    private val activity get() = currentActivity()
+
+    fun showHookStatus() {
+        AlertDialog.Builder(activity, themeIdForDialog)
+            .setTitle(string(R.string.prefs_hook_status_title))
+            .setMessage(HookReporter.summary())
+            .setPositiveButton(android.R.string.ok) { _, _ -> }
+            .show()
+    }
+
+    fun showLogLevel() {
+        val levels = arrayOf(Log.LEVEL_WARN, Log.LEVEL_NORMAL, Log.LEVEL_FULL)
+        val labels = levels.map { Log.levelName(it) }.toTypedArray()
+        val current = levels.indexOf(sPrefs.getInt("log_level", Log.LEVEL_NORMAL)).coerceAtLeast(0)
+        AlertDialog.Builder(activity, themeIdForDialog)
+            .setTitle(string(R.string.prefs_log_level_title))
+            .setSingleChoiceItems(labels, current) { dialog, which ->
+                sPrefs.edit { putInt("log_level", levels[which]) }
+                Log.refresh()
+                dialog.dismiss()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    fun shareAdCgi() {
+        val host = activity ?: return
+        val file = AdCgiDump.latestSession()
+        if (file == null || !file.isFile || file.length() == 0L) {
+            BannerTips.failed(R.string.ad_cgi_not_found)
+            return
+        }
+        shareDiagnosticFile(
+            host, file, "ad_cgi.txt", "text/plain",
+            R.string.prefs_share_ad_cgi_title, R.string.ad_cgi_share_failed,
+        )
+    }
+
+    fun shareLog() {
+        val host = activity ?: return
+        val current = FileLog.currentFile
+        val previous = FileLog.previousFile
+        if (!current.isFile && !previous.isFile) {
+            BannerTips.failed(R.string.not_found_log_file)
+            return
+        }
+
+        AlertDialog.Builder(host, themeIdForDialog)
+            .setTitle(string(R.string.prefs_share_log_title))
+            .setItems(arrayOf(current.name, string(R.string.old_log_item, previous.name))) { _, which ->
+                val selected = if (which == 0) current else previous
+                if (!selected.isFile) {
+                    BannerTips.failed(R.string.log_file_not_exist)
+                    return@setItems
+                }
+                shareDiagnosticFile(
+                    host, selected, current.name, "text/plain",
+                    R.string.prefs_share_log_title, R.string.log_share_failed,
+                )
+            }
+            .show()
+    }
+
+    private fun shareDiagnosticFile(
+        host: Activity,
+        source: File,
+        fileName: String,
+        mimeType: String,
+        title: Int,
+        failure: Int,
+    ) {
+        runCatching {
+            // QQ 音乐的 FileProvider 用此路径映射自己的广告 SDK 缓存目录。
+            val target = File(host.cacheDir, "com_qq_e_download/$fileName")
+            target.parentFile?.mkdirs()
+            source.copyTo(target, overwrite = true)
+            val uri = "content://${host.packageName}.fileprovider/gdt_sdk_download_path2/$fileName".toUri()
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                setDataAndType(uri, mimeType)
+            }
+            host.startActivity(Intent.createChooser(intent, string(title)))
+        }.onFailure {
+            Log.e("分享诊断文件失败：${it.message}")
+            BannerTips.failed(failure)
+        }
+    }
+}
