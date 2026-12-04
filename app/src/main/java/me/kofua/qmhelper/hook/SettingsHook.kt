@@ -373,7 +373,7 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
     // ------------------------------------------------------------------ 打开设置面板
 
     private fun openModuleSettings() {
-        val activity = HookEnv.currentActivity ?: (currentApplication() as? Activity)
+        val activity = HookEnv.currentActivity
         if (activity == null) {
             BannerTips.error(R.string.jump_failed)
             return

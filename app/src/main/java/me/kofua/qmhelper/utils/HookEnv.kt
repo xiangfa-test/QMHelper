@@ -9,21 +9,7 @@ import android.os.Looper
 import io.github.libxposed.api.XposedModule
 import java.lang.ref.WeakReference
 
-/**
- * 单进程内共享的运行时状态。
- *
- * 老 API（de.robv.android.xposed）是"静态桥"：XposedBridge / AndroidAppHelper 到处能用，
- * 不需要谁把框架对象传给你。现代 libxposed（API 101/102）换成了**模块实例**模型：
- * 框架构造 `XposedModule` 的子类、注入接口，然后回调 `onModuleLoaded` / `onPackageLoaded` /
- * `onPackageReady`。所以过去那些"全局量"必须自己收拢成一个容器 —— 就是这里。
- *
- * 收拢的东西：
- *  - [module]：框架给的本模块实例，hook / log / getModuleApplicationInfo 都从它走
- *  - [classLoader]：宿主（Q音）的 classloader
- *  - [appContext]：宿主 Application 的 context（**不能**再用 AndroidAppHelper 了）
- *  - [moduleApkPath] / [moduleApplicationInfo]：本模块 APK 的路径与信息（资源、so 都靠它）
- *  - [moduleResources]：本模块 APK 里的字符串/数组，在宿主进程里也要能读
- */
+/** 单个宿主进程中的 libxposed 模块实例、应用上下文和模块资源。 */
 object HookEnv {
 
     const val TAG = "QMHelper"
@@ -38,7 +24,7 @@ object HookEnv {
 
     /** 宿主进程的 Application context。 */
     @Volatile
-    var appContext: Context? = null
+    var appContext: Application? = null
 
     /** 本模块 APK 里的 Resources（可以读本模块的 string-array / drawable）。 */
     @Volatile
@@ -68,34 +54,17 @@ object HookEnv {
         activityRef = WeakReference(activity)
     }
 
-    /**
-     * 挂载框架给的模块实例。
-     *
-     * 必须在装任何 hook 之前调用 —— 后面所有 hook 都要走 `module.hook(...)`。
-     */
-    fun attach(instance: XposedModule, process: String? = null) {
+    fun attach(instance: XposedModule, process: String) {
         module = instance
-        if (!process.isNullOrBlank()) processName = process
-        if (processName.isEmpty()) processName = readProcessName()
-        moduleApplicationInfo = runCatching { instance.moduleApplicationInfo }.getOrNull()
-        moduleApkPath = moduleApplicationInfo?.sourceDir ?: moduleApplicationInfo?.publicSourceDir ?: ""
+        processName = process
+        val info = instance.moduleApplicationInfo
+        moduleApplicationInfo = info
+        moduleApkPath = info.sourceDir ?: info.publicSourceDir.orEmpty()
     }
 
-    private fun readProcessName(): String = runCatching {
-        java.io.File("/proc/self/cmdline").readBytes()
-            .takeWhile { it != 0.toByte() }
-            .toByteArray()
-            .toString(Charsets.UTF_8)
-    }.getOrDefault("")
-
-    /**
-     * 把本模块 APK 的资源挂到宿主进程里。
-     *
-     * 老 API 那个 `XModuleResources.createInstance(modulePath, null)` 在现代 API 里没有对应物，
-     * 所以自己用隐藏 API `AssetManager#addAssetPath` 拼一个 Resources 出来。
-     */
+    /** 为宿主进程提供独立的模块资源实例。 */
     fun loadModuleResources(context: Context): Resources? = runCatching {
-        val path = moduleApkPath.ifEmpty { context.packageCodePath }
+        val path = moduleApkPath.ifEmpty { return null }
         val assets = AssetManager::class.java.getDeclaredConstructor().newInstance()
         AssetManager::class.java
             .getDeclaredMethod("addAssetPath", String::class.java)
@@ -107,15 +76,12 @@ object HookEnv {
         log(android.util.Log.WARN, TAG, "载入模块资源失败: ${it.message}", it)
     }.getOrNull()
 
-    val xposed: XposedModule
-        get() = module ?: throw IllegalStateException("XposedModule 尚未挂载")
-
     fun log(priority: Int, message: String) = log(priority, TAG, message, null)
 
     /**
      * 统一日志出口。
      *
-     * 优先走框架的 [XposedInterface.log]（会进 LSPosed 的模块日志，跟 logcat 都看得到），
+     * 优先走框架的 [XposedModule.log]（会进 LSPosed 的模块日志，跟 logcat 都看得到），
      * 框架还没挂上时退回 android.util.Log。
      */
     fun log(priority: Int, tag: String?, message: String, tr: Throwable? = null) {
@@ -130,28 +96,10 @@ object HookEnv {
     }
 }
 
-/**
- * 宿主进程里拿当前 Application。
- *
- * 老 API 的 `AndroidAppHelper.currentApplication()` 现代 API 不再提供，这里按
- * `ActivityThread.currentApplication()` 取；那条路取不到时退回 hook 里捕获的 [HookEnv.appContext]。
- */
-fun currentApplication(): Application? {
-    (HookEnv.appContext as? Application)?.let { return it }
-    runCatching {
+fun currentApplication(): Application? =
+    HookEnv.appContext ?: runCatching {
         val activityThread = Class.forName("android.app.ActivityThread")
-        val current = activityThread.getMethod("currentApplication").invoke(null)
-        (current as? Application)
-    }.onFailure {
-        HookEnv.log(android.util.Log.DEBUG, HookEnv.TAG, "ActivityThread#currentApplication 失败: ${it.message}")
-    }
-    return runCatching {
-        val activityThread = Class.forName("android.app.ActivityThread")
-        val thread = activityThread.getMethod("currentActivityThread").invoke(null)
-        val application = activityThread.getMethod("getApplication").invoke(thread)
-        application as? Application
-    }.getOrNull() ?: HookEnv.appContext as? Application
-}
+        activityThread.getMethod("currentApplication").invoke(null) as? Application
+    }.getOrNull()
 
-/** 是不是主线程 —— 有些 hook 必须回到主线程再动 UI。 */
 fun isMainThread(): Boolean = Looper.myLooper() == Looper.getMainLooper()

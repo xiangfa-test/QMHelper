@@ -364,16 +364,6 @@ internal class HookInfoDiscovery(
                     ?.let { dexHelper.decodeMethodIndex(it) }?.declaringClass?.name
                 ?: return@clazz
         }
-        authAgent = AuthAgent().apply {
-            val startActionActivityMethod = dexHelper.findMethodUsingString(
-                "LOGIN_CHECK_SDK"
-            ).firstOrNull()?.let { dexHelper.decodeMethodIndex(it) } ?: return@apply
-            clazz = clazz { name = startActionActivityMethod.declaringClass.name }
-            startActionActivity = method {
-                name = startActionActivityMethod.name
-                paramTypes = startActionActivityMethod.paramTypes
-            }
-        }
     }
 
     private fun HookInfo.resolveResponsesAndDownloads() {

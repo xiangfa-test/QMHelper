@@ -154,8 +154,6 @@ class AppStarterActivity : ClassInfo() {
     var showMessageDialog: Method = defMethod
 }
 
-class AuthAgent(var startActionActivity: Method = defMethod) : ClassInfo()
-
 class JsonRespParser(var parseModuleItem: Method = defMethod) : ClassInfo()
 
 class Gson : ClassInfo() {
@@ -254,7 +252,6 @@ class HookInfo : Serializable {
     var spManager: SpManager = SpManager()
     var appStarterActivity: AppStarterActivity = AppStarterActivity()
     var modeFragment: Class = defClazz
-    var authAgent: AuthAgent = AuthAgent()
     var jsonRespParser: JsonRespParser = JsonRespParser()
     var gson: Gson = Gson()
     var uiModeManager: UiModeManager = UiModeManager()

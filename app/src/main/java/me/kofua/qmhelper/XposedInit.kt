@@ -2,9 +2,9 @@ package me.kofua.qmhelper
 
 import android.app.Application
 import android.app.Instrumentation
-import android.content.res.Resources
 import android.os.Build
 import android.os.SystemClock
+import androidx.annotation.RequiresApi
 import io.github.libxposed.api.XposedModule
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -14,32 +14,15 @@ import io.github.libxposed.api.XposedModuleInterface.PackageReadyParam
 import me.kofua.qmhelper.hook.*
 import me.kofua.qmhelper.hook.HookStatus
 import me.kofua.qmhelper.utils.*
-import java.util.concurrent.atomic.AtomicBoolean
 
 const val TARGET_PACKAGE = "com.tencent.qqmusic"
 
 val classLoader get() = XposedInit.classLoader
 
-/**
- * 模块入口（现代 libxposed，API 102）。
- *
- * 与上游 1.1.4 那版（`de.robv.android.xposed`）的对应关系：
- *
- * | 老 API                                   | 现在                                        |
- * | ---------------------------------------- | ------------------------------------------- |
- * | `assets/xposed_init` 里写入口类          | `META-INF/xposed/java_init.list`            |
- * | `IXposedHookZygoteInit#initZygote`       | **没有了**（zygote 注入已取消）             |
- * | `IXposedHookLoadPackage#handleLoadPackage` | `onPackageLoaded` / `onPackageReady`      |
- * | `XModuleResources.createInstance`        | 自己用 `AssetManager#addAssetPath` 拼       |
- * | `AndroidAppHelper.currentApplication()`  | `HookEnv.appContext`（在 onCreate 前拿到）  |
- *
- * 注入时机没变：仍然是"Application 即将创建"这一步落 hook，所以宿主侧的行为、初始化
- * 顺序都和以前一致（对 Q音 这种带 Tinker + Cyclone 的重型 App 很重要 —— 太早 hook 会把
- * 它的初始化顺序打乱，启动直接崩）。
- */
+/** libxposed API 102 模块入口。 */
 class XposedInit : XposedModule() {
 
-    private val prepared = AtomicBoolean(false)
+    private var tinkerApplicationClass: Class<*>? = null
 
     override fun onModuleLoaded(param: ModuleLoadedParam) {
         HookEnv.attach(this, param.processName)
@@ -47,37 +30,20 @@ class XposedInit : XposedModule() {
         Log.step("模块路径：${HookEnv.moduleApkPath}")
     }
 
-    /** 包的默认 classloader 出现时触发（老 Android 上先于 onPackageReady）。 */
-    // libxposed 的 PackageLoadedParam#defaultClassLoader 被 lint 误判成 SDK 29 的 API，这里显式放行
-    @android.annotation.SuppressLint("NewApi")
+    @RequiresApi(Build.VERSION_CODES.Q)
     override fun onPackageLoaded(param: PackageLoadedParam) {
-        if (param.packageName != TARGET_PACKAGE) return
-        HookEnv.attach(this, HookEnv.processName)
-        prepare(param.defaultClassLoader, param.packageName)
+        if (param.packageName == TARGET_PACKAGE) disableTinker(param.defaultClassLoader)
     }
 
-    /** 真正可以工作的时间点：classloader 就绪、Application 还没创建。 */
     override fun onPackageReady(param: PackageReadyParam) {
         if (param.packageName != TARGET_PACKAGE) return
-        HookEnv.attach(this, HookEnv.processName)
-        prepare(param.classLoader, param.packageName)
-    }
-
-    private fun prepare(packageClassLoader: ClassLoader, packageName: String) {
-        if (!prepared.compareAndSet(false, true)) return
-        HookEnv.classLoader = packageClassLoader
-        disableTinker()
+        HookEnv.classLoader = param.classLoader
+        disableTinker(param.classLoader)
         installActivityTracker()
-        installApplicationHook(packageName)
+        installApplicationHook(param.packageName)
     }
 
-    /**
-     * 挂在 `Instrumentation#callApplicationOnCreate` 上 —— 等价于老 API 的
-     * "handleLoadPackage 之后、Application.onCreate 之前"。
-     *
-     * 这里只捕获 Context / 载资源 / 装 hook，**不动任何 Q音 的类**（除了 Tinker 那个必须
-     * 提前关掉的开关），避免把宿主的初始化顺序打乱。
-     */
+    /** 在宿主 Application.onCreate 前获取 Context 并安装对应进程的 Hook。 */
     private fun installApplicationHook(packageName: String) = try {
         Instrumentation::class.java.hookBeforeMethod(
             "callApplicationOnCreate",
@@ -104,7 +70,7 @@ class XposedInit : XposedModule() {
                 HostProfile.hostVersionName = hostVersionName
 
                 Log.step("QQMusic process launched ...")
-                Log.done("QMHelper version: ${BuildConfig.VERSION_NAME}(${BuildConfig.VERSION_CODE}) from ${HookEnv.moduleApkPath}${if (isBuiltIn) " (BuiltIn)" else ""}")
+                Log.done("QMHelper version: ${BuildConfig.VERSION_NAME}(${BuildConfig.VERSION_CODE}) from ${HookEnv.moduleApkPath}")
                 if (Log.level >= Log.LEVEL_FULL) {
                     runCatching {
                         val apk = java.io.File(HookEnv.moduleApkPath)
@@ -172,9 +138,6 @@ class XposedInit : XposedModule() {
         val debugHooks = if (BuildConfig.DEBUG && sPrefs.getBoolean("enable_debug_hooks", false)) {
             listOf(SSLHook, DebugHook)
         } else listOf()
-        val buildInHooks = if (isBuiltIn) {
-            listOf(WebLoginHook)
-        } else listOf()
         val normalHooks = listOf(
             SettingsHook,
             SplashHook,
@@ -200,7 +163,6 @@ class XposedInit : XposedModule() {
         )
         return buildList {
             addAll(debugHooks)
-            addAll(buildInHooks)
             addAll(normalHooks)
         }
     }
@@ -238,32 +200,22 @@ class XposedInit : XposedModule() {
         }
     }
 
-    /**
-     * 关掉 Tinker 的热修复加载器。
-     *
-     * `TinkerApplication#<init>(int tinkerFlags, ...)`：把第一个参数（tinkerFlags）改成 0，
-     * Tinker 就不再尝试加载 patch dex —— 否则我们 hook 到的类可能是补丁里的，行为不可预期。
-     * 这段和上游一致，只是老 API 的 `hookAllConstructors` 换成了新 shim 的同名函数。
-     */
-    private fun disableTinker() {
+    /** 在创建 Application 前禁用 Tinker 补丁 Dex，确保定位使用宿主 APK 的代码。 */
+    private fun disableTinker(loader: ClassLoader) {
         runCatching {
-            "com.tencent.tinker.loader.app.TinkerApplication".from(classLoader)
-                ?.hookBeforeAllConstructors { param ->
-                    if (param.args.isNotEmpty()) param.args[0] = 0
-                }
+            val type = "com.tencent.tinker.loader.app.TinkerApplication".from(loader)
+                ?: return
+            if (type === tinkerApplicationClass) return
+            val handles = type.hookBeforeAllConstructors { call ->
+                if (call.args.isNotEmpty()) call.args[0] = 0
+            }
+            if (handles.any { it != null }) tinkerApplicationClass = type
         }.onFailure {
-            Log.step("禁用 Tinker 失败（可能没有 Tinker）：${it.message}")
+            Log.step("禁用 Tinker 失败：${it.message}")
         }
     }
 
     companion object {
-        /** 本模块 APK 的路径（老的 `modulePath`）。 */
-        val modulePath: String get() = HookEnv.moduleApkPath
-
-        /** 本模块 APK 的 Resources（老的 `moduleRes`）。 */
-        val moduleRes: Resources get() = HookEnv.moduleResources
-            ?: throw IllegalStateException("模块资源尚未载入")
-
         /** 宿主的 classloader。 */
         val classLoader: ClassLoader get() = HookEnv.classLoader
             ?: throw IllegalStateException("宿主 classloader 尚未就绪")

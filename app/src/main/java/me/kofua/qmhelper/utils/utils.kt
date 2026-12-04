@@ -4,23 +4,17 @@ package me.kofua.qmhelper.utils
 
 import android.annotation.SuppressLint
 import android.content.*
-import android.content.pm.PackageManager
-import android.content.pm.PackageManager.NameNotFoundException
 import android.net.Uri
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.DocumentsContract
-import android.util.Base64
 import androidx.annotation.ArrayRes
 import androidx.annotation.StringRes
 import kotlinx.coroutines.MainScope
-import me.kofua.qmhelper.XposedInit.Companion.modulePath
-import me.kofua.qmhelper.XposedInit.Companion.moduleRes
 import me.kofua.qmhelper.classLoader
 import me.kofua.qmhelper.from
 import me.kofua.qmhelper.hookInfo
-import org.json.JSONObject
 import java.io.File
 import java.lang.ref.WeakReference
 import kotlin.reflect.KProperty
@@ -53,22 +47,16 @@ fun getPackageVersion(packageName: String) = try {
     "(unknown)"
 }
 
-/**
- * 宿主（QQ音乐）的 Application context。
- *
- * 老 API 用 `AndroidAppHelper.currentApplication()` —— 现代 API 没有这个入口了，
- * 所以改由 [HookEnv] 在 `Instrumentation#callApplicationOnCreate` 里捕获，
- * 捕获不到再退回 `ActivityThread#currentApplication` 反射。
- */
+/** 宿主 Application 的上下文。 */
 val currentContext: Context by lazy {
     HookEnv.appContext ?: currentApplication() ?: throw IllegalStateException("宿主 Context 尚未就绪")
 }
 
 val hostPackageName: String by lazy { currentContext.packageName }
 
-val isBuiltIn get() = modulePath.endsWith("so") || modulePath.contains("lspatch")
-
 val is64 get() = currentContext.applicationInfo.nativeLibraryDir.contains("64")
+
+private val moduleResources get() = checkNotNull(HookEnv.moduleResources) { "模块资源尚未载入" }
 
 val sPrefs
     get() = currentContext.getSharedPreferences("qmhelper", Context.MODE_MULTI_PROCESS)!!
@@ -88,15 +76,15 @@ fun Any?.reflexToString() = this?.javaClass?.declaredFields?.joinToString {
 
 fun string(@StringRes resId: Int) = currentContext.runCatchingOrNull {
     getString(resId)
-} ?: moduleRes.getString(resId)
+} ?: moduleResources.getString(resId)
 
 fun string(@StringRes resId: Int, vararg args: Any) = currentContext.runCatchingOrNull {
     getString(resId, *args)
-} ?: moduleRes.getString(resId, *args)
+} ?: moduleResources.getString(resId, *args)
 
 fun stringArray(@ArrayRes resId: Int): Array<String> = currentContext.resources.runCatchingOrNull {
     getStringArray(resId)
-} ?: moduleRes.getStringArray(resId)
+} ?: moduleResources.getStringArray(resId)
 
 val qmSp by lazy {
     hookInfo.spManager.clazz.from(classLoader)
@@ -157,31 +145,4 @@ inline fun <C : CharSequence, R> C?.ifNotEmpty(action: (text: C) -> R) =
 
 fun String.toUri(): Uri = Uri.parse(this)
 
-fun Context.addModuleAssets() = assets.callMethod("addAssetPath", modulePath)
-
-fun isPackageInstalled(packageName: String) = try {
-    systemContext.packageManager.getPackageInfo(packageName, 0)
-    true
-} catch (_: NameNotFoundException) {
-    false
-}
-
-fun isFakeSigEnabledFor(packageName: String): Boolean {
-    try {
-        val metaData = systemContext.packageManager
-            .getApplicationInfo(packageName, PackageManager.GET_META_DATA)
-            .metaData
-        val encoded = metaData.getString("lspatch")
-        if (encoded != null) {
-            val json = Base64.decode(encoded, Base64.DEFAULT).toString(Charsets.UTF_8)
-            val patchConfig = JSONObject(json)
-            val sigBypassLevel = patchConfig.optInt("sigBypassLevel", -1)
-            val lspVerCode = patchConfig.optJSONObject("lspConfig")
-                ?.optInt("VERSION_CODE", -1) ?: -1
-            if (sigBypassLevel >= 1 && lspVerCode >= 339)
-                return true
-        }
-    } catch (_: Throwable) {
-    }
-    return false
-}
+fun Context.addModuleAssets() = assets.callMethod("addAssetPath", HookEnv.moduleApkPath)
