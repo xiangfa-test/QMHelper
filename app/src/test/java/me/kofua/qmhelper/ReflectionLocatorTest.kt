@@ -2,15 +2,13 @@ package me.kofua.qmhelper
 
 import me.kofua.qmhelper.utils.findConstructorOrNull
 import me.kofua.qmhelper.utils.findMethodExactOrNull
-import me.kofua.qmhelper.utils.methodsNamed
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 定位层（`utils/xposed.kt`）的参数匹配与重载选择。
+ * 定位层（`utils/Reflection.kt`）的参数匹配与重载选择。
  *
  * 宿主升级后最常见的失效形态就是「方法签名对不上」，这里把匹配规则钉死。
  */
@@ -97,12 +95,5 @@ class ReflectionLocatorTest {
     @Test
     fun `构造器不存在返回 null`() {
         assertNull(findConstructorOrNull(clazz, Long::class.java, Long::class.java))
-    }
-
-    @Test
-    fun `methodsNamed 能收集同名重载`() {
-        val methods = clazz.methodsNamed("overloaded")
-        assertEquals(3, methods.size)
-        assertTrue(methods.all { it.isAccessible })
     }
 }

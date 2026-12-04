@@ -209,7 +209,7 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
         if (drawerPack.refresh.name.isNotEmpty()) {
             val drawerOwner = drawerClass
             val refresh = host.methodOf(drawerOwner, drawerPack.refresh)
-            if (host.hookAfter(refresh) { param -> injectDrawerEntry(param.thisObject) }) count++
+            if (host.hookAfter(refresh) { param -> param.thisObject?.let(::injectDrawerEntry) }) count++
         }
 
         // 首次读取有时早于刷新。共用方法的兜底也只处理「更多」包。
@@ -219,7 +219,7 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
         basePackClass.from(classLoader)?.declaredMethods?.firstOrNull {
             it.parameterTypes.isEmpty() && List::class.java.isAssignableFrom(it.returnType)
         }?.let { getSettings ->
-            if (host.hookAfter(getSettings) { param -> injectDrawerEntry(param.thisObject) }) count++
+            if (host.hookAfter(getSettings) { param -> param.thisObject?.let(::injectDrawerEntry) }) count++
         }
         return count
     }
@@ -326,9 +326,9 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
             val owner = hookInfo.personalEntryView.clazz.from(classLoader)
             if (host.hookAfter(host.methodOf(owner, hookInfo.personalEntryView.update)) { param ->
                     runCatchingOrNull {
-                        (param.thisObject.getObjectFieldOrNull(hookInfo.personalEntryView.rightDescView.name) as? TextView)
+                        (param.thisObject?.getObjectFieldOrNull(hookInfo.personalEntryView.rightDescView.name) as? TextView)
                             ?.text = ""
-                        (param.thisObject.getObjectFieldOrNull(hookInfo.personalEntryView.redDotView.name) as? View)
+                        (param.thisObject?.getObjectFieldOrNull(hookInfo.personalEntryView.redDotView.name) as? View)
                             ?.visibility = View.GONE
                     }
                 }
@@ -339,7 +339,7 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
             val owner = hookInfo.settingFragment.clazz.from(classLoader)
             if (host.hookBefore(host.methodOf(owner, hookInfo.settingFragment.resume)) { param ->
                     runCatchingOrNull {
-                        (param.thisObject.getObjectFieldOrNull(hookInfo.settingFragment.settingList.name) as? List<*>)
+                        (param.thisObject?.getObjectFieldOrNull(hookInfo.settingFragment.settingList.name) as? List<*>)
                             ?.forEach { entry -> entry?.setObjectField(hookInfo.setting.redDotListener.name, null) }
                     }
                 }

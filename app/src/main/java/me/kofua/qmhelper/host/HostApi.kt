@@ -3,10 +3,10 @@ package me.kofua.qmhelper.host
 import me.kofua.qmhelper.hook.BaseHook
 import me.kofua.qmhelper.hook.HookReporter
 import me.kofua.qmhelper.hook.HookStatus
-import me.kofua.qmhelper.utils.Hooker
+import me.kofua.qmhelper.utils.HookCallback
 import me.kofua.qmhelper.utils.Log
-import me.kofua.qmhelper.utils.Replacer
-import me.kofua.qmhelper.utils.hookAllConstructors
+import me.kofua.qmhelper.utils.ResultReplacement
+import me.kofua.qmhelper.utils.hookBeforeAllConstructors
 import me.kofua.qmhelper.utils.hookBefore
 import me.kofua.qmhelper.utils.hookAfter
 import me.kofua.qmhelper.utils.replace
@@ -27,7 +27,7 @@ class HostApi(val classLoader: ClassLoader?) {
     fun method(locator: MethodLocator): Method? = this.locator.method(locator)
 
     /** 前置 hook；成功返回 true。 */
-    fun hookBefore(locator: MethodLocator, hooker: Hooker): Boolean {
+    fun hookBefore(locator: MethodLocator, hooker: HookCallback): Boolean {
         val method = method(locator) ?: return false
         return runCatching { method.hookBefore(hooker) != null }
             .onFailure { Log.w("HostApi：hookBefore ${locator.describe()} 失败 ${it.message}") }
@@ -35,7 +35,7 @@ class HostApi(val classLoader: ClassLoader?) {
     }
 
     /** 后置 hook；成功返回 true。 */
-    fun hookAfter(locator: MethodLocator, hooker: Hooker): Boolean {
+    fun hookAfter(locator: MethodLocator, hooker: HookCallback): Boolean {
         val method = method(locator) ?: return false
         return runCatching { method.hookAfter(hooker) != null }
             .onFailure { Log.w("HostApi：hookAfter ${locator.describe()} 失败 ${it.message}") }
@@ -43,7 +43,7 @@ class HostApi(val classLoader: ClassLoader?) {
     }
 
     /** 直接替换方法返回值；成功返回 true。 */
-    fun replace(locator: MethodLocator, replacer: Replacer): Boolean {
+    fun replace(locator: MethodLocator, replacer: ResultReplacement): Boolean {
         val method = method(locator) ?: return false
         return runCatching { method.replace(replacer) != null }
             .onFailure { Log.w("HostApi：replace ${locator.describe()} 失败 ${it.message}") }
@@ -51,10 +51,10 @@ class HostApi(val classLoader: ClassLoader?) {
     }
 
     /** 给某个类的所有构造器装前置 hook；返回装上的数量。 */
-    fun hookAllConstructors(locator: ClassLocator, hooker: Hooker): Int {
+    fun hookAllConstructors(locator: ClassLocator, hooker: HookCallback): Int {
         val owner = clazz(locator) ?: return 0
         return runCatching {
-            owner.hookAllConstructors(hooker).count { it != null }
+            owner.hookBeforeAllConstructors(hooker).size
         }.onFailure {
             Log.w("HostApi：hookAllConstructors ${locator.anchor} 失败  ${it.message}")
         }.getOrDefault(0)
@@ -63,7 +63,7 @@ class HostApi(val classLoader: ClassLoader?) {
     // ------------------------------------------------------------------ 直接给 Method / Class
 
     /** 前置 hook（已经拿到 Method 的场合，比如 DexKit 解析出来的）。 */
-    fun hookBefore(method: Method?, hooker: Hooker): Boolean {
+    fun hookBefore(method: Method?, hooker: HookCallback): Boolean {
         if (method == null) return false
         return runCatching { method.hookBefore(hooker) != null }
             .onFailure { Log.w("HostApi：hookBefore ${method.name} 失败 ${it.message}") }
@@ -71,7 +71,7 @@ class HostApi(val classLoader: ClassLoader?) {
     }
 
     /** 后置 hook。 */
-    fun hookAfter(method: Method?, hooker: Hooker): Boolean {
+    fun hookAfter(method: Method?, hooker: HookCallback): Boolean {
         if (method == null) return false
         return runCatching { method.hookAfter(hooker) != null }
             .onFailure { Log.w("HostApi：hookAfter ${method.name} 失败 ${it.message}") }
@@ -79,7 +79,7 @@ class HostApi(val classLoader: ClassLoader?) {
     }
 
     /** 直接替换返回值。 */
-    fun replace(method: Method?, replacer: Replacer): Boolean {
+    fun replace(method: Method?, replacer: ResultReplacement): Boolean {
         if (method == null) return false
         return runCatching { method.replace(replacer) != null }
             .onFailure { Log.w("HostApi：replace ${method.name} 失败 ${it.message}") }
@@ -90,7 +90,7 @@ class HostApi(val classLoader: ClassLoader?) {
     fun hookAfterConstructor(
         owner: Class<*>?,
         paramTypes: Array<out Any?>,
-        hooker: Hooker,
+        hooker: HookCallback,
     ): Boolean {
         if (owner == null) return false
         val ctor = runCatching {

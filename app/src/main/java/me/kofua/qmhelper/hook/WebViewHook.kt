@@ -5,13 +5,13 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import me.kofua.qmhelper.BuildConfig
-import me.kofua.qmhelper.XposedInit.Companion.moduleRes
+import me.kofua.qmhelper.utils.HookEnv
 import me.kofua.qmhelper.qmPackage
 import me.kofua.qmhelper.data.method
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.host.HostFeatureHook
-import me.kofua.qmhelper.utils.Hooker
+import me.kofua.qmhelper.utils.HookCallback
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.callMethod
 import me.kofua.qmhelper.utils.hookBefore
@@ -31,7 +31,7 @@ object WebViewHook : HostFeatureHook("WebViewHook") {
 
     private val hookedClient = HashSet<Class<*>>()
 
-    private val hooker: Hooker = { param ->
+    private val hooker: HookCallback = { param ->
         runCatching {
             val url = param.args[1] as? String ?: return@runCatching
             if (isThemePage(url)) {
@@ -53,7 +53,7 @@ object WebViewHook : HostFeatureHook("WebViewHook") {
 
     private val js by lazy {
         runCatchingOrNull {
-            moduleRes.assets.open("xhook.js").use { it.bufferedReader().readText() }
+            HookEnv.moduleResources?.assets?.open("xhook.js")?.use { it.bufferedReader().readText() }
         } ?: ""
     }
 

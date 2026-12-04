@@ -9,7 +9,7 @@ import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.qmPackage
 import me.kofua.qmhelper.utils.AdCgiDump
 import me.kofua.qmhelper.utils.Log
-import me.kofua.qmhelper.utils.MethodHookParam
+import me.kofua.qmhelper.utils.HookCall
 import me.kofua.qmhelper.utils.asSequence
 import me.kofua.qmhelper.utils.fromJson
 import me.kofua.qmhelper.utils.isNotEmpty
@@ -172,7 +172,7 @@ object CgiHook : HostFeatureHook("CgiHook") {
         return AdapterResult.ok(if (installed) 1 else 0)
     }
 
-    private inline fun rewriteData(param: MethodHookParam, path: String, edit: (JSONObject) -> Unit) {
+    private inline fun rewriteData(param: HookCall, path: String, edit: (JSONObject) -> Unit) {
         val response = param.args[2]?.toString() ?: return
         val root = runCatchingOrNull { response.toJSONObject() } ?: return
         val data = root.optJSONObject(path)?.optJSONObject("data") ?: return

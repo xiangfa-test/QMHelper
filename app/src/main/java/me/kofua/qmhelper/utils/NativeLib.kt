@@ -6,14 +6,8 @@ import java.io.File
 import java.util.zip.ZipFile
 
 /**
- * 加载 DexKit 的 native 库 `libdexkit.so`。
- *
- * DexKit 官方示例是 `System.loadLibrary("dexkit")`，在**传统 Xposed** 下能用；
- * 但本模块是现代 API（libxposed）注入到 Q音 进程的，`System.loadLibrary` 只会搜
- * **宿主自己的** nativeLibraryDir 和系统路径，看不到我们模块 APK 里的 so —— 实测报
- * `UnsatisfiedLinkError: nativeInitDexKitByClassLoader`。
- *
- * 所以这里按绝对路径加载，四级兜底，每一级都写日志，出问题时能直接看出走的哪条路。
+ * 加载 DexKit 的原生库。宿主进程的默认搜索路径可能没有模块 APK 的库，
+ * 因此还会按模块的安装路径查找和加载。
  */
 object NativeLib {
 

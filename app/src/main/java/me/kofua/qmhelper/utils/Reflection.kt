@@ -39,27 +39,8 @@ fun Class<*>.findMethod(deep: Boolean = false, condition: (Method) -> Boolean): 
     return null
 }
 
-@PublishedApi
-internal fun Class<*>.methodsNamed(name: String?): List<Method> {
-    if (name == null) return emptyList()
-    val found = LinkedHashMap<String, Method>()
-    var current: Class<*>? = this
-    while (current != null && current != Any::class.java) {
-        for (method in current.declaredMethods) {
-            if (method.name != name) continue
-            val key = method.name + method.parameterTypes.joinToString(",", "(", ")") { it.name }
-            if (found.containsKey(key)) continue
-            method.isAccessible = true
-            found[key] = method
-        }
-        current = current.superclass
-    }
-    return found.values.toList()
-}
-
 /**
- * 参数匹配：既支持 `Class<*>`，也支持类名字符串（`"int"`、`"[B"`、`"java.lang.String"`），
- * 这正是老 `XposedHelpers.findAndHookMethod` 的行为。
+ * 参数匹配：既支持 `Class<*>`，也支持类名字符串（`"int"`、`"[B"`、`"java.lang.String"`）。
  */
 private fun matchesParameter(paramType: Class<*>, spec: Any?): Boolean = when (spec) {
     is Class<*> -> spec == paramType
@@ -140,7 +121,7 @@ inline fun <reified T> Class<*>.findFieldByExactType(): Field? =
 
 fun Class<*>.findFieldByExactType(type: Class<*>): Field? = findFirstFieldByExactTypeOrNull(type)
 
-/** 老 API 的 `Class.newInstance(clazz, *args)`：按参数类型自动挑构造器。 */
+/** 按参数类型自动匹配构造器。 */
 fun Class<*>.new(vararg args: Any?): Any = newInstance(arrayOf(), *args)
 
 /** 显式指定构造器参数类型创建实例。 */
@@ -182,7 +163,7 @@ private fun isCompatible(type: Class<*>, value: Any?): Boolean = when {
 }
 
 // ---------------------------------------------------------------------------
-// 反射工具（老 XposedHelpers 的等价物）
+// 反射读写与调用
 // ---------------------------------------------------------------------------
 
 fun Any.getObjectField(field: String?): Any? = findFieldInHierarchy(javaClass, field).get(this)

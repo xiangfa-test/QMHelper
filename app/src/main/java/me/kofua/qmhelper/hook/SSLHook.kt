@@ -85,8 +85,9 @@ object SSLHook : HostFeatureHook("SSLHook") {
 
         "org.apache.http.conn.scheme.SchemeRegistry".from(classLoader)
             ?.hookBeforeMethod("register", "org.apache.http.conn.scheme.Scheme") { param ->
-                if (param.args[0].callMethodAs<String>("getName") == "https") {
-                    param.args[0] = param.args[0].javaClass.new(
+                val scheme = param.args[0] ?: return@hookBeforeMethod
+                if (scheme.callMethodAs<String>("getName") == "https") {
+                    param.args[0] = scheme.javaClass.new(
                         "https",
                         SSLSocketFactory.getSocketFactory(),
                         443
@@ -134,7 +135,7 @@ object SSLHook : HostFeatureHook("SSLHook") {
                     )
                 }
 
-                param.thisObject.run {
+                param.thisObject?.run {
                     setObjectField("sslcontext", SSLContext.getInstance(algorithm))
                     getObjectField("sslcontext")
                         ?.callMethod("init", keyManagers, trustManagers, random)
@@ -159,22 +160,24 @@ object SSLHook : HostFeatureHook("SSLHook") {
         }
 
         "android.webkit.WebViewClient".from(classLoader)?.run {
-            replaceMethod(
+            findMethodExactOrNull(
+                this,
                 "onReceivedSslError",
                 WebView::class.java,
                 SslErrorHandler::class.java,
                 SslError::class.java
-            ) { param ->
+            )?.replace { param ->
                 (param.args[1] as SslErrorHandler).proceed()
                 null
             }
-            replaceMethod(
+            findMethodExactOrNull(
+                this,
                 "onReceivedError",
                 WebView::class.java,
                 Int::class.javaPrimitiveType,
                 String::class.java,
                 String::class.java
-            ) {
+            )?.replace {
                 null
             }
         }

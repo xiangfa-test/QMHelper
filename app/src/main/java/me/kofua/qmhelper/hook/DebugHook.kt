@@ -88,7 +88,7 @@ object DebugHook : HostFeatureHook("DebugHook") {
                 }
         }
         return methods.count { m ->
-            host.hookBefore(m) { param -> forward(param.method.name, param.args) }
+            host.hookBefore(m) { param -> forward(param.executable.name, param.args) }
         }
     }
 

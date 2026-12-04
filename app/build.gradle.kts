@@ -33,7 +33,7 @@ val locatorRevision = MessageDigest.getInstance("SHA-256").apply {
         "src/main/java/me/kofua/qmhelper/host/HookInfoDiscovery.kt",
         "src/main/java/me/kofua/qmhelper/data/hookinfo.kt",
         "src/main/java/me/kofua/qmhelper/utils/DexHelper.kt",
-        "src/main/java/me/kofua/qmhelper/utils/xposed.kt",
+        "src/main/java/me/kofua/qmhelper/utils/HookInterceptors.kt",
         "src/main/java/me/kofua/qmhelper/utils/Reflection.kt",
         "proguard-rules.pro",
     ).forEach { path ->
@@ -216,7 +216,7 @@ dependencies {
     implementation(libs.dexkit)
     implementation(libs.dexmaker)
     testImplementation(libs.junit)
-    // 单元测试里要能加载 utils/xposed.kt（它的签名引用了 libxposed 的接口）
+    // 单元测试里要能加载 utils/HookInterceptors.kt（它的签名引用了 libxposed 的接口）
     testImplementation(libs.xposed.api)
     testImplementation(libs.kxml2)
 }

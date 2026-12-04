@@ -209,7 +209,7 @@ class XposedInit : XposedModule() {
             val handles = type.hookBeforeAllConstructors { call ->
                 if (call.args.isNotEmpty()) call.args[0] = 0
             }
-            if (handles.any { it != null }) tinkerApplicationClass = type
+            if (handles.isNotEmpty()) tinkerApplicationClass = type
         }.onFailure {
             Log.step("禁用 Tinker 失败：${it.message}")
         }

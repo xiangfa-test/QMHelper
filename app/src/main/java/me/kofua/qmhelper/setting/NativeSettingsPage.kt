@@ -151,8 +151,8 @@ object NativeSettingsPage {
     }
 
     private fun installHandler(constructor: Constructor<*>, slot: ThreadLocal<InvocationHandler>) =
-        checkNotNull(installHook(constructor, before = true) { param ->
-            slot.get()?.let { param.thisObject.invocationHandler(it) }
+        checkNotNull(constructor.hookBefore { call ->
+            slot.get()?.let { call.thisObject?.invocationHandler(it) }
         })
 
     private fun <T> withHandler(

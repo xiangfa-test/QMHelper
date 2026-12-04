@@ -16,7 +16,7 @@ interface BaseHook {
     /**
      * 安装并返回状态。
      *
-     * 定位失败、抛异常都不会漏掉：底层 `utils/xposed.kt` 会把「类/方法/字段没找到」上报给
+     * 定位失败、抛异常都不会漏掉：反射与拦截层 会把「类/方法/字段没找到」上报给
      * [HookReporter]，这里只负责归集。
      */
     fun hook(): HookResult = HookReporter.run(feature) { install() }

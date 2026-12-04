@@ -71,7 +71,7 @@ object HostProfile {
 /**
  * 安装过程的记录器。
  *
- * 各 hook 在 [hook] 里正常运行，定位/安装的成败由底层（`utils/xposed.kt`）上报到这里，
+ * 各 hook 在 [hook] 里正常运行，定位/安装的成败由反射与拦截层上报到这里，
  * 最后聚合成 [HookResult]。这样不用在每个 hook 里手写一串 if 判断。
  */
 object HookReporter {

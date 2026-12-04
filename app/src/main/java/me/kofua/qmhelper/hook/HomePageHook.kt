@@ -81,7 +81,7 @@ object HomePageHook : HostFeatureHook("HomePageHook") {
                 val view = header.getObjectFieldOrNull(field) as? View ?: continue
                 (view.parent as? ViewGroup)?.removeView(view)
             }
-        }.count { it != null }
+        }.size
     }
 
     /** 我的页顶部下拉活动入口。 */

@@ -45,7 +45,7 @@ object MiscHook : HostFeatureHook("MiscHook") {
     }
 
     /** 把可移除卷伪装成不可移除，宿主就不会拒绝写到扩展 SD 卡。 */
-    private fun forceRemovableOff(param: me.kofua.qmhelper.utils.MethodHookParam) {
+    private fun forceRemovableOff(param: me.kofua.qmhelper.utils.HookCall) {
         val volumes = param.result as? Set<*> ?: return
         val newVolumes = hashSetOf<Any>()
         var changed = false

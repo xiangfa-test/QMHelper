@@ -2,57 +2,10 @@
 
 package me.kofua.qmhelper.utils
 
-import me.kofua.qmhelper.classLoader
-import me.kofua.qmhelper.data.ClassInfo
 import me.kofua.qmhelper.data.Field
 import me.kofua.qmhelper.data.Method
-import me.kofua.qmhelper.from
-import io.github.libxposed.api.XposedInterface
 
-/**
- * 结构化定位（`QMPackage` 里那套 `ClassInfo` / `Method` / `Field` 数据模型）之上的 hook 便捷层。
- *
- * 老版本这里每个函数都是"把 Field/Method 对象换成名字，再调 XposedHelpers 的同名静态方法"。
- * 现代 API 没有 `XposedHelpers` 了，所以这批重载**直接用标准反射**实现，
- * 与 `xposed.kt` 里按名字那批保持同样的语义。
- */
-
-
-// ---------------------------------------------------------------------------
-// 基于 ClassInfo 的 hook
-// ---------------------------------------------------------------------------
-
-inline fun <T : ClassInfo> T.hookBeforeMethod(
-    method: T.() -> Method,
-    vararg exArgs: Any?,
-    crossinline hooker: Hooker,
-): XposedInterface.HookHandle? {
-    val m = method()
-    return clazz.from(classLoader)?.hookBeforeMethod(m.name, *m.paramTypes, *exArgs, hooker = hooker)
-}
-
-inline fun <T : ClassInfo> T.hookAfterMethod(
-    method: T.() -> Method,
-    vararg exArgs: Any?,
-    crossinline hooker: Hooker,
-): XposedInterface.HookHandle? {
-    val m = method()
-    return clazz.from(classLoader)?.hookAfterMethod(m.name, *m.paramTypes, *exArgs, hooker = hooker)
-}
-
-inline fun <T : ClassInfo> T.replaceMethod(
-    method: T.() -> Method,
-    vararg exArgs: Any?,
-    crossinline replacer: Replacer,
-): XposedInterface.HookHandle? {
-    val m = method()
-    return clazz.from(classLoader)?.replaceMethod(m.name, *m.paramTypes, *exArgs, replacer = replacer)
-}
-
-// ---------------------------------------------------------------------------
-// Field 重载
-// ---------------------------------------------------------------------------
-
+/** 按已解析的宿主成员描述读写或调用对象。 */
 fun Any.getObjectField(field: Field): Any? = getObjectField(field.name)
 
 fun Any.getObjectFieldOrNull(field: Field): Any? = runCatchingOrNull { getObjectField(field) }
