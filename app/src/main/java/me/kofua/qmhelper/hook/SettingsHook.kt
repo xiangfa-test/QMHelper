@@ -7,8 +7,6 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.RelativeLayout
 import android.widget.TextView
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import me.kofua.qmhelper.R
 import me.kofua.qmhelper.from
 import me.kofua.qmhelper.hookInfo
@@ -25,15 +23,13 @@ import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.host.MethodLocator
 import me.kofua.qmhelper.host.RobustReflection
 import me.kofua.qmhelper.utils.*
-import java.util.Calendar
-import java.util.TimeZone
 
 /**
  * 设置页相关的一切：
  *  - 往「我的 → 更多」里插「Q音助手」入口（原生设置页 / Dialog 兜底）
  *  - 设置项行高、单行、点击节流等外观修正
  *  - 红点清除、抽屉快捷入口隐藏、创作者中心移除
- *  - 会员星动福利站自动签到
+ *  - 转发宿主活动的设置相关回调
  */
 object SettingsHook : HostFeatureHook("SettingsHook") {
 
@@ -85,9 +81,7 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
     // ------------------------------------------------------------------ 启动与签到
 
     private fun hookAppStarter(host: HostApi): Int {
-        if (sPrefs.getBoolean("vip_station_sign_in", false)) {
-            handler.post(8000L) { mainScope.launch(Dispatchers.IO) { vipStationSignIn() } }
-        }
+        VipStationSignIn.scheduleIfEnabled()
 
         var count = 0
         val appStarter = hookInfo.appStarterActivity.clazz.from(classLoader)
@@ -390,70 +384,5 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
         if (!ModuleSettingsDialog.show(activity)) {
             BannerTips.error(R.string.jump_failed)
         }
-    }
-
-    // ------------------------------------------------------------------ 签到
-
-    @Synchronized
-    private fun vipStationSignIn() {
-        if (!isLogin()) {
-            Log.i("会员星动福利站：宿主登录状态尚未就绪")
-            return
-        }
-        val account = uin()
-        if (account.isBlank() || account == "0") {
-            Log.i("会员星动福利站：未取得登录账号")
-            return
-        }
-        val date = Calendar.getInstance(TimeZone.getTimeZone("Asia/Shanghai"))
-        val month = date.get(Calendar.YEAR) * 100 + date.get(Calendar.MONTH) + 1
-        val day = date.get(Calendar.DAY_OF_MONTH)
-        val dateKey = "$month-$day"
-        val recordKey = "${account}_vip_station_sign_in_record"
-        if (sCaches.getString(recordKey, null) == dateKey) return
-
-        fun request(method: String, params: Map<String, Any> = emptyMap()): org.json.JSONObject? {
-            val response = webJsonPost(
-                "https://u6.y.qq.com/cgi-bin/musics.fcg",
-                "music.vipcgi.RenewalPlaySignInCgi", method, params,
-            )?.toJSONObject()?.optJSONObject("req_0") ?: return null
-            val code = response.optInt("code", -1)
-            if (code != 0) {
-                Log.w("会员星动福利站：$method 返回 $code")
-                return null
-            }
-            return response.optJSONObject("data")
-        }
-
-        fun todayStatus(): Int? {
-            val days = request("GetMonthSignInData", mapOf("month" to month))
-                ?.optJSONArray("days") ?: return null
-            return (0 until days.length()).asSequence()
-                .mapNotNull { days.optJSONObject(it) }
-                .firstOrNull { it.optInt("day") == day }
-                ?.optInt("signInStatus", -1)
-        }
-
-        runCatching {
-            when (todayStatus()) {
-                2 -> Log.i("会员星动福利站：今日已签到")
-                1 -> {
-                    if (!isLogin() || uin() != account) return
-                    request("RenewalPlaySignIn") ?: return
-                    if (todayStatus() != 2) {
-                        Log.w("会员星动福利站：签到后未确认今日状态")
-                        return
-                    }
-                    handler.post { BannerTips.success(R.string.vip_station_sign_in_success) }
-                    Log.done("会员星动福利站：今日签到成功")
-                }
-
-                else -> {
-                    Log.w("会员星动福利站：未能确认今日签到状态")
-                    return
-                }
-            }
-            sCaches.edit { putString(recordKey, dateKey) }
-        }.onFailure { Log.w("会员星动福利站：签到检查失败（${it.javaClass.simpleName}）") }
     }
 }

@@ -28,6 +28,7 @@ import me.kofua.qmhelper.hook.SettingsHook
 import me.kofua.qmhelper.hook.VideoPreloadHook
 import me.kofua.qmhelper.hook.WebViewPreloadHook
 import me.kofua.qmhelper.hook.VipPromoHook
+import me.kofua.qmhelper.hook.VipStationSignIn
 import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.ui.ModuleSettingsDialog
 import me.kofua.qmhelper.utils.*
@@ -233,7 +234,7 @@ class SettingPack {
         add(restartSwitch("copy_enhance", R.string.prefs_copy_enhance_title, R.string.prefs_copy_enhance_summary))
         add(Setting.switch("daily_sign_in", R.string.prefs_daily_sign_in_title, R.string.prefs_daily_sign_in_summary))
         add(switchWithNotice(
-            "vip_station_sign_in",
+            VipStationSignIn.PREF_ENABLED,
             R.string.prefs_vip_station_sign_in_title,
             R.string.prefs_next_launch_required,
         ))
