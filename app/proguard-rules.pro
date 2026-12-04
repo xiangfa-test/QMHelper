@@ -1,12 +1,10 @@
 -repackageclasses "qmhelper"
 
-# 模块入口：java_init.list 里写的是完整类名，混淆掉框架就找不到它了。
--keep class me.kofua.qmhelper.XposedInit {
-    <init>();
+# 入口类名与 META-INF/xposed/java_init.list 保持一致。
+-keep,allowoptimization class me.kofua.qmhelper.XposedInit {
+    public <init>();
 }
-
-# libxposed 是运行时由框架调用的，保留名字。
--keep class io.github.libxposed.api.** { *; }
+-dontwarn io.github.libxposed.annotation.**
 
 # BaseHook 的默认诊断名称取自类名，保留名称以便用户识别。
 -keepnames class me.kofua.qmhelper.hook.** implements me.kofua.qmhelper.hook.BaseHook

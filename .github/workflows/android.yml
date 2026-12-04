@@ -78,7 +78,21 @@ jobs:
             echo "::error::Unexpected APK package: $actual_package"
             exit 1
           fi
-          test "$(unzip -p "$apk" META-INF/xposed/scope.list)" = "com.tencent.qqmusic"
+          module_properties="$(unzip -p "$apk" META-INF/xposed/module.prop | tr -d '\r')"
+          grep -Fxq 'minApiVersion=102' <<< "$module_properties"
+          grep -Fxq 'targetApiVersion=102' <<< "$module_properties"
+          grep -Fxq 'staticScope=true' <<< "$module_properties"
+          test "$(unzip -p "$apk" META-INF/xposed/java_init.list | tr -d '\r')" = "me.kofua.qmhelper.XposedInit"
+          test "$(unzip -p "$apk" META-INF/xposed/scope.list | tr -d '\r')" = "com.tencent.qqmusic"
+          if unzip -Z1 "$apk" assets/xposed_init > /dev/null 2>&1; then
+            echo "::error::Legacy Xposed entry found in APK"
+            exit 1
+          fi
+          manifest="$("$sdk_tools/aapt2" dump xmltree --file AndroidManifest.xml "$apk")"
+          if grep -Eq 'xposed(module|description|minversion|scope)' <<< "$manifest"; then
+            echo "::error::Legacy Xposed metadata found in AndroidManifest.xml"
+            exit 1
+          fi
           name="QMHelper-CI-r$(git rev-list --count HEAD)-$(git rev-parse --short HEAD)"
           mkdir -p ci-output
           cp "$apk" "ci-output/$name.apk"
