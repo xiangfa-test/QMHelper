@@ -108,22 +108,12 @@ class SettingPack {
             defValue = true,
         ))
         add(restartSwitch(HomePageHook.PREF_HOME_EARNING, R.string.prefs_hide_home_earning_entry_title))
-        add(restartSwitch(
-            HomePageHook.PREF_HOME_FREE_ENTRY,
-            R.string.prefs_hide_free_entry_title,
-            defValue = true,
-        ))
     }
 
     private fun mineSettings() = buildList {
         add(Setting.category(R.string.prefs_category_mine_entries))
         add(restartSwitch(HomePageHook.PREF_MINE_CALENDAR, R.string.prefs_hide_mine_calendar_entry_title))
         add(restartSwitch(HomePageHook.PREF_MINE_SKIN, R.string.prefs_hide_mine_skin_entry_title))
-        add(restartSwitch(
-            HomePageHook.PREF_MINE_FREE_ENTRY,
-            R.string.prefs_hide_free_entry_title,
-            defValue = true,
-        ))
         add(switchWithNotice(
             HomePageHook.PREF_HIDE_MINE_PULL,
             R.string.prefs_hide_mine_pull_entrance_title,
@@ -218,6 +208,12 @@ class SettingPack {
         add(Setting.category(R.string.prefs_category_purify))
         add(pageEntry(R.string.prefs_page_home, ::homeSettings))
         add(pageEntry(R.string.prefs_page_mine, ::mineSettings))
+        add(restartSwitch(
+            HomePageHook.PREF_DESKTOP_FREE_ENTRY,
+            R.string.prefs_hide_free_entry_title,
+            R.string.prefs_hide_free_entry_summary,
+            defValue = HomePageHook.desktopFreeEntryDefault(sPrefs),
+        ))
         add(restartSwitch("purify_splash", R.string.prefs_purify_splash_title))
         add(hostSwitch(
             CommonAdsHook.PREF_BLOCK_COMMON_ADS,

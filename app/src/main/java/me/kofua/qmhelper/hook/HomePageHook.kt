@@ -1,6 +1,7 @@
 package me.kofua.qmhelper.hook
 
 import android.app.Activity
+import android.content.SharedPreferences
 import android.view.View
 import android.view.ViewGroup
 import me.kofua.qmhelper.from
@@ -35,8 +36,9 @@ object HomePageHook : HostFeatureHook("HomePageHook") {
     const val PREF_HOME_EARNING = "hide_home_earning_entry"
     const val PREF_MINE_CALENDAR = "hide_mine_calendar_entry"
     const val PREF_MINE_SKIN = "hide_mine_skin_entry"
-    const val PREF_MINE_FREE_ENTRY = "hide_mine_free_listen_entry"
-    const val PREF_HOME_FREE_ENTRY = "hide_home_free_listen_entry"
+    const val PREF_DESKTOP_FREE_ENTRY = "hide_desktop_free_listen_entry"
+    private const val LEGACY_MINE_FREE_ENTRY = "hide_mine_free_listen_entry"
+    private const val LEGACY_HOME_FREE_ENTRY = "hide_home_free_listen_entry"
     private const val HOME_PAGE = "com.tencent.qqmusic.business.timeline.ui.HomePageFragment"
     private const val MINE_PAGE = "com.tencent.qqmusic.fragment.mymusic.recommend.MyMusicRecommendFragment"
     private const val DESKTOP_PAGE = "com.tencent.qqmusic.fragment.mymusic.MainDeskChildFragment"
@@ -97,10 +99,13 @@ object HomePageHook : HostFeatureHook("HomePageHook") {
         return DesktopFreeEntryTarget(page, update, view, refresh)
     }
 
-    internal fun supportsDesktopFreeEntry(host: HostApi, key: String): Boolean {
-        val page = if (key == PREF_HOME_FREE_ENTRY) HOME_PAGE else MINE_PAGE
-        return page.findHostClass(classLoader) != null && (desktopFreeEntryInstalled ?: (desktopFreeEntryTarget(host) != null))
-    }
+    internal fun supportsDesktopFreeEntry(host: HostApi): Boolean =
+        (desktopFreeEntryInstalled ?: (desktopFreeEntryTarget(host) != null)) &&
+            (HOME_PAGE.findHostClass(classLoader) != null || MINE_PAGE.findHostClass(classLoader) != null)
+
+    // Preserve an explicit opt-out from either legacy switch until the shared switch is changed.
+    internal fun desktopFreeEntryDefault(prefs: SharedPreferences): Boolean =
+        prefs.getBoolean(LEGACY_HOME_FREE_ENTRY, true) && prefs.getBoolean(LEGACY_MINE_FREE_ENTRY, true)
 
     private fun favoritePromoMethods(host: HostApi): Pair<Method, Method>? {
         val target = hookInfo.favoriteTopPromo
@@ -168,9 +173,7 @@ object HomePageHook : HostFeatureHook("HomePageHook") {
     }
 
     private fun hookDesktopFreeEntry(host: HostApi): Int {
-        val hideHome = prefs.getBoolean(PREF_HOME_FREE_ENTRY, true)
-        val hideMine = prefs.getBoolean(PREF_MINE_FREE_ENTRY, true)
-        if (!hideHome && !hideMine) return 0
+        if (!prefs.getBoolean(PREF_DESKTOP_FREE_ENTRY, desktopFreeEntryDefault(prefs))) return 0
         val target = desktopFreeEntryTarget(host) ?: return 0
         val hiddenViews = WeakHashMap<View, Unit>()
         val refreshInstalled = host.hookAfter(target.refresh) { param ->
@@ -186,8 +189,8 @@ object HomePageHook : HostFeatureHook("HomePageHook") {
             val header = param.thisObject
             if (!target.page.declaringClass.isInstance(header)) return@hookAfter
             val page = when (target.page.get(header)?.javaClass?.name) {
-                HOME_PAGE -> if (hideHome) "首页" else return@hookAfter
-                MINE_PAGE -> if (hideMine) "我的页" else return@hookAfter
+                HOME_PAGE -> "首页"
+                MINE_PAGE -> "我的页"
                 else -> return@hookAfter
             }
             val view = target.view.invoke(header) as? View ?: return@hookAfter
