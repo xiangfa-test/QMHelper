@@ -387,26 +387,6 @@ internal class HookInfoDiscovery(
                 paramTypes = showShareGuideMethod.paramTypes
             }
         }
-        playViewModel = PlayerViewModel().apply {
-            val clazz = "com.tencent.qqmusic.business.playernew.viewmodel.PlayerViewModel"
-                .from(classLoader) ?: dexHelper.findMethodUsingString("PlayerViewModel")
-                .firstOrNull()?.let { dexHelper.decodeMethodIndex(it) }?.declaringClass
-            ?: return@apply
-            val setCanSlideMethod = clazz.declaredMethods.find { m ->
-                !m.isSynthetic && m.returnType == Void.TYPE
-                        && m.parameterTypes.let { it.size == 1 && it[0] == clazz }
-            } ?: return@apply
-            val postCanSlideMethod = dexHelper.encodeMethodIndex(setCanSlideMethod).run {
-                dexHelper.findMethodInvoking(this, parameterShorty = "VZ")
-                    .asSequence().firstNotNullOfOrNull { dexHelper.decodeMethodIndex(it) }
-            } ?: return@apply
-            this.clazz = clazz { name = clazz.name }
-            postCanSlide = method { name = postCanSlideMethod.name }
-            setCanSlide = method {
-                name = setCanSlideMethod.name
-                paramTypes = setCanSlideMethod.paramTypes
-            }
-        }
         spManager = SpManager().apply {
             val clazz = dexHelper.findMethodUsingString("SPManager").firstOrNull()
                 ?.let { dexHelper.decodeMethodIndex(it) }?.declaringClass ?: return@apply
@@ -643,24 +623,6 @@ internal class HookInfoDiscovery(
     }
 
     private fun HookInfo.resolveStorageAndAds() {
-        fileUtils = FileUtils().apply {
-            val getSongNameIndex = dexHelper.findMethodUsingString(
-                "[getDownloadSongName] songInfo is null"
-            ).firstOrNull() ?: return@apply
-            val stringIndex = dexHelper.encodeClassIndex(String::class.java)
-            val toValidFilenameMethod = dexHelper.findMethodInvoking(
-                getSongNameIndex,
-                returnType = stringIndex,
-                parameterTypes = arrayOf(stringIndex, stringIndex, stringIndex),
-            ).asSequence().firstNotNullOfOrNull {
-                dexHelper.decodeMethodIndex(it)
-            } ?: return@apply
-            clazz = clazz { name = toValidFilenameMethod.declaringClass.name }
-            toValidFilename = method {
-                name = toValidFilenameMethod.name
-                paramTypes = toValidFilenameMethod.paramTypes
-            }
-        }
         storageVolume = clazz {
             name = "com.tencent.qqmusiccommon.storage.StorageVolume".from(classLoader)?.name
                 ?: dexHelper.findMethodUsingString("StorageVolume [mStorageId=")

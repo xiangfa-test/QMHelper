@@ -12,7 +12,6 @@ import me.kofua.qmhelper.host.MethodLocator
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.utils.Log
-import me.kofua.qmhelper.utils.callMethod
 import me.kofua.qmhelper.utils.findFieldOrNull
 import me.kofua.qmhelper.utils.hookBefore
 import me.kofua.qmhelper.utils.sPrefs
@@ -33,6 +32,9 @@ object HomePageHook : HostFeatureHook("HomePageHook") {
     const val PREF_MINE_CALENDAR = "hide_mine_calendar_entry"
     const val PREF_MINE_SKIN = "hide_mine_skin_entry"
     const val PREF_FAVORITE_PROMO = "hide_ad_bar"
+    const val PREF_FORBID_VIDEO_SWIPE = "forbid_slide"
+    var supportsVideoSwipe = false
+        private set
 
     private val homeEarning = MethodLocator(
         "com.tencent.qqmusic.ui.desktopheader.BaseDesktopHeaderNew", "O3", listOf("int", "boolean"),
@@ -188,15 +190,12 @@ object HomePageHook : HostFeatureHook("HomePageHook") {
 
     /** 播放页禁止上划看视频。 */
     private fun hookSlide(host: HostApi): Int {
-        val owner = hookInfo.playViewModel.clazz.from(classLoader)
-        val method = host.methodOf(owner, hookInfo.playViewModel.setCanSlide)
-        return if (host.hookBefore(method) { param ->
-                if (!prefs.getBoolean("forbid_slide", false)) return@hookBefore
-                param.args.getOrNull(0)
-                    ?.callMethod(hookInfo.playViewModel.postCanSlide.name, false)
-                param.result = null
-            }
-        ) 1 else 0
+        val update = host.featureMethod(FeatureMethod.VIDEO_SWIPE_UPDATE) ?: return 0
+        supportsVideoSwipe = host.hookBefore(update) { param ->
+            if (prefs.getBoolean(PREF_FORBID_VIDEO_SWIPE, false)) param.args[0] = false
+        }
+        if (supportsVideoSwipe) Log.done("播放页：已接管上滑视频开关")
+        return if (supportsVideoSwipe) 1 else 0
     }
 
     /** 我的收藏页推广横条。 */

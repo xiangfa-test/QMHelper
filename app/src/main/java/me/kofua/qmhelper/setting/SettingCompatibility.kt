@@ -81,7 +81,7 @@ internal object SettingCompatibility {
         "purify_live_guide" -> any(CURRENT_LISTEN) || hookInfo.topAreaDelegate.run {
             has(initLiveGuide) || has(showCurListen)
         }
-        "forbid_slide" -> hookInfo.playViewModel.run { has(setCanSlide) && has(postCanSlide) }
+        HomePageHook.PREF_FORBID_VIDEO_SWIPE -> HomePageHook.supportsVideoSwipe
         PlayerTopEntrancesHook.PREF_HIDE_EARNING -> any(PLAYER_EARNING)
         PlayerTopEntrancesHook.PREF_HIDE_SKIN -> any(PLAYER_SKIN_VIEW) && any(PLAYER_SKIN_BIND, PLAYER_SKIN_UPDATE)
         AdPageHook.PREF_BLOCK_AD_PAGE -> listOf(QmLocators.rewardAdActivity, QmLocators.gdtLandingPageActivity)
@@ -90,12 +90,10 @@ internal object SettingCompatibility {
         VipPromoHook.PREF_HIDE_VIP_REMINDER -> hookInfo.vipWeakReminder.run { has(showDialog) }
         "disable_lock_screen" -> reported("LockScreenHook") &&
             (host.method(QmLocators.sharedPrefsGetBoolean) != null || host.method(QmLocators.sharedPrefsPutBoolean) != null)
-        "fix_song_filename" -> hookInfo.fileUtils.run { has(toValidFilename) }
+        MiscHook.PREF_FIX_FILENAME -> MiscHook.supportsFilename
         "allow_save_to_sdcard_extern" -> hookInfo.storageUtils.run { has(getVolumes) }
         else -> true
     }
-
-    fun globalLightEffect() = hookInfo.spManager.run { has(get) }
 
     fun homeTabs() = hookInfo.homeTopTab.run {
         has(addTab) && listOf(tabId, nativeId, title).any { it.name.isNotEmpty() }

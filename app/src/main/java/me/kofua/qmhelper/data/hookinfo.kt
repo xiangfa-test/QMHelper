@@ -140,11 +140,6 @@ class TopAreaDelegate : ClassInfo() {
     var showShareGuide: Method = defMethod
 }
 
-class PlayerViewModel : ClassInfo() {
-    var postCanSlide: Method = defMethod
-    var setCanSlide: Method = defMethod
-}
-
 class SpManager(var get: Method = defMethod) : ClassInfo()
 
 class AppStarterActivity : ClassInfo() {
@@ -204,8 +199,6 @@ class SettingView : ClassInfo() {
     var setLastClickTime: Method = defMethod
 }
 
-class FileUtils(var toValidFilename: Method = defMethod) : ClassInfo()
-
 class StorageUtils(var getVolumes: Method = defMethod) : ClassInfo()
 
 class SkinManager(var getSkinId: Method = defMethod) : ClassInfo()
@@ -246,6 +239,8 @@ enum class FeatureMethod {
     CURRENT_LISTEN, FORTUNE_BIND, FORTUNE_CHILDREN, FORTUNE_COPY, FORTUNE_STYLE, FORTUNE_EXTRA,
     SETTING_BADGE_BIND, MESSAGE_BADGE_BIND, SPLASH_SELECT, SPLASH_PUBLISH,
     AUDIO_MAX_PRELOAD, AUDIO_NEXT_NEXT,
+    VIDEO_SWIPE_UPDATE, LIGHT_EFFECT_STORE, LIGHT_EFFECT_READ, LIGHT_EFFECT_WRITE,
+    DOWNLOAD_SONG_NAME, DOWNLOAD_FILENAME_FORMAT,
 }
 
 class LocatedHostMethod(val owner: String, val name: String, val parameters: List<String>) : Serializable
@@ -268,7 +263,6 @@ class HookInfo : Serializable {
     var settingFragment: SettingFragment = SettingFragment()
     var userInfoHolder: UserInfoHolder = UserInfoHolder()
     var topAreaDelegate: TopAreaDelegate = TopAreaDelegate()
-    var playViewModel: PlayerViewModel = PlayerViewModel()
     var vipWeakReminder: VipWeakReminder = VipWeakReminder()
     var spManager: SpManager = SpManager()
     var appStarterActivity: AppStarterActivity = AppStarterActivity()
@@ -288,7 +282,6 @@ class HookInfo : Serializable {
     var albumIntroViewHolder: AlbumIntroViewHolder = AlbumIntroViewHolder()
     var albumTagViewHolder: AlbumTagViewHolder = AlbumTagViewHolder()
     var settingView: SettingView = SettingView()
-    var fileUtils: FileUtils = FileUtils()
     var storageVolume: Class = defClazz
     var storageUtils: StorageUtils = StorageUtils()
     var vipAdBarData: Class = defClazz

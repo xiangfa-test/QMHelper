@@ -26,6 +26,7 @@ import me.kofua.qmhelper.hook.HomeFortuneCard
 import me.kofua.qmhelper.hook.HomeFeedRefreshHook
 import me.kofua.qmhelper.hook.HomePageHook
 import me.kofua.qmhelper.hook.HomeTopTabHook
+import me.kofua.qmhelper.hook.MiscHook
 import me.kofua.qmhelper.hook.MusicPetHook
 import me.kofua.qmhelper.hook.PlayerTopEntrancesHook
 import me.kofua.qmhelper.hook.PushNotificationHook
@@ -247,7 +248,7 @@ class SettingPack {
             R.string.prefs_purify_live_guide_summary,
         ))
         add(hostSwitch(
-            "forbid_slide",
+            HomePageHook.PREF_FORBID_VIDEO_SWIPE,
             R.string.prefs_forbid_slide_title,
         ))
         add(Setting.button(R.string.prefs_hide_player_content_title) {
@@ -282,13 +283,12 @@ class SettingPack {
             R.string.prefs_hide_vip_weak_reminder_summary,
             defValue = true,
         ))
+        val lightEffect = LightEffectPreference.connect()
         add(Setting.switch(
             R.string.prefs_global_light_effect_title,
-            isSwitchOn = { !qmSp.getBoolean("KEY_GLOBAL_LIGHT_EFFECT_SWITCH", true) },
-            onSwitchChanged = { enabled ->
-                qmSp.edit { putBoolean("KEY_GLOBAL_LIGHT_EFFECT_SWITCH", !enabled) }
-            }
-        ).requiresHost(SettingCompatibility.globalLightEffect()))
+            isSwitchOn = { lightEffect?.isDisabled() ?: false },
+            onSwitchChanged = { lightEffect?.setDisabled(it) },
+        ).requiresHost(lightEffect != null))
         add(hostSwitch(
             "disable_lock_screen",
             R.string.prefs_disable_lock_screen_title,
@@ -300,7 +300,7 @@ class SettingPack {
     private fun MutableList<Setting>.addLocalMusicSettings() {
         add(Setting.category(R.string.prefs_category_misc))
         add(hostSwitch(
-            "fix_song_filename",
+            MiscHook.PREF_FIX_FILENAME,
             R.string.prefs_fix_song_filename_title,
             R.string.prefs_fix_song_filename_summary,
         ))

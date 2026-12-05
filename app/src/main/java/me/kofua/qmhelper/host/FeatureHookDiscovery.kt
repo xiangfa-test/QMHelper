@@ -58,6 +58,11 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
         const val AUDIO_COUNT = "[getMaxPreloadNextSongCount] isWifi="
         const val AUDIO_NEXT = "preloadNextNextSong songName ="
         const val TAB_MODEL = "TabSettingItem(content="
+        const val VIDEO_SWIPE = "[isCanSlideToVideoPage]"
+        const val LIGHT_EFFECT_KEY = "KEY_GLOBAL_LIGHT_EFFECT_SWITCH"
+        const val DOWNLOAD_SONG = "[getDownloadSongName] songInfo is null"
+        const val LIVE_DATA = "androidx.lifecycle.LiveData"
+        const val MUTABLE_LIVE_DATA = "androidx.lifecycle.MutableLiveData"
     }
 
     private val anchors by lazy {
@@ -69,6 +74,7 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
                 SEARCH_AI, DESKTOP_AI, HOME_REFRESH_AD, HOME_REFRESH_ON_SHOW, HOME_REFRESH_EVENT,
                 PUSH_ALL, PUSH_FREE, PUSH_CAR, VIDEO, WEBVIEW, EARNING, SKIN_UPDATE,
                 CARD_LIST_MARKER, SPLASH_SELECT_LOG, SPLASH_PUBLISH_LOG, AUDIO_COUNT, AUDIO_NEXT, TAB_MODEL,
+                VIDEO_SWIPE, LIGHT_EFFECT_KEY, DOWNLOAD_SONG,
             ),
         )
     }
@@ -86,6 +92,9 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
         locateGroup("开屏") { info.resolveSplash() }
         locateGroup("歌曲预取") { info.resolveAudio() }
         locateGroup("首页标签") { info.resolveHomeTabs() }
+        locateGroup("播放页上滑") { info.resolveVideoSwipe() }
+        locateGroup("律动光效") { info.resolveLightEffect() }
+        locateGroup("下载文件名") { info.resolveDownloadFilename() }
         Log.i("DexKit 功能定位：${info.featureMethods.size} 个方法已确认")
         if (Log.level >= Log.LEVEL_FULL) {
             Log.step("DexKit 未命中：${FeatureMethod.entries.filterNot(info.featureMethods::containsKey).joinToString()}")
@@ -383,6 +392,73 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
         homeTopTab.tabId = dataMethod(id)
         getter(0)?.let { homeTopTab.title = dataMethod(it) }
         getter(3)?.let { homeTopTab.nativeId = dataMethod(it) }
+    }
+
+    private fun HookInfo.resolveVideoSwipe() {
+        val refresh = anchor(VIDEO_SWIPE) {
+            belongsTo("business.playernew.view.musicvideomode.") &&
+                signature("void") && invokes.any { it.name == "setScrollable" && it.signature("void", "boolean") }
+        } ?: return
+        val reader = refresh.invokes.unique {
+            belongsTo("business.playernew.viewmodel.") && signature(LIVE_DATA)
+        } ?: return
+        val implementations = dex.implementations(reader.declaredClassName, QQ + "business.playernew.viewmodel")
+        val publisher = implementations.asSequence().flatMap { model ->
+            val read = model.methods.unique { name == reader.name && signature(LIVE_DATA) }
+                ?: return@flatMap emptySequence()
+            val exposed = read.usingFields.map { it.field }.distinctBy { it.descriptor }.singleOrNull {
+                it.declaredClassName == model.name && it.typeName == LIVE_DATA
+            } ?: return@flatMap emptySequence()
+            // The constructor stores the same MutableLiveData in two adjacent fields.
+            val sources = model.methods.asSequence().filter { it.isConstructor }.flatMap { ctor ->
+                ctor.usingFields.asSequence().filter { it.usingType == FieldUsingType.Write }
+                    .map { it.field }.zipWithNext().filter { (source, publicView) ->
+                        source.declaredClassName == model.name && source.typeName == MUTABLE_LIVE_DATA &&
+                            publicView.descriptor == exposed.descriptor
+                    }.map { it.first.descriptor }
+            }.distinct().toSet()
+            model.methods.asSequence().filter { update ->
+                update.signature("void", "boolean") &&
+                    update.usingFields.any { it.field.descriptor in sources } &&
+                    update.invokes.any {
+                        it.declaredClassName == MUTABLE_LIVE_DATA && it.name == "postValue"
+                    }
+            }
+        }.distinctBy { it.descriptor }.singleOrNull()
+        record(VIDEO_SWIPE_UPDATE, publisher)
+    }
+
+    private fun HookInfo.resolveLightEffect() {
+        val readEffect = anchor(LIGHT_EFFECT_KEY) { belongsTo("business.playernew.fxeffect.") && signature("boolean") }
+            ?: return
+        val writeEffect = anchor(LIGHT_EFFECT_KEY) {
+            declaredClassName == readEffect.declaredClassName && signature("void", "boolean")
+        } ?: return
+        val read = readEffect.invokes.unique {
+            belongsTo("sharedfileaccessor.") && signature("boolean", STRING, "boolean")
+        } ?: return
+        val write = writeEffect.invokes.unique {
+            declaredClassName == read.declaredClassName && signature("void", STRING, "boolean")
+        } ?: return
+        val store = readEffect.invokes.unique {
+            declaredClassName == read.declaredClassName && signature(read.declaredClassName) &&
+                writeEffect.invokes.any { candidate -> candidate.descriptor == descriptor }
+        } ?: return
+        record(LIGHT_EFFECT_STORE, store)
+        record(LIGHT_EFFECT_READ, read)
+        record(LIGHT_EFFECT_WRITE, write)
+    }
+
+    private fun HookInfo.resolveDownloadFilename() {
+        val download = anchor(DOWNLOAD_SONG) {
+            declaredClassName.startsWith("com.tencent.qqmusiccommon.storage.") && signature(STRING, SONG, STRING)
+        } ?: return
+        val formatter = download.invokes.unique {
+            declaredClassName.startsWith("com.tencent.qqmusiccommon.storage.") &&
+                signature(STRING, STRING, STRING, STRING)
+        } ?: return
+        record(DOWNLOAD_SONG_NAME, download)
+        record(DOWNLOAD_FILENAME_FORMAT, formatter)
     }
 
     private fun dataMethod(target: MethodData) = method {

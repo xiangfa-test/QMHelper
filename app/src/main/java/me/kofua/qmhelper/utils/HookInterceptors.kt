@@ -55,6 +55,9 @@ private fun Executable.installInterceptor(interceptor: XposedInterface.Hooker): 
     }.getOrNull()
 }
 
+internal fun Executable.hookAround(interceptor: XposedInterface.Hooker): XposedInterface.HookHandle? =
+    installInterceptor(interceptor)
+
 fun Executable.hookBefore(callback: HookCallback): XposedInterface.HookHandle? =
     installInterceptor(beforeInterceptor(callback))
 

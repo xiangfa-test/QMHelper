@@ -2,10 +2,14 @@ package me.kofua.qmhelper.utils
 
 import org.luckypray.dexkit.DexKitBridge
 import org.luckypray.dexkit.query.BatchFindMethodUsingStrings
+import org.luckypray.dexkit.query.FindClass
 import org.luckypray.dexkit.query.FindMethod
 import org.luckypray.dexkit.query.enums.StringMatchType
+import org.luckypray.dexkit.query.matchers.ClassMatcher
+import org.luckypray.dexkit.query.matchers.InterfacesMatcher
 import org.luckypray.dexkit.query.matchers.MethodMatcher
 import org.luckypray.dexkit.query.matchers.MethodsMatcher
+import org.luckypray.dexkit.result.ClassData
 import org.luckypray.dexkit.result.MethodData
 import java.lang.reflect.Constructor
 import java.lang.reflect.Field
@@ -111,6 +115,12 @@ class DexHelper(private val classLoader: ClassLoader) : AutoCloseable {
     }
 
     internal fun classData(name: String) = runCatching { bridge?.getClassData(name) }.getOrNull()
+
+    internal fun implementations(type: String, packageName: String): List<ClassData> =
+        bridge?.findClass(
+            FindClass().searchPackages(packageName)
+                .matcher(ClassMatcher().interfaces(InterfacesMatcher().add(type))),
+        ).orEmpty()
 
     /** 用 DexKit 的批量字符串搜索接口（比单条 matcher 更稳，且能一次拿全量）。 */
     private fun queryUsingString(str: String, matchType: StringMatchType): List<MethodData> {
