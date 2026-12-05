@@ -228,7 +228,8 @@ class VipWeakReminder(var showDialog: Method = defMethod) : ClassInfo()
 enum class FeatureMethod {
     PET_ENABLED, PET_STYLE, PET_SCENE,
     HOME_AD_LOADED, MINE_AD_INSERT, MINE_AD_BANNER, FREE_LISTEN_DIALOG, FREE_LISTEN_ROUTE,
-    GREEN_TRIAL_DIALOG, GREEN_TRIAL_RESET, MINE_PROMO_PRIMARY, MINE_PROMO_SECONDARY,
+    GREEN_TRIAL_DIALOG, GREEN_TRIAL_RESET, GREEN_TRIAL_RENDER, GREEN_TRIAL_ABORT,
+    MINE_PROMO_PRIMARY, MINE_PROMO_SECONDARY,
     HOME_VIP_PLACE, HOME_VIP_INSERT, HOME_VIP_DIALOG, LONG_AUDIO_BANNER, LONG_AUDIO_DIALOG,
     MINIBAR_SHOW, MINIBAR_DISMISS, MINIBAR_TEXT,
     SEARCH_HINT, SEARCH_YUANBAO, DESKTOP_YUANBAO,
@@ -248,6 +249,7 @@ class LocatedHostMethod(val owner: String, val name: String, val parameters: Lis
 class HookInfo : Serializable {
     val featureMethods = HashMap<FeatureMethod, LocatedHostMethod>()
     val settingsBadgeFields = HashMap<FeatureMethod, List<String>>()
+    var greenTrialQueueId: String = ""
     var searchYuanbaoView: String = ""
     var homeRadioRefreshPending: String = ""
     var baseFragment: BaseFragment = BaseFragment()

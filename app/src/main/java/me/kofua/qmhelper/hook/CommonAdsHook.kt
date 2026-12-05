@@ -12,6 +12,7 @@ import me.kofua.qmhelper.host.RobustReflection
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.sPrefs
 import org.json.JSONObject
+import java.lang.reflect.Modifier
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -68,7 +69,7 @@ object CommonAdsHook : HostFeatureHook("CommonAdsHook") {
             }
         }
 
-        if (hookGreenVipTrialAd(host, prefs)) installed++
+        installed += hookGreenVipTrialAd(host, prefs)
         val reportedHomeAd = AtomicBoolean(false)
         if (host.hookBefore(host.featureMethod(FeatureMethod.HOME_AD_LOADED)) { param ->
                 val ads = param.args.firstOrNull() as? List<*> ?: return@hookBefore
@@ -92,20 +93,44 @@ object CommonAdsHook : HostFeatureHook("CommonAdsHook") {
         return installed
     }
 
-    private fun hookGreenVipTrialAd(host: HostApi, prefs: SharedPreferences): Boolean {
-        val show = host.featureMethod(FeatureMethod.GREEN_TRIAL_DIALOG) ?: return false
-        val setPlaybackBlock = host.featureMethod(FeatureMethod.GREEN_TRIAL_RESET) ?: return false
-        if (show.returnType != Void.TYPE || setPlaybackBlock.returnType != Void.TYPE) return false
+    private fun hookGreenVipTrialAd(host: HostApi, prefs: SharedPreferences): Int {
         val reported = AtomicBoolean(false)
-        return host.hookBefore(show) { param ->
-            if (!prefs.getBoolean(KEY, false)) return@hookBefore
-            // Match the host's failed-show path so playback does not wait for a dialog.
-            val cleared = runCatching { setPlaybackBlock.invoke(param.thisObject, false) }.isSuccess
-            if (cleared) {
-                param.result = null
-                if (reported.compareAndSet(false, true)) Log.i("推广：已屏蔽绿钻体验卡弹窗")
-            }
+        val reportedFailure = AtomicBoolean(false)
+        fun block(stage: String, cancel: () -> Unit): Boolean {
+            if (!prefs.getBoolean(KEY, false)) return false
+            return runCatching(cancel).onSuccess {
+                if (reported.compareAndSet(false, true)) Log.i("推广：已屏蔽绿钻体验卡弹窗（$stage）")
+            }.onFailure {
+                if (reportedFailure.compareAndSet(false, true)) {
+                    Log.w("推广：绿钻体验卡取消失败（$stage，${it.cause?.javaClass?.simpleName ?: it.javaClass.simpleName}）")
+                }
+            }.isSuccess
         }
+
+        var installed = 0
+        val show = host.featureMethod(FeatureMethod.GREEN_TRIAL_DIALOG)
+        val setPlaybackBlock = host.featureMethod(FeatureMethod.GREEN_TRIAL_RESET)
+        if (show != null && setPlaybackBlock != null &&
+            show.returnType == Void.TYPE && setPlaybackBlock.returnType == Void.TYPE &&
+            host.hookBefore(show) { param ->
+                if (block("请求") { setPlaybackBlock.invoke(param.thisObject, false) }) param.result = null
+            }
+        ) installed++
+
+        val render = host.featureMethod(FeatureMethod.GREEN_TRIAL_RENDER)
+        val abort = host.featureMethod(FeatureMethod.GREEN_TRIAL_ABORT)
+        val queueId = render?.let { host.locator.field(it.declaringClass, hookInfo.greenTrialQueueId) }
+        if (render != null && render.returnType == Void.TYPE && abort != null && Modifier.isStatic(abort.modifiers) &&
+            queueId != null && queueId.type == Int::class.javaPrimitiveType &&
+            host.hookBefore(render) { param ->
+                // This callback clears the playback latch and releases the actual queued request.
+                if (block("展示") { abort.invoke(null, queueId.getInt(param.thisObject)) }) param.result = null
+            }
+        ) {
+            installed++
+            Log.d("推广：已接管绿钻体验卡弹窗展示")
+        }
+        return installed
     }
 
     private fun isFreeListenPromo(route: String): Boolean = runCatching {

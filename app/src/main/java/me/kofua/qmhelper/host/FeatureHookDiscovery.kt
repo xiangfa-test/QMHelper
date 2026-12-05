@@ -11,6 +11,7 @@ import me.kofua.qmhelper.utils.Log
 import org.luckypray.dexkit.result.FieldData
 import org.luckypray.dexkit.result.FieldUsingType
 import org.luckypray.dexkit.result.MethodData
+import java.lang.reflect.Modifier
 
 /** Obfuscated host methods identified through strings, signatures, and call relationships. */
 internal class FeatureHookDiscovery(private val dex: DexHelper) {
@@ -131,14 +132,7 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
         })
         record(FREE_LISTEN_ROUTE, anchor(ROUTE) { signature("void", CONTEXT, STRING) })
 
-        val green = anchor(GREEN_DIALOG) { signature("void") }
-        val reset = anchor(GREEN_RESET) { belongsTo("business.ad.freemode.") }?.invokes?.unique {
-            signature("void", "boolean") && declaredClassName == green?.declaredClassName
-        }
-        if (green != null && reset != null) {
-            record(GREEN_TRIAL_DIALOG, green)
-            record(GREEN_TRIAL_RESET, reset)
-        }
+        resolveGreenTrial()
 
         val profile = anchor(MINE_PROFILE) { belongsTo("fragment.mymusic.recommend.") }
         val getters = profile?.invokes.orEmpty().filter {
@@ -146,6 +140,32 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
         }
         record(MINE_PROMO_PRIMARY, getters.unique { declaredClassName.endsWith(".MyMusicBannerSlotCoordinator") })
         record(MINE_PROMO_SECONDARY, getters.unique { !declaredClassName.endsWith(".MyMusicBannerSlotCoordinator") })
+    }
+
+    private fun HookInfo.resolveGreenTrial() {
+        val abort = anchor(GREEN_RESET) {
+            belongsTo("business.ad.freemode.") && signature("kotlin.Unit", "int") && Modifier.isStatic(modifiers)
+        } ?: return
+        val green = anchor(GREEN_DIALOG) { belongsTo("business.ad.freemode.") && signature("void") }
+        val reset = abort.invokes.unique {
+            signature("void", "boolean") && declaredClassName == green?.declaredClassName
+        }
+        if (green != null && reset != null) {
+            record(GREEN_TRIAL_DIALOG, green)
+            record(GREEN_TRIAL_RESET, reset)
+        }
+
+        val request = dex.classData(abort.declaredClassName) ?: return
+        val render = request.methods.unique {
+            name == "innerShow" && signature("void", "boolean") &&
+                invokes.any { it.paramTypeNames.contains("com.tencent.qqmusiccommon.hybrid.HybridViewEntry") }
+        } ?: return
+        val queueId = render.usingFields.map { it.field }.distinctBy { it.descriptor }.singleOrNull {
+            it.declaredClassName == request.name && it.typeName == "int" && !Modifier.isStatic(it.modifiers)
+        } ?: return
+        greenTrialQueueId = queueId.name
+        record(GREEN_TRIAL_RENDER, render)
+        record(GREEN_TRIAL_ABORT, abort)
     }
 
     private fun HookInfo.resolveVip() {
