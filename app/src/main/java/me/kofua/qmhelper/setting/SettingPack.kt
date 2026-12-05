@@ -210,7 +210,7 @@ class SettingPack {
         add(pageEntry(R.string.prefs_page_mine, ::mineSettings))
         add(restartSwitch("purify_splash", R.string.prefs_purify_splash_title))
         add(hostSwitch(
-            "block_common_ads",
+            CommonAdsHook.PREF_BLOCK_COMMON_ADS,
             R.string.prefs_block_common_ads_title,
             R.string.prefs_block_common_ads_summary,
         ))

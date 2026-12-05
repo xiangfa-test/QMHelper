@@ -23,7 +23,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 object CommonAdsHook : HostFeatureHook("CommonAdsHook") {
 
-    private const val KEY = "block_common_ads"
+    const val PREF_BLOCK_COMMON_ADS = "block_common_ads"
     const val PREF_HIDE_MINE_PROFILE_PROMOTION = "hide_mine_profile_promotion"
 
     private const val FREE_LISTEN_PROMO_PAGE = "dialog_advip_countdown"
@@ -37,14 +37,14 @@ object CommonAdsHook : HostFeatureHook("CommonAdsHook") {
             item.getAds.forEach { spec ->
                 val method = host.methodOf(owner, spec)
                 if (host.hookAfter(method) { param ->
-                    if (prefs.getBoolean(KEY, false)) filterAds(param.result)
+                    if (prefs.getBoolean(PREF_BLOCK_COMMON_ADS, false)) filterAds(param.result)
                 }) installed++
             }
         }
         // 横幅请求直接返回空
         val bannerOwner = hookInfo.bannerManager.clazz.from(classLoader)
         if (host.hookBefore(host.methodOf(bannerOwner, hookInfo.bannerManager.requestAd)) {
-                if (prefs.getBoolean(KEY, false)) it.result = null
+                if (prefs.getBoolean(PREF_BLOCK_COMMON_ADS, false)) it.result = null
             }) installed++
 
         installed += hookSeparatePromotions(host, prefs)
@@ -63,7 +63,7 @@ object CommonAdsHook : HostFeatureHook("CommonAdsHook") {
             FeatureMethod.MINE_AD_INSERT, FeatureMethod.MINE_AD_BANNER, FeatureMethod.FREE_LISTEN_DIALOG,
         ).count { target ->
             host.hookBefore(host.featureMethod(target)) { param ->
-                if (prefs.getBoolean(KEY, false) ||
+                if (prefs.getBoolean(PREF_BLOCK_COMMON_ADS, false) ||
                     (target == FeatureMethod.MINE_AD_BANNER && prefs.getBoolean(PREF_HIDE_MINE_PROFILE_PROMOTION, true))
                 ) param.result = null
             }
@@ -73,7 +73,7 @@ object CommonAdsHook : HostFeatureHook("CommonAdsHook") {
         val reportedHomeAd = AtomicBoolean(false)
         if (host.hookBefore(host.featureMethod(FeatureMethod.HOME_AD_LOADED)) { param ->
                 val ads = param.args.firstOrNull() as? List<*> ?: return@hookBefore
-                if (ads.isNotEmpty() && prefs.getBoolean(KEY, false)) {
+                if (ads.isNotEmpty() && prefs.getBoolean(PREF_BLOCK_COMMON_ADS, false)) {
                     // Follow the host's no-ad branch before inserting any recommendation card.
                     param.args[0] = emptyList<Any>()
                     if (reportedHomeAd.compareAndSet(false, true)) {
@@ -85,7 +85,7 @@ object CommonAdsHook : HostFeatureHook("CommonAdsHook") {
         // 同一个免费试听推广页也可由服务端配置通过 Kuikly 路由打开。
         if (host.hookBefore(host.featureMethod(FeatureMethod.FREE_LISTEN_ROUTE)) { param ->
                 val route = param.args.getOrNull(1) as? String ?: return@hookBefore
-                if (FREE_LISTEN_PROMO_PAGE in route && prefs.getBoolean(KEY, false) && isFreeListenPromo(route)) {
+                if (FREE_LISTEN_PROMO_PAGE in route && prefs.getBoolean(PREF_BLOCK_COMMON_ADS, false) && isFreeListenPromo(route)) {
                     param.result = null
                 }
             }
@@ -97,7 +97,7 @@ object CommonAdsHook : HostFeatureHook("CommonAdsHook") {
         val reported = AtomicBoolean(false)
         val reportedFailure = AtomicBoolean(false)
         fun block(stage: String, cancel: () -> Unit): Boolean {
-            if (!prefs.getBoolean(KEY, false)) return false
+            if (!prefs.getBoolean(PREF_BLOCK_COMMON_ADS, false)) return false
             return runCatching(cancel).onSuccess {
                 if (reported.compareAndSet(false, true)) Log.i("推广：已屏蔽绿钻体验卡弹窗（$stage）")
             }.onFailure {

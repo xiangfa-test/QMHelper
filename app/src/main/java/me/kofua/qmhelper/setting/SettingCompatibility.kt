@@ -73,9 +73,10 @@ internal object SettingCompatibility {
                 host.method(QmLocators.nextSongPreloadCount) != null &&
                 host.method(QmLocators.preloadNextNextSong) != null)
         "purify_splash" -> SplashHook.isSupported(host) && reported("SplashHook")
-        "block_common_ads" -> cgi() || any(HOME_AD_LOADED, MINE_AD_INSERT, MINE_AD_BANNER, FREE_LISTEN_DIALOG,
+        CommonAdsHook.PREF_BLOCK_COMMON_ADS -> cgi() || any(HOME_AD_LOADED, MINE_AD_INSERT, MINE_AD_BANNER, FREE_LISTEN_DIALOG,
             FREE_LISTEN_ROUTE) || all(GREEN_TRIAL_DIALOG, GREEN_TRIAL_RESET) ||
             (all(GREEN_TRIAL_RENDER, GREEN_TRIAL_ABORT) && hookInfo.greenTrialQueueId.isNotEmpty()) ||
+            all(MINIBAR_SHOW, MINIBAR_DISMISS, MINIBAR_TEXT) ||
             hookInfo.bannerManager.run { has(requestAd) } ||
             hookInfo.adResponseData.item.any { item -> item.getAds.any { item.has(it) } }
         "copy_enhance" -> CopyHook.isSupported(host) && reported("CopyHook")
