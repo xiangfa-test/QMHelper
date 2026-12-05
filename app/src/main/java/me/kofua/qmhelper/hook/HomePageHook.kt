@@ -12,10 +12,14 @@ import me.kofua.qmhelper.host.MethodLocator
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.utils.Log
+import me.kofua.qmhelper.utils.from as findHostClass
 import me.kofua.qmhelper.utils.findFieldOrNull
 import me.kofua.qmhelper.utils.hookBefore
 import me.kofua.qmhelper.utils.sPrefs
+import java.lang.reflect.Field
 import java.lang.reflect.Method
+import java.lang.reflect.Modifier
+import java.util.WeakHashMap
 
 /**
  * 首页 / 「我的」页 / 播放页的各种净化项。
@@ -31,6 +35,11 @@ object HomePageHook : HostFeatureHook("HomePageHook") {
     const val PREF_HOME_EARNING = "hide_home_earning_entry"
     const val PREF_MINE_CALENDAR = "hide_mine_calendar_entry"
     const val PREF_MINE_SKIN = "hide_mine_skin_entry"
+    const val PREF_MINE_FREE_ENTRY = "hide_mine_free_listen_entry"
+    const val PREF_HOME_FREE_ENTRY = "hide_home_free_listen_entry"
+    private const val HOME_PAGE = "com.tencent.qqmusic.business.timeline.ui.HomePageFragment"
+    private const val MINE_PAGE = "com.tencent.qqmusic.fragment.mymusic.recommend.MyMusicRecommendFragment"
+    private const val DESKTOP_PAGE = "com.tencent.qqmusic.fragment.mymusic.MainDeskChildFragment"
     const val PREF_FAVORITE_PROMO = "hide_ad_bar"
     const val PREF_FORBID_VIDEO_SWIPE = "forbid_slide"
     var supportsVideoSwipe = false
@@ -50,6 +59,7 @@ object HomePageHook : HostFeatureHook("HomePageHook") {
     private val skinFields by lazy { mineHeaderFields("i") }
     private var homeEarningInstalled: Boolean? = null
     private var mineHeaderInstalled: Boolean? = null
+    private var desktopFreeEntryInstalled: Boolean? = null
     private var favoritePromoInstalled: Boolean? = null
 
     private fun mineHeaderFields(vararg names: String) = names.mapNotNull { name ->
@@ -65,6 +75,32 @@ object HomePageHook : HostFeatureHook("HomePageHook") {
     internal fun supportsMineCalendar() = mineHeaderInstalled != false && calendarFields.isNotEmpty()
 
     internal fun supportsMineSkin() = mineHeaderInstalled != false && skinFields.isNotEmpty()
+
+    private class DesktopFreeEntryTarget(
+        val page: Field,
+        val update: Method,
+        val view: Method,
+        val refresh: Method,
+    )
+
+    private fun desktopFreeEntryTarget(host: HostApi): DesktopFreeEntryTarget? {
+        val header = mineHeaderConstructor?.parameterTypes?.firstOrNull() ?: return null
+        val update = host.featureMethod(FeatureMethod.DESKTOP_FREE_ENTRY_UPDATE) ?: return null
+        val view = host.featureMethod(FeatureMethod.DESKTOP_FREE_ENTRY_VIEW) ?: return null
+        val refresh = host.featureMethod(FeatureMethod.DESKTOP_FREE_ENTRY_REFRESH) ?: return null
+        if (!update.declaringClass.isAssignableFrom(header) || !view.declaringClass.isAssignableFrom(header) ||
+            !View::class.java.isAssignableFrom(view.returnType) || !refresh.declaringClass.isAssignableFrom(view.returnType)
+        ) return null
+        val page = header.declaredFields.singleOrNull {
+            !Modifier.isStatic(it.modifiers) && it.type.name == DESKTOP_PAGE
+        }?.apply { isAccessible = true } ?: return null
+        return DesktopFreeEntryTarget(page, update, view, refresh)
+    }
+
+    internal fun supportsDesktopFreeEntry(host: HostApi, key: String): Boolean {
+        val page = if (key == PREF_HOME_FREE_ENTRY) HOME_PAGE else MINE_PAGE
+        return page.findHostClass(classLoader) != null && (desktopFreeEntryInstalled ?: (desktopFreeEntryTarget(host) != null))
+    }
 
     private fun favoritePromoMethods(host: HostApi): Pair<Method, Method>? {
         val target = hookInfo.favoriteTopPromo
@@ -83,6 +119,7 @@ object HomePageHook : HostFeatureHook("HomePageHook") {
     override fun install(host: HostApi): AdapterResult {
         var installed = 0
         installed += hookSearchBarEntrances(host)
+        installed += hookDesktopFreeEntry(host)
         installed += HomeFortuneCard.install(host)
         installed += MineProfileCard.install(host)
         installed += hookMinePull(host)
@@ -128,6 +165,40 @@ object HomePageHook : HostFeatureHook("HomePageHook") {
             count++
         }
         return count
+    }
+
+    private fun hookDesktopFreeEntry(host: HostApi): Int {
+        val hideHome = prefs.getBoolean(PREF_HOME_FREE_ENTRY, true)
+        val hideMine = prefs.getBoolean(PREF_MINE_FREE_ENTRY, true)
+        if (!hideHome && !hideMine) return 0
+        val target = desktopFreeEntryTarget(host) ?: return 0
+        val hiddenViews = WeakHashMap<View, Unit>()
+        val refreshInstalled = host.hookAfter(target.refresh) { param ->
+            val view = param.thisObject as? View ?: return@hookAfter
+            if (view in hiddenViews && view.visibility != View.GONE) view.visibility = View.GONE
+        }
+        if (!refreshInstalled) {
+            desktopFreeEntryInstalled = false
+            return 0
+        }
+        val reported = mutableSetOf<String>()
+        val installed = host.hookAfter(target.update) { param ->
+            val header = param.thisObject
+            if (!target.page.declaringClass.isInstance(header)) return@hookAfter
+            val page = when (target.page.get(header)?.javaClass?.name) {
+                HOME_PAGE -> if (hideHome) "首页" else return@hookAfter
+                MINE_PAGE -> if (hideMine) "我的页" else return@hookAfter
+                else -> return@hookAfter
+            }
+            val view = target.view.invoke(header) as? View ?: return@hookAfter
+            hiddenViews[view] = Unit
+            if (view.visibility != View.GONE) {
+                view.visibility = View.GONE
+                if (reported.add(page)) Log.done("$page：已隐藏免费听歌入口")
+            }
+        }
+        desktopFreeEntryInstalled = installed
+        return if (installed) 2 else 0
     }
 
     /** 我的页顶部下拉活动入口。 */

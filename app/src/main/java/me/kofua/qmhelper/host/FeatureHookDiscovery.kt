@@ -30,6 +30,8 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
         const val MINE_AD = "[processAdIfNeed] ad expectIndex:"
         const val MINE_BANNER = "return dynamic banner"
         const val MINE_PROFILE = "[getAllModels] unified banner added, source="
+        const val FREE_MODE_HEADER = "[showFreeModeView] from="
+        const val FREE_MODE_VIEW = QQ + "business.ad.freemode.view.FreeModeTimeView"
         const val FREE_DIALOG = "[showAdVipBlockDialog]scene:"
         const val GREEN_DIALOG = "[showAdGreenVipOpenDialog] set needStopPlayingBlockDialog = true"
         const val GREEN_RESET = "[showAdGreenVipOpenDialog] onError, reset needStopPlayingBlockDialog = false"
@@ -69,7 +71,7 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
     private val anchors by lazy {
         dex.findStringAnchors(
             listOf(
-                PET_UPDATE, HOME_AD_LOAD, MINE_AD, MINE_BANNER, MINE_PROFILE, FREE_DIALOG,
+                PET_UPDATE, HOME_AD_LOAD, MINE_AD, MINE_BANNER, MINE_PROFILE, FREE_MODE_HEADER, FREE_DIALOG,
                 GREEN_DIALOG, GREEN_RESET, ROUTE, VIP_PLACE, VIP_INSERT, VIP_DIALOG,
                 LONG_AUDIO, LONG_AUDIO_BANNER_UPDATE, MINIBAR, MINIBAR_MANAGER,
                 SEARCH_AI, DESKTOP_AI, HOME_REFRESH_AD, HOME_REFRESH_ON_SHOW, HOME_REFRESH_EVENT,
@@ -83,6 +85,7 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
     fun resolve(info: HookInfo) {
         locateGroup("音乐宠物") { info.resolvePet() }
         locateGroup("广告推广") { info.resolveAds() }
+        locateGroup("免费听歌入口") { info.resolveDesktopFreeEntry() }
         locateGroup("会员推广") { info.resolveVip() }
         locateGroup("搜索") { info.resolveSearch() }
         locateGroup("首页刷新") { info.resolveHomeRefresh() }
@@ -140,6 +143,22 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
         }
         record(MINE_PROMO_PRIMARY, getters.unique { declaredClassName.endsWith(".MyMusicBannerSlotCoordinator") })
         record(MINE_PROMO_SECONDARY, getters.unique { !declaredClassName.endsWith(".MyMusicBannerSlotCoordinator") })
+    }
+
+    private fun HookInfo.resolveDesktopFreeEntry() {
+        val update = anchor(FREE_MODE_HEADER) {
+            belongsTo("ui.desktopheader.") && signature("void", "int", "boolean")
+        } ?: return
+        val view = update.invokes.unique {
+            declaredClassName == update.declaredClassName && signature(FREE_MODE_VIEW)
+        } ?: return
+        val refresh = update.invokes.unique {
+            declaredClassName == FREE_MODE_VIEW && signature("void") &&
+                invokes.any { it.name == "setVisibility" && it.signature("void", "int") }
+        } ?: return
+        record(DESKTOP_FREE_ENTRY_UPDATE, update)
+        record(DESKTOP_FREE_ENTRY_VIEW, view)
+        record(DESKTOP_FREE_ENTRY_REFRESH, refresh)
     }
 
     private fun HookInfo.resolveGreenTrial() {
