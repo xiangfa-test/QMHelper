@@ -170,13 +170,16 @@ object ModuleSettingsDialog {
         row.addView(texts)
 
         val switch = Switch(context).apply {
+            isEnabled = spec.enabled
             isChecked = runCatching { spec.isSwitchOn?.invoke() ?: false }.getOrDefault(false)
         }
-        switch.setOnCheckedChangeListener { _, checked ->
+        if (spec.enabled) switch.setOnCheckedChangeListener { _, checked ->
             runCatching { spec.onSwitchChanged?.invoke(checked) }
                 .onFailure { Log.e("开关 ${spec.title} 写入失败"); Log.e(it) }
         }
         row.addView(switch)
+        row.isEnabled = spec.enabled
+        if (!spec.enabled) texts.alpha = 0.55f
         return row
     }
 
@@ -192,7 +195,8 @@ object ModuleSettingsDialog {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(20.dp, 12.dp, 20.dp, 12.dp)
             setBackgroundColor(highlight)
-            isClickable = true
+            isEnabled = spec.enabled
+            if (!isEnabled) alpha = 0.55f
         }
         val texts = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -218,7 +222,7 @@ object ModuleSettingsDialog {
                 textSize = 13f
             })
         }
-        row.setOnClickListener { view ->
+        if (spec.enabled) row.setOnClickListener { view ->
             runCatching { spec.clickListener?.onClick(view) }
                 .onFailure { Log.e("点击 ${spec.title} 失效"); Log.e(it) }
         }

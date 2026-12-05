@@ -3,9 +3,13 @@ package me.kofua.qmhelper
 import dalvik.system.BaseDexClassLoader
 import dalvik.system.PathClassLoader
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.kofua.qmhelper.data.Class
 import me.kofua.qmhelper.data.HookInfo
+import me.kofua.qmhelper.data.FeatureMethod
+import me.kofua.qmhelper.data.LocatedHostMethod
+import me.kofua.qmhelper.hook.VipStationSignIn
 import me.kofua.qmhelper.host.HookInfoCache
 import me.kofua.qmhelper.host.HookInfoDiscovery
 import me.kofua.qmhelper.host.apkDexFingerprint
@@ -15,6 +19,7 @@ import java.io.File
 import java.lang.reflect.Constructor
 import java.lang.reflect.Member
 import java.lang.reflect.Method
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.measureTimedValue
 
 infix fun Class.from(classLoader: ClassLoader) =
@@ -29,14 +34,14 @@ val Member.paramTypes: Array<String>
 
 val qmPackage get() = QMPackage.instance
 val hookInfo get() = QMPackage.instance.hookInfo
+internal val onDemandHookInfo get() = QMPackage.instance.onDemandHookInfo
 
 class QMPackage private constructor() {
 
     val bannerTipsClass by Weak { hookInfo.bannerTips.clazz from classLoader }
     val storageUtilsClass by Weak { hookInfo.storageUtils.clazz from classLoader }
-    val eKeyManagerClass by Weak { hookInfo.eKeyManager.clazz from classLoader }
-    val eKeyDecryptorClass by Weak { hookInfo.eKeyDecryptor.clazz from classLoader }
-    val vipDownloadHelperClass by Weak { hookInfo.vipDownloadHelper.clazz from classLoader }
+    val eKeyManagerClass by Weak { onDemandHookInfo.eKeyManager.clazz from classLoader }
+    val eKeyDecryptorClass by Weak { onDemandHookInfo.eKeyDecryptor.clazz from classLoader }
     val skinManagerClass by Weak { hookInfo.skinManager.clazz from classLoader }
     val baseSettingFragmentClass by Weak { hookInfo.setting.baseSettingFragment.clazz from classLoader }
     val baseSettingPackClass by Weak { hookInfo.setting.baseSettingPack.clazz from classLoader }
@@ -46,13 +51,21 @@ class QMPackage private constructor() {
     val jsonObjectClass by Weak { hookInfo.gson.jsonObject from classLoader }
     val appStarterActivityClass by Weak { hookInfo.appStarterActivity.clazz from classLoader }
     val storageVolumeClass by Weak { hookInfo.storageVolume from classLoader }
-    val webRequestHeadersClass by Weak { hookInfo.webRequestHeaders.clazz from classLoader }
+    val webRequestHeadersClass by Weak { onDemandHookInfo.webRequestHeaders.clazz from classLoader }
     val x5WebViewClass by Weak { "com.tencent.smtt.sdk.WebView" from classLoader }
-    val userManagerClass by Weak { hookInfo.userManager.clazz from classLoader }
+    val userManagerClass by Weak { onDemandHookInfo.userManager.clazz from classLoader }
     val mERJniClass by Weak { "com.tencent.qqmusic.modular.framework.encrypt.logic.MERJni" from classLoader }
     val baseFragmentClass by Weak { hookInfo.baseFragment.clazz from classLoader }
 
-    val hookInfo = readHookInfo().also { info ->
+    private val cacheKey by lazy(::hookInfoCacheKey)
+
+    private val startupDex = AtomicReference<DexHelper?>(null)
+
+    internal val onDemandHookInfo by lazy {
+        startupDex.getAndSet(null).use { readHookInfo(startup = false, reusedDex = it) }
+    }
+
+    val hookInfo = readHookInfo(startup = true).also { info ->
         if (Log.level >= Log.LEVEL_FULL) {
             mainScope.launch(Dispatchers.IO) {
                 if (Log.level >= Log.LEVEL_FULL) {
@@ -62,31 +75,27 @@ class QMPackage private constructor() {
         }
     }
 
-    private fun readHookInfo(): HookInfo {
-        val context = currentContext
-        val cache = HookInfoCache(File(context.noBackupFilesDir, "qmhelper_hookinfo.dat"))
-        val (key, keyTime) = measureTimedValue {
-            runCatching {
-                val info = context.applicationInfo
-                val apks = listOf(info.sourceDir) + info.splitSourceDirs.orEmpty()
-                "${BuildConfig.HOOK_LOCATOR_REVISION}:${apkDexFingerprint(apks.map(::File))}"
-            }.onFailure { Log.w("读取宿主 Dex 指纹失败：${it.message}") }.getOrNull()
-        }
+    private fun readHookInfo(startup: Boolean, reusedDex: DexHelper? = null): HookInfo {
+        val name = if (startup) "qmhelper_hookinfo.dat" else "qmhelper_hookinfo_on_demand.dat"
+        val label = if (startup) "启动定位" else "按需定位"
+        val cache = HookInfoCache(File(currentContext.noBackupFilesDir, name))
+        val (key, keyTime) = measureTimedValue { cacheKey }
         val (cached, readTime) = measureTimedValue {
             key?.let {
-                runCatching { cache.read(it)?.takeIf(::hasNativeSettingsIfAvailable) }
+                runCatching { cache.read(it)?.takeIf { info -> !startup || hasNativeSettingsIfAvailable(info) } }
                     .onFailure { error -> Log.w("读取定位缓存失败：${error.message}") }
                     .getOrNull()
             }
         }
         if (cached != null) {
-            Log.i("启动定位：Dex 缓存命中，指纹 ${keyTime.inWholeMilliseconds} ms，读取 ${readTime.inWholeMilliseconds} ms")
+            Log.i("${label}：Dex 缓存命中，指纹 ${keyTime.inWholeMilliseconds} ms，读取 ${readTime.inWholeMilliseconds} ms")
             return cached
         }
 
-        val (fresh, scanTime) = measureTimedValue { discover() }
-        Log.i("启动定位：Dex 重新分析 ${scanTime.inWholeMilliseconds} ms，指纹 ${keyTime.inWholeMilliseconds} ms")
-        if (key != null && fresh.cacheable && hasNativeSettingsIfAvailable(fresh.info)) {
+        val (fresh, scanTime) = measureTimedValue { discover(startup, reusedDex) }
+        val source = if (reusedDex == null) "Dex 重新分析" else "复用启动 Dex 索引"
+        Log.i("${label}：$source ${scanTime.inWholeMilliseconds} ms，指纹 ${keyTime.inWholeMilliseconds} ms")
+        if (key != null && fresh.cacheable && (!startup || hasNativeSettingsIfAvailable(fresh.info))) {
             mainScope.launch(Dispatchers.IO) {
                 runCatching { cache.write(key, fresh.info) }
                     .onFailure { Log.w("保存定位缓存失败：${it.message}") }
@@ -103,20 +112,60 @@ class QMPackage private constructor() {
 
     private data class Discovery(val info: HookInfo, val cacheable: Boolean)
 
-    private fun discover(): Discovery {
+    private fun discover(startup: Boolean, reusedDex: DexHelper?): Discovery {
         val classLoader = currentContext.classLoader
+        if (reusedDex != null) {
+            val info = HookInfoDiscovery(classLoader, reusedDex).buildOnDemand()
+            return Discovery(info, reusedDex.isReady)
+        }
         val dexClassLoader = classLoader.findDexClassLoader { delegator: BaseDexClassLoader ->
             if (delegator.javaClass != PathClassLoader::class.java) {
                 delegator.getFirstFieldByExactTypeOrNull<BaseDexClassLoader>() ?: delegator
             } else delegator
         } ?: return Discovery(HookInfo(), false)
 
-        return DexHelper(dexClassLoader).use { dexHelper ->
-            Discovery(HookInfoDiscovery(classLoader, dexHelper).build(), dexHelper.isReady)
+        val dex = DexHelper(dexClassLoader)
+        var handedOff = false
+        try {
+            val discovery = HookInfoDiscovery(classLoader, dex)
+            val info = if (startup) discovery.build() else discovery.buildOnDemand()
+            val cacheable = dex.isReady
+            if (startup && cacheable && needsSignInLocators()) {
+                // Both sign-in jobs run after startup. Give them the existing native index.
+                startupDex.set(dex)
+                handedOff = true
+                mainScope.launch(Dispatchers.IO) {
+                    delay(5_000L)
+                    runCatching { onDemandHookInfo }
+                        .onFailure { Log.w("按需定位失败：${it.message}") }
+                }
+            }
+            return Discovery(info, cacheable)
+        } finally {
+            if (!handedOff) dex.close()
         }
+    }
+
+    private fun needsSignInLocators(): Boolean {
+        val prefs = sPrefs
+        return prefs.getBoolean("daily_sign_in", false) ||
+            prefs.getBoolean(VipStationSignIn.PREF_ENABLED, false)
     }
 
     companion object {
         val instance by lazy { QMPackage() }
+
+        /** Player service can use the main process's locators without opening DexKit. */
+        internal fun readCachedFeatureMethods(): Map<FeatureMethod, LocatedHostMethod> {
+            val key = hookInfoCacheKey() ?: return emptyMap()
+            val cache = HookInfoCache(File(currentContext.noBackupFilesDir, "qmhelper_hookinfo.dat"))
+            return runCatching { cache.read(key)?.featureMethods }.getOrNull().orEmpty()
+        }
     }
 }
+
+private fun hookInfoCacheKey(): String? = runCatching {
+    val info = currentContext.applicationInfo
+    val apks = listOf(info.sourceDir) + info.splitSourceDirs.orEmpty()
+    "${BuildConfig.HOOK_LOCATOR_REVISION}:${apkDexFingerprint(apks.map(::File))}"
+}.onFailure { Log.w("读取宿主 Dex 指纹失败：${it.message}") }.getOrNull()

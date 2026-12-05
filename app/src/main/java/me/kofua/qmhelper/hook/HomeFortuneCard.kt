@@ -1,5 +1,7 @@
 package me.kofua.qmhelper.hook
 
+import me.kofua.qmhelper.data.FeatureMethod
+import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.sPrefs
@@ -12,14 +14,14 @@ internal object HomeFortuneCard {
     private const val IDENTITY_V21 = 232
     private const val FORTUNE_TYPE = "5"
 
-    fun isSupported() = HostProfile.hostVersionCode == QmLocators.PROMO_HOST_VERSION
+    fun isSupported() = hookInfo.featureMethods.containsKey(FeatureMethod.FORTUNE_BIND)
 
     fun install(host: HostApi): Int {
         if (!isSupported()) return 0
-        val children = host.method(QmLocators.cardListChildren) ?: return 0
-        val copyList = host.method(QmLocators.copyCardList) ?: return 0
-        val style = host.method(QmLocators.cardStyle) ?: return 0
-        val extra = host.method(QmLocators.cardExtra) ?: return 0
+        val children = host.featureMethod(FeatureMethod.FORTUNE_CHILDREN) ?: return 0
+        val copyList = host.featureMethod(FeatureMethod.FORTUNE_COPY) ?: return 0
+        val style = host.featureMethod(FeatureMethod.FORTUNE_STYLE) ?: return 0
+        val extra = host.featureMethod(FeatureMethod.FORTUNE_EXTRA) ?: return 0
         val listClass = children.declaringClass
         val cardClass = style.declaringClass
         val newList = runCatching { listClass.getConstructor() }
@@ -35,7 +37,7 @@ internal object HomeFortuneCard {
                 extra.invoke(card, "id_type") == FORTUNE_TYPE
         }
 
-        return if (host.hookBefore(QmLocators.fortuneRowBind) { param ->
+        return if (host.hookBefore(host.featureMethod(FeatureMethod.FORTUNE_BIND)) { param ->
             if (!prefs.getBoolean(PREF_HIDE_FORTUNE, true)) return@hookBefore
             val row = param.args.firstOrNull()
             if (!listClass.isInstance(row)) return@hookBefore

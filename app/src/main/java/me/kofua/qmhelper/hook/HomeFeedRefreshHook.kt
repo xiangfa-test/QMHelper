@@ -1,5 +1,7 @@
 package me.kofua.qmhelper.hook
 
+import me.kofua.qmhelper.data.FeatureMethod
+import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.host.HostFeatureHook
@@ -11,7 +13,9 @@ import java.util.concurrent.ConcurrentHashMap
 object HomeFeedRefreshHook : HostFeatureHook("HomeFeedRefreshHook") {
     const val PREF_DISABLE_AUTO_REFRESH = "disable_home_auto_refresh"
 
-    fun isSupported() = HostProfile.hostVersionCode == QmLocators.HOME_FEED_REFRESH_HOST_VERSION
+    fun isSupported() = listOf(
+        FeatureMethod.HOME_AD_REFRESH, FeatureMethod.HOME_RADIO_REFRESH, FeatureMethod.HOME_SEARCH_REFRESH_EVENT,
+    ).any(hookInfo.featureMethods::containsKey)
 
     override fun install(host: HostApi): AdapterResult {
         if (!isSupported()) return AdapterResult.skipped()
@@ -39,7 +43,7 @@ object HomeFeedRefreshHook : HostFeatureHook("HomeFeedRefreshHook") {
                 }
             }
         ) installed++
-        if (host.hookBefore(QmLocators.homeFeedAdRefresh) { param ->
+        if (host.hookBefore(host.featureMethod(FeatureMethod.HOME_AD_REFRESH)) { param ->
                 if (enabled()) {
                     param.result = null
                     report("已阻止背景广告触发的刷新")
@@ -47,8 +51,8 @@ object HomeFeedRefreshHook : HostFeatureHook("HomeFeedRefreshHook") {
             }
         ) installed++
 
-        val radioRefresh = host.method(QmLocators.homeFeedRadioRefresh)
-        val pending = host.locator.field(radioRefresh?.declaringClass, QmLocators.HOME_FEED_RADIO_REFRESH_PENDING)
+        val radioRefresh = host.featureMethod(FeatureMethod.HOME_RADIO_REFRESH)
+        val pending = radioRefresh?.let { host.locator.field(it.declaringClass, hookInfo.homeRadioRefreshPending) }
         if (pending != null && pending.type == Boolean::class.javaPrimitiveType && host.hookBefore(radioRefresh) { param ->
                 val frame = param.thisObject ?: return@hookBefore
                 if (enabled() && pending.getBoolean(frame)) {
@@ -60,8 +64,8 @@ object HomeFeedRefreshHook : HostFeatureHook("HomeFeedRefreshHook") {
             }
         ) installed++
 
-        val messageType = host.method(QmLocators.homeFeedMessageType)
-        if (messageType != null && host.hookBefore(QmLocators.homeFeedMessage) { param ->
+        val messageType = host.featureMethod(FeatureMethod.HOME_REFRESH_MESSAGE_TYPE)
+        if (messageType != null && host.hookBefore(host.featureMethod(FeatureMethod.HOME_SEARCH_REFRESH_EVENT)) { param ->
                 val message = param.args.firstOrNull() ?: return@hookBefore
                 if (enabled() && messageType.invoke(message) == QmLocators.HOME_FEED_SEARCH_REFRESH_MESSAGE) {
                     param.result = null

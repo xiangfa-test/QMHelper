@@ -52,6 +52,8 @@
     <string name="prefs_purify_more_items_title">隐藏「更多」入口</string>
     <string name="prefs_hide_vip_bubble_title">隐藏会员购买横条</string>
     <string name="prefs_hide_vip_bubble_summary">同时隐藏每日推荐里的会员购买横条。</string>
+    <string name="prefs_choice_unavailable">%1$s（暂不可用）</string>
+    <string name="prefs_hook_unavailable">模块暂未接管对应功能，此项不可用。</string>
     <string name="prefs_hide_mine_pull_entrance_title">隐藏下拉活动入口</string>
     <string name="prefs_hide_mine_profile_vip_title">隐藏会员中心及推广</string>
     <string name="prefs_hide_mine_profile_cash_title">隐藏领现金入口</string>
@@ -154,7 +156,6 @@
     <string name="prefs_scan_local_covers_failed">扫描本地音乐失败</string>
     <string name="prefs_scan_local_covers_result">补全 %1$d 首，已有封面 %2$d 首，未添加 %3$d 首</string>
     <string name="prefs_purify_share_guide_title">隐藏分享引导</string>
-    <string name="prefs_purify_share_guide_summary">隐藏右上角的分享引导动画。</string>
     <string name="prefs_page_experimental">实验性功能</string>
     <string name="prefs_experimental_notice">实验性功能可能无法按预期工作</string>
     <string name="prefs_limit_audio_preload_title">减少后续歌曲预取</string>
@@ -191,7 +192,7 @@
     <string name="prefs_hide_vip_weak_reminder_title">屏蔽会员弱提醒</string>
     <string name="prefs_hide_vip_weak_reminder_summary">不再弹出播放页的「豪华绿钻专属特惠」等会员推广卡片</string>
     <string name="prefs_hide_music_pet_title">隐藏音乐宠物</string>
-    <string name="prefs_hide_music_pet_summary">隐藏领养盆栽入口和 3D 播放样式中的宠物。重新打开播放页后生效。</string>
+    <string name="prefs_hide_player_content_title">隐藏播放页内容</string>
     <string name="prefs_disable_lock_screen_title">强制关闭锁屏图片</string>
     <string name="prefs_disable_lock_screen_summary">将「使用 QQ 音乐锁屏」保持关闭。</string>
     <string name="module_entry_summary">模块设置（去广告 / 净化界面 / 复制歌词等）</string>

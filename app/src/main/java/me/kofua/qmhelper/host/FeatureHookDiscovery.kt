@@ -1,0 +1,408 @@
+package me.kofua.qmhelper.host
+
+import me.kofua.qmhelper.data.FeatureMethod
+import me.kofua.qmhelper.data.FeatureMethod.*
+import me.kofua.qmhelper.data.HookInfo
+import me.kofua.qmhelper.data.LocatedHostMethod
+import me.kofua.qmhelper.data.clazz
+import me.kofua.qmhelper.data.method
+import me.kofua.qmhelper.utils.DexHelper
+import me.kofua.qmhelper.utils.Log
+import org.luckypray.dexkit.result.FieldData
+import org.luckypray.dexkit.result.FieldUsingType
+import org.luckypray.dexkit.result.MethodData
+
+/** Obfuscated host methods identified through strings, signatures, and call relationships. */
+internal class FeatureHookDiscovery(private val dex: DexHelper) {
+    private companion object {
+        const val QQ = "com.tencent.qqmusic."
+        const val SONG = "com.tencent.qqmusicplayerprocess.songinfo.SongInfo"
+        const val VIEW = "android.view.View"
+        const val STRING = "java.lang.String"
+        const val ARRAY_LIST = "java.util.ArrayList"
+        const val LIST = "java.util.List"
+        const val CELL_ADAPTER = QQ + "modular.module.musichall.views.CellRecyclerViewAdapter"
+        const val CARD = QQ + "modular.module.musichall.beans.CardModel"
+        const val CONTEXT = "android.content.Context"
+        const val PET_UPDATE = "[updateMusicPetUi]showMusicPet"
+        const val HOME_AD_LOAD = "loadAdAndShow, onAdLoaded(), fromPageSwitch ="
+        const val MINE_AD = "[processAdIfNeed] ad expectIndex:"
+        const val MINE_BANNER = "return dynamic banner"
+        const val MINE_PROFILE = "[getAllModels] unified banner added, source="
+        const val FREE_DIALOG = "[showAdVipBlockDialog]scene:"
+        const val GREEN_DIALOG = "[showAdGreenVipOpenDialog] set needStopPlayingBlockDialog = true"
+        const val GREEN_RESET = "[showAdGreenVipOpenDialog] onError, reset needStopPlayingBlockDialog = false"
+        const val ROUTE = "goFragmentOrScheme jumpUrl:"
+        const val VIP_PLACE = "findInsertVipBannerPos start at:"
+        const val VIP_INSERT = "[insert]priorityResult:"
+        const val VIP_DIALOG = "[showDialogIfNeed]failed to parse banner info"
+        const val LONG_AUDIO = "LongAudioNonBlockingDialogManager longAudioNonBlockingDialog showing"
+        const val LONG_AUDIO_BANNER_UPDATE = "[showOrRemoveLongAudioVipBanner] canShow:"
+        const val MINIBAR = "[innerShowTips]"
+        const val MINIBAR_MANAGER = "showTip ignored during Activity handoff"
+        const val SEARCH_AI = "initAiAssistant"
+        const val DESKTOP_AI = "pag/ai_agent_logo_search_input.pag"
+        const val HOME_REFRESH_AD = "triggerFakeRefreshForBgAd"
+        const val HOME_REFRESH_ON_SHOW = "[onShow]:needRefreshOnShow:"
+        const val HOME_REFRESH_EVENT = "recommend quality free trial changed"
+        const val PUSH_ALL = "AllSongsFreeTIPS is empty"
+        const val PUSH_FREE = "TIPS is empty"
+        const val PUSH_CAR = "null cannot be cast to non-null type android.app.NotificationManager"
+        const val VIDEO = "setProxyMaxStorageSizeMB size ="
+        const val WEBVIEW = "[preloadWebView] wait tbs preload finish"
+        const val EARNING = "show EARNING_MODE entrance,type ="
+        const val SKIN_UPDATE = "updateTopRecordStyleDefinedSettingButtonVisible true"
+        const val CARD_LIST_MARKER = "CardList(["
+        const val SPLASH_SELECT_LOG = "handleSplashWeightSort 最终结果"
+        const val SPLASH_PUBLISH_LOG = "postSplashResult ad_fetch"
+        const val AUDIO_COUNT = "[getMaxPreloadNextSongCount] isWifi="
+        const val AUDIO_NEXT = "preloadNextNextSong songName ="
+        const val TAB_MODEL = "TabSettingItem(content="
+    }
+
+    private val anchors by lazy {
+        dex.findStringAnchors(
+            listOf(
+                PET_UPDATE, HOME_AD_LOAD, MINE_AD, MINE_BANNER, MINE_PROFILE, FREE_DIALOG,
+                GREEN_DIALOG, GREEN_RESET, ROUTE, VIP_PLACE, VIP_INSERT, VIP_DIALOG,
+                LONG_AUDIO, LONG_AUDIO_BANNER_UPDATE, MINIBAR, MINIBAR_MANAGER,
+                SEARCH_AI, DESKTOP_AI, HOME_REFRESH_AD, HOME_REFRESH_ON_SHOW, HOME_REFRESH_EVENT,
+                PUSH_ALL, PUSH_FREE, PUSH_CAR, VIDEO, WEBVIEW, EARNING, SKIN_UPDATE,
+                CARD_LIST_MARKER, SPLASH_SELECT_LOG, SPLASH_PUBLISH_LOG, AUDIO_COUNT, AUDIO_NEXT, TAB_MODEL,
+            ),
+        )
+    }
+
+    fun resolve(info: HookInfo) {
+        locateGroup("音乐宠物") { info.resolvePet() }
+        locateGroup("广告推广") { info.resolveAds() }
+        locateGroup("会员推广") { info.resolveVip() }
+        locateGroup("搜索") { info.resolveSearch() }
+        locateGroup("首页刷新") { info.resolveHomeRefresh() }
+        locateGroup("通知与预加载") { info.resolveNotificationsAndPreload() }
+        locateGroup("播放页") { info.resolvePlayer() }
+        locateGroup("运势牌") { info.resolveFortune() }
+        locateGroup("红点") { info.resolveBadges() }
+        locateGroup("开屏") { info.resolveSplash() }
+        locateGroup("歌曲预取") { info.resolveAudio() }
+        locateGroup("首页标签") { info.resolveHomeTabs() }
+        Log.i("DexKit 功能定位：${info.featureMethods.size} 个方法已确认")
+        if (Log.level >= Log.LEVEL_FULL) {
+            Log.step("DexKit 未命中：${FeatureMethod.entries.filterNot(info.featureMethods::containsKey).joinToString()}")
+        }
+    }
+
+    private inline fun locateGroup(name: String, locate: () -> Unit) {
+        runCatching(locate).onFailure { Log.w("DexKit ${name}定位失败：${it.message}") }
+    }
+
+    private fun HookInfo.resolvePet() {
+        val update = anchor(PET_UPDATE) { belongsTo("business.playernew.view.playersong.") }
+        record(PET_ENABLED, update?.invokes?.unique {
+            signature("boolean") && belongsTo("business.musicpet.")
+        })
+        record(PET_STYLE, update?.invokes?.unique {
+            signature("boolean", QQ + "business.playernew.interactor.playerstyle.PlayerStyle") &&
+                invokes.any { it.declaredClassName == "kotlin.jvm.internal.Intrinsics" && it.name == "areEqual" }
+        })
+        val viewModel = dex.classData(QQ + "business.playernew.view.playersong.tme3dplayer.Tme3dPlayerViewModel")
+        record(PET_SCENE, viewModel?.methods?.unique {
+            signature("java.lang.Integer") && invokes.any {
+                it.declaredClassName == "java.lang.Enum" && it.name == "ordinal"
+            }
+        })
+    }
+
+    private fun HookInfo.resolveAds() {
+        record(HOME_AD_LOADED, anchor(HOME_AD_LOAD) { signature("void", LIST) })
+        record(MINE_AD_INSERT, anchor(MINE_AD) { signature("void", ARRAY_LIST, "int") })
+        record(MINE_AD_BANNER, anchor(MINE_BANNER) { signature(CARD) })
+        record(FREE_LISTEN_DIALOG, anchor(FREE_DIALOG) {
+            returnTypeName == "void" && paramCount == 3 && paramTypeNames.take(2) == listOf(CONTEXT, STRING)
+        })
+        record(FREE_LISTEN_ROUTE, anchor(ROUTE) { signature("void", CONTEXT, STRING) })
+
+        val green = anchor(GREEN_DIALOG) { signature("void") }
+        val reset = anchor(GREEN_RESET) { belongsTo("business.ad.freemode.") }?.invokes?.unique {
+            signature("void", "boolean") && declaredClassName == green?.declaredClassName
+        }
+        if (green != null && reset != null) {
+            record(GREEN_TRIAL_DIALOG, green)
+            record(GREEN_TRIAL_RESET, reset)
+        }
+
+        val profile = anchor(MINE_PROFILE) { belongsTo("fragment.mymusic.recommend.") }
+        val getters = profile?.invokes.orEmpty().filter {
+            it.belongsTo("fragment.mymusic.recommend.banner.") && it.signature(CARD)
+        }
+        record(MINE_PROMO_PRIMARY, getters.unique { declaredClassName.endsWith(".MyMusicBannerSlotCoordinator") })
+        record(MINE_PROMO_SECONDARY, getters.unique { !declaredClassName.endsWith(".MyMusicBannerSlotCoordinator") })
+    }
+
+    private fun HookInfo.resolveVip() {
+        record(HOME_VIP_PLACE, anchor(VIP_PLACE) {
+            returnTypeName.startsWith(QQ) &&
+                paramTypeNames == listOf("com.tencentmusic.ad.integration.nativead.TMENativeAdAsset", LIST)
+        })
+        record(HOME_VIP_INSERT, anchor(VIP_INSERT) {
+            returnTypeName == "boolean" && paramCount == 5 &&
+                paramTypeNames.drop(1) == listOf(ARRAY_LIST, CELL_ADAPTER, "boolean", "java.lang.Boolean")
+        })
+        record(HOME_VIP_DIALOG, anchor(VIP_DIALOG) { signature("void", STRING) })
+        record(LONG_AUDIO_DIALOG, anchor(LONG_AUDIO) {
+            signature("void", QQ + "activity.baseactivity.BaseActivity", "com.tencent.jce.longRadio.IsTrackCanPlayNeedPopUpResp", SONG)
+        })
+        val update = anchor(LONG_AUDIO_BANNER_UPDATE) { belongsTo("business.ad.recommend.") }
+        val alternate = update?.invokes?.unique {
+            declaredClassName == update.declaredClassName && signature("void", ARRAY_LIST, CELL_ADAPTER)
+        }
+        if (alternate != null) {
+            record(LONG_AUDIO_BANNER, update.declaredClass?.methods?.unique {
+                signature("void", ARRAY_LIST, CELL_ADAPTER) && descriptor != alternate.descriptor
+            })
+        }
+
+        val show = anchor(MINIBAR) {
+            returnTypeName == "void" && paramCount == 2 && paramTypeNames.last() == SONG &&
+                declaredClassName.endsWith(".MinibarTopTipView")
+        } ?: return
+        val showTip = anchor(MINIBAR_MANAGER) { belongsTo("minibarviptips.") }
+        val managerGetters = showTip?.invokes.orEmpty().mapTo(mutableSetOf()) { it.descriptor }
+        val content = show.invokes.unique {
+            declaredClassName == show.paramTypeNames.first() && signature(STRING) && descriptor in managerGetters
+        }
+        val dismiss = show.invokes.unique {
+            declaredClassName == show.declaredClassName && signature("void", "int", "boolean")
+        }
+        if (content != null && dismiss != null) {
+            record(MINIBAR_SHOW, show)
+            record(MINIBAR_DISMISS, dismiss)
+            record(MINIBAR_TEXT, content)
+        }
+    }
+
+    private fun HookInfo.resolveSearch() {
+        val init = anchor(SEARCH_AI) { signature("void") && belongsTo("fragment.search.") }
+        val entrance = init?.usingFields.orEmpty().map { it.field }.distinctBy { it.descriptor }.singleOrNull {
+            it.declaredClassName == init?.declaredClassName && it.typeName == VIEW
+        }
+        if (init != null && entrance != null) {
+            record(SEARCH_YUANBAO, init)
+            searchYuanbaoView = entrance.name
+        }
+        val searchClass = init?.declaredClass ?: dex.classData(QQ + "fragment.search.OnlineSearchFragment")
+        record(SEARCH_HINT, searchClass?.methods?.unique {
+            signature("android.text.SpannableString", QQ + "business.online.response.gson.SearchResultHintItemGson")
+        })
+        record(DESKTOP_YUANBAO, anchor(DESKTOP_AI) {
+            signature("void", "boolean") && belongsTo("ui.desktopheader.")
+        })
+    }
+
+    private fun HookInfo.resolveHomeRefresh() {
+        record(HOME_AD_REFRESH, anchor(HOME_REFRESH_AD) {
+            signature("void") && belongsTo("modular.module.musichall.frames.")
+        })
+        val shown = anchor(HOME_REFRESH_ON_SHOW) { belongsTo("modular.module.musichall.frames.") }
+        val radio = shown?.invokes?.unique {
+            signature("void") && declaredClassName == shown.declaredClassName && invokes.any {
+                it.declaredClassName == "androidx.recyclerview.widget.RecyclerView" && it.name == "smoothScrollToPosition"
+            }
+        }
+        val pending = radio?.usingFields.orEmpty().filter {
+            it.usingType == FieldUsingType.Write &&
+                it.field.declaredClassName == radio?.declaredClassName && it.field.typeName == "boolean"
+        }.map { it.field }.distinctBy { it.descriptor }.singleOrNull()
+        if (radio != null && pending != null) {
+            record(HOME_RADIO_REFRESH, radio)
+            homeRadioRefreshPending = pending.name
+        }
+        val event = anchor(HOME_REFRESH_EVENT) {
+            returnTypeName == "void" && paramCount == 1 && belongsTo("modular.module.musichall.frames.")
+        }
+        val messageType = event?.invokes?.unique {
+            signature("int") && declaredClassName == event.paramTypeNames.single()
+        }
+        if (event != null && messageType != null) {
+            record(HOME_SEARCH_REFRESH_EVENT, event)
+            record(HOME_REFRESH_MESSAGE_TYPE, messageType)
+        }
+    }
+
+    private fun HookInfo.resolveNotificationsAndPreload() {
+        record(PUSH_ALL_SONGS, anchor(PUSH_ALL) { signature("void") && belongsTo("business.ad.freemode.push.") })
+        record(PUSH_FREE_MODE, anchor(PUSH_FREE) {
+            signature("void") && belongsTo("business.ad.freemode.push.") && PUSH_FREE in usingStrings
+        })
+        record(PUSH_CAR_AD, anchor(PUSH_CAR) {
+            signature("void", CONTEXT, "android.app.Notification") && belongsTo("business.ad.carAd.")
+        })
+        val video = anchor(VIDEO) { signature("void") && belongsTo("qvp.player.config.") }
+        val startup = video?.callers?.unique { signature("kotlin.Unit") && belongsTo("boot.task.bootfinish.") }
+        if (video != null && startup != null) {
+            record(VIDEO_INIT, video)
+            record(VIDEO_BOOT_TASK, startup)
+        }
+        record(WEBVIEW_POOL, anchor(WEBVIEW) {
+            signature("void") && declaredClassName.startsWith("com.tencent.qqmusiccommon.xsonic.")
+        })
+    }
+
+    private fun HookInfo.resolvePlayer() {
+        record(PLAYER_EARNING, anchor(EARNING) { signature("boolean", "int") })
+        val update = anchor(SKIN_UPDATE) { signature("void") && belongsTo("business.playernew.view.") }
+        if (update != null) {
+            val bind = update.declaredClass?.methods?.unique { signature("void") && "onBind" in usingStrings }
+            val shared = bind?.invokes.orEmpty().mapTo(mutableSetOf()) { it.descriptor }
+            val view = update.invokes.unique {
+                declaredClassName == update.declaredClassName && signature(VIEW) && descriptor in shared
+            }
+            if (view != null) {
+                record(PLAYER_SKIN_VIEW, view)
+                record(PLAYER_SKIN_GUIDE, update.invokes.unique {
+                    declaredClassName == update.declaredClassName && signature(QQ + "pag.QQMusicPAGView") &&
+                        descriptor in shared
+                })
+                record(PLAYER_SKIN_UPDATE, update)
+                record(PLAYER_SKIN_BIND, bind)
+            }
+        }
+
+        val label = dex.classData(QQ + "business.currentlisten.model.SongLabel")
+        val canShow = label?.methods?.unique { name == "getShow" && signature("int") }
+        record(CURRENT_LISTEN, canShow?.callers?.unique {
+            signature("boolean", SONG) && belongsTo("business.currentlisten.")
+        })
+    }
+
+    private fun HookInfo.resolveFortune() {
+        val cardList = anchor(CARD_LIST_MARKER) {
+            signature(STRING) && belongsTo("modular.module.musichall.beans.")
+        }?.declaredClass ?: return
+        val holder = dex.classData(QQ + "modular.module.musichall.views.viewholders.cell.BlockListViewHolder")
+        val bind = holder?.methods?.unique {
+            if (name != "onBindViewHolder" || returnTypeName != "void" || paramCount != 5) return@unique false
+            val model = paramTypeNames.first()
+            paramTypeNames == listOf(model, "int", "int", model, model)
+        }
+        val children = cardList.methods.unique { name == "getChildModels" && signature(LIST) }
+        val copy = cardList.methods.unique { signature(cardList.name, cardList.name, "boolean") }
+        val card = dex.classData(CARD)
+        val style = card?.methods?.unique { name == "getStyle" && signature("int") }
+        val extra = card?.methods?.unique { name == "getMiscellany" && signature(STRING, STRING) }
+        if (bind == null || children == null || copy == null || style == null || extra == null) return
+        record(FORTUNE_BIND, bind)
+        record(FORTUNE_CHILDREN, children)
+        record(FORTUNE_COPY, copy)
+        record(FORTUNE_STYLE, style)
+        record(FORTUNE_EXTRA, extra)
+    }
+
+    private fun HookInfo.resolveBadges() {
+        val packageName = QQ + "fragment.morefeatures.settings."
+        val setting = packageName + "base.Setting"
+        val rows = mapOf(SETTING_BADGE_BIND to "SettingView", MESSAGE_BADGE_BIND to "MsgEntryView")
+        for ((target, name) in rows) {
+            val bind = dex.classData(packageName + "view." + name)?.methods?.unique {
+                this.name == "setSetting" && signature("void", setting)
+            } ?: continue
+            val rowMethods = listOf(bind) + bind.invokes.filter { it.declaredClassName == bind.declaredClassName }
+            val fields = rowMethods.flatMap { method -> method.usingFields.map { it.field } }
+                .filter { it.declaredClassName == bind.declaredClassName }
+                .distinctBy { it.descriptor }
+            val dot = bind.usingFields.map { it.field }.distinctBy { it.descriptor }.singleOrNull {
+                it.declaredClassName == bind.declaredClassName && it.typeName == "android.widget.ImageView"
+            } ?: findRedDotField(bind)
+            val badge = fields.singleOrNull { it.typeName == QQ + "fragment.morefeatures.ui.BadgeView" }
+            if (dot == null && badge == null) continue
+            record(target, bind)
+            settingsBadgeFields[target] = listOfNotNull(dot?.name, badge?.name)
+        }
+    }
+
+    private fun findRedDotField(bind: MethodData): FieldData? {
+        // The regular row binds multiple ImageViews. Find the field written by
+        // the initializer immediately after it reads the red_dot resource.
+        return bind.declaredClass?.methods.orEmpty()
+            .filter { it.name == "<init>" || it.signature("void", CONTEXT) }
+            .mapNotNull { initializer ->
+                val accesses = initializer.usingFields
+                val resource = accesses.indexOfFirst {
+                    it.field.name == "red_dot" && it.field.typeName == "int" && it.usingType == FieldUsingType.Read
+                }
+                if (resource < 0) return@mapNotNull null
+                val next = accesses.getOrNull(resource + 1) ?: return@mapNotNull null
+                next.field.takeIf {
+                    next.usingType == FieldUsingType.Write && it.declaredClassName == bind.declaredClassName &&
+                        it.typeName == "android.widget.ImageView"
+                }
+            }
+            .distinctBy { it.descriptor }
+            .singleOrNull()
+    }
+
+    private fun HookInfo.resolveSplash() {
+        val showType = "com.tencentmusic.ad.core.constant.SplashShowType"
+        val select = anchor(SPLASH_SELECT_LOG) { signature("kotlin.Triple") }
+        val publish = anchor(SPLASH_PUBLISH_LOG) {
+            declaredClassName == select?.declaredClassName && signature(showType, "boolean", "boolean")
+        }
+        if (select != null && publish != null) {
+            record(SPLASH_SELECT, select)
+            record(SPLASH_PUBLISH, publish)
+        }
+    }
+
+    private fun HookInfo.resolveAudio() {
+        record(AUDIO_MAX_PRELOAD, anchor(AUDIO_COUNT) { signature("int") })
+        record(AUDIO_NEXT_NEXT, anchor(AUDIO_NEXT) { signature("void") })
+    }
+
+    private fun HookInfo.resolveHomeTabs() {
+        val describe = anchor(TAB_MODEL) {
+            name == "toString" && signature(STRING) && belongsTo("fragment.mainpage.data.") &&
+                listOf(", tabId=", ", tabType=", ", nativeLoadId=").all(usingStrings::contains)
+        } ?: return
+        val ownFields = describe.usingFields.map { it.field }
+            .filter { it.declaredClassName == describe.declaredClassName }
+            .distinctBy { it.descriptor }
+        val fields = ownFields.take(4)
+        if (fields.map { it.typeName } != listOf(STRING, STRING, "int", "int")) return
+
+        val model = describe.declaredClass ?: return
+        fun getter(index: Int): MethodData? = model.methods.unique {
+            val field = fields[index]
+            signature(field.typeName) && usingFields.map { it.field.descriptor }.distinct() == listOf(field.descriptor)
+        }
+
+        val home = dex.classData(QQ + "business.timeline.ui.HomePageFragment") ?: return
+        val add = home.methods.unique { signature("boolean", model.name) } ?: return
+        val id = getter(1) ?: return
+        homeTopTab.clazz = clazz { name = add.declaredClassName }
+        homeTopTab.addTab = dataMethod(add)
+        homeTopTab.tabId = dataMethod(id)
+        getter(0)?.let { homeTopTab.title = dataMethod(it) }
+        getter(3)?.let { homeTopTab.nativeId = dataMethod(it) }
+    }
+
+    private fun dataMethod(target: MethodData) = method {
+        name = target.name
+        paramTypes = target.paramTypeNames.toTypedArray()
+    }
+
+    private fun anchor(text: String, predicate: MethodData.() -> Boolean) =
+        anchors[text]?.unique(predicate)
+
+    private fun Iterable<MethodData>.unique(predicate: MethodData.() -> Boolean) =
+        filter(predicate).distinctBy { it.descriptor }.singleOrNull()
+
+    private fun MethodData.signature(result: String, vararg params: String) =
+        returnTypeName == result && paramTypeNames == params.asList()
+
+    private fun MethodData.belongsTo(packagePrefix: String) = declaredClassName.startsWith(QQ + packagePrefix)
+
+    private fun HookInfo.record(target: FeatureMethod, match: MethodData?) {
+        if (match == null) return
+        featureMethods[target] = LocatedHostMethod(match.declaredClassName, match.name, match.paramTypeNames)
+    }
+}

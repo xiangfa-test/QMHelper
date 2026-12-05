@@ -8,6 +8,10 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.provider.DocumentsContract
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ArrayAdapter
+import android.widget.ListView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -22,6 +26,7 @@ import me.kofua.qmhelper.hook.HomeFortuneCard
 import me.kofua.qmhelper.hook.HomeFeedRefreshHook
 import me.kofua.qmhelper.hook.HomePageHook
 import me.kofua.qmhelper.hook.HomeTopTabHook
+import me.kofua.qmhelper.hook.MusicPetHook
 import me.kofua.qmhelper.hook.PlayerTopEntrancesHook
 import me.kofua.qmhelper.hook.PushNotificationHook
 import me.kofua.qmhelper.hook.SettingsHook
@@ -57,6 +62,9 @@ class SettingPack {
         }
     }
 
+    private fun hostSwitch(key: String, title: Int, summary: Int? = null, defValue: Boolean = false) =
+        Setting.switch(key, title, summary, defValue).requiresHost(SettingCompatibility.switch(key))
+
     private fun restartSwitch(key: String, title: Int, summary: Int? = null, defValue: Boolean = false) =
         switchWithNotice(key, title, R.string.prefs_restart_required, summary, defValue)
 
@@ -69,7 +77,7 @@ class SettingPack {
                 sPrefs.edit { putBoolean(key, enabled) }
                 BannerTips.success(notice)
             },
-        )
+        ).requiresHost(SettingCompatibility.switch(key))
 
     private fun pageEntry(title: Int, settings: () -> List<Setting>) = Setting.button(title) {
         val host = activity ?: return@button
@@ -84,74 +92,63 @@ class SettingPack {
     private fun homeSettings() = buildList {
         add(Setting.button(R.string.prefs_purify_home_top_tab_title) {
             onPurifyHomeTopTabClicked()
-        })
-        add(Setting.switch("block_live", R.string.prefs_block_live_title))
-        if (HomeFortuneCard.isSupported()) {
-            add(Setting.switch(
-                HomeFortuneCard.PREF_HIDE_FORTUNE,
-                R.string.prefs_hide_home_fortune_title,
-                R.string.prefs_home_refresh_required,
-                defValue = true,
-            ))
-        }
-        if (VipPromoHook.supportsHomeBanner()) {
-            add(Setting.switch(
-                VipPromoHook.PREF_HIDE_HOME_VIP_BANNER,
-                R.string.prefs_hide_home_vip_banner_title,
-                R.string.prefs_hide_home_vip_banner_summary,
-                defValue = true,
-            ))
-        }
-        if (HomePageHook.supportsMinePullRemoval) {
-            add(restartSwitch("hide_home_earning_entry", R.string.prefs_hide_home_earning_entry_title))
-        }
+        }.requiresHost(SettingCompatibility.homeTabs()))
+        add(hostSwitch("block_live", R.string.prefs_block_live_title))
+        add(hostSwitch(
+            HomeFortuneCard.PREF_HIDE_FORTUNE,
+            R.string.prefs_hide_home_fortune_title,
+            R.string.prefs_home_refresh_required,
+            defValue = true,
+        ))
+        add(hostSwitch(
+            VipPromoHook.PREF_HIDE_HOME_VIP_BANNER,
+            R.string.prefs_hide_home_vip_banner_title,
+            R.string.prefs_hide_home_vip_banner_summary,
+            defValue = true,
+        ))
+        add(restartSwitch(HomePageHook.PREF_HOME_EARNING, R.string.prefs_hide_home_earning_entry_title))
     }
 
     private fun mineSettings() = buildList {
         add(Setting.category(R.string.prefs_category_mine_entries))
-        if (HomePageHook.supportsMinePullRemoval) {
-            add(restartSwitch("hide_mine_calendar_entry", R.string.prefs_hide_mine_calendar_entry_title))
-            add(restartSwitch("hide_mine_skin_entry", R.string.prefs_hide_mine_skin_entry_title))
-            add(Setting.switch(
-                "hide_mine_pull_entrance",
-                R.string.prefs_hide_mine_pull_entrance_title,
-                R.string.prefs_hide_mine_pull_entrance_summary,
-            ))
-        }
-        add(Setting.switch("remove_mine_kol", R.string.prefs_remove_mine_kol_title))
-        add(Setting.switch(
+        add(restartSwitch(HomePageHook.PREF_MINE_CALENDAR, R.string.prefs_hide_mine_calendar_entry_title))
+        add(restartSwitch(HomePageHook.PREF_MINE_SKIN, R.string.prefs_hide_mine_skin_entry_title))
+        add(switchWithNotice(
+            HomePageHook.PREF_HIDE_MINE_PULL,
+            R.string.prefs_hide_mine_pull_entrance_title,
+            R.string.prefs_mine_reopen_required,
+            R.string.prefs_hide_mine_pull_entrance_summary,
+        ))
+        add(hostSwitch("remove_mine_kol", R.string.prefs_remove_mine_kol_title))
+        add(hostSwitch(
             "hide_song_list_guide",
             R.string.prefs_hide_song_list_guide_title,
             R.string.prefs_hide_song_list_guide_summary,
         ))
-        add(restartSwitch("hide_ad_bar", R.string.prefs_hide_ad_bar_title))
+        add(restartSwitch(HomePageHook.PREF_FAVORITE_PROMO, R.string.prefs_hide_ad_bar_title))
         add(restartSwitch(
             "hide_vip_bubble",
             R.string.prefs_hide_vip_bubble_title,
             R.string.prefs_hide_vip_bubble_summary,
         ))
 
-        if (HomePageHook.supportsMinePullRemoval) {
-            add(Setting.category(R.string.prefs_category_mine_card))
-            if (CommonAdsHook.supportsMineProfilePromotion()) {
-                add(Setting.switch(
-                    CommonAdsHook.PREF_HIDE_MINE_PROFILE_PROMOTION,
-                    R.string.prefs_hide_mine_profile_promotion_title,
-                    R.string.prefs_mine_reopen_required,
-                    defValue = true,
-                ))
-            }
-            add(restartSwitch("hide_mine_profile_vip", R.string.prefs_hide_mine_profile_vip_title))
-            add(restartSwitch("hide_mine_profile_cash", R.string.prefs_hide_mine_profile_cash_title))
-            add(restartSwitch("hide_mine_profile_coin", R.string.prefs_hide_mine_profile_coin_title))
-            add(restartSwitch("hide_mine_profile_streak", R.string.prefs_hide_mine_profile_streak_title))
-            add(restartSwitch("hide_mine_card_art", R.string.prefs_hide_mine_card_art_title, defValue = true))
-        }
+        add(Setting.category(R.string.prefs_category_mine_card))
+        add(hostSwitch(
+            CommonAdsHook.PREF_HIDE_MINE_PROFILE_PROMOTION,
+            R.string.prefs_hide_mine_profile_promotion_title,
+            R.string.prefs_mine_reopen_required,
+            defValue = true,
+        ))
+        add(restartSwitch("hide_mine_profile_vip", R.string.prefs_hide_mine_profile_vip_title))
+        add(restartSwitch("hide_mine_profile_cash", R.string.prefs_hide_mine_profile_cash_title))
+        add(restartSwitch("hide_mine_profile_coin", R.string.prefs_hide_mine_profile_coin_title))
+        add(restartSwitch("hide_mine_profile_streak", R.string.prefs_hide_mine_profile_streak_title))
+        add(restartSwitch("hide_mine_card_art", R.string.prefs_hide_mine_card_art_title, defValue = true))
 
         add(Setting.category(R.string.prefs_category_more))
         add(Setting.button(R.string.prefs_purify_more_items_title) {
             onPurifyMorePageClicked()
-        })
+        }.requiresHost(stringArray(R.array.more_items_values).any(SettingCompatibility::more)))
         add(restartSwitch(
             "purify_red_dots",
             R.string.prefs_purify_red_dots_title,
@@ -160,54 +157,41 @@ class SettingPack {
     }
 
     private fun experimentalSettings() = buildList {
-        if (PushNotificationHook.isSupported()) {
-            add(Setting.switch(
-                PushNotificationHook.PREF_BLOCK_PROMOTIONAL_PUSH,
-                R.string.prefs_block_promotional_push_title,
-                R.string.prefs_block_promotional_push_summary,
-            ))
-        }
+        add(hostSwitch(
+            PushNotificationHook.PREF_BLOCK_PROMOTIONAL_PUSH,
+            R.string.prefs_block_promotional_push_title,
+            R.string.prefs_block_promotional_push_summary,
+        ))
 
-        if (HomeFeedRefreshHook.isSupported()) {
-            add(Setting.switch(
-                HomeFeedRefreshHook.PREF_DISABLE_AUTO_REFRESH,
-                R.string.prefs_disable_home_auto_refresh_title,
-                R.string.prefs_disable_home_auto_refresh_summary,
-            ))
-        }
+        add(hostSwitch(
+            HomeFeedRefreshHook.PREF_DISABLE_AUTO_REFRESH,
+            R.string.prefs_disable_home_auto_refresh_title,
+            R.string.prefs_disable_home_auto_refresh_summary,
+        ))
 
-        if (VideoPreloadHook.isSupported()) {
-            add(restartSwitch(
-                VideoPreloadHook.PREF_SKIP_VIDEO_PRELOAD,
-                R.string.prefs_skip_video_preload_title,
-                R.string.prefs_skip_video_preload_summary,
-            ))
-        }
+        add(restartSwitch(
+            VideoPreloadHook.PREF_SKIP_VIDEO_PRELOAD,
+            R.string.prefs_skip_video_preload_title,
+            R.string.prefs_skip_video_preload_summary,
+        ))
 
-        if (WebViewPreloadHook.isSupported()) {
-            add(restartSwitch(
-                WebViewPreloadHook.PREF_SKIP_WEBVIEW_PRELOAD,
-                R.string.prefs_skip_webview_preload_title,
-                R.string.prefs_skip_webview_preload_summary,
-            ))
-        }
+        add(restartSwitch(
+            WebViewPreloadHook.PREF_SKIP_WEBVIEW_PRELOAD,
+            R.string.prefs_skip_webview_preload_title,
+            R.string.prefs_skip_webview_preload_summary,
+        ))
 
-        if (AudioPreloadHook.isSupported()) {
-            add(restartSwitch(
-                AudioPreloadHook.PREF_LIMIT_AUDIO_PRELOAD,
-                R.string.prefs_limit_audio_preload_title,
-                R.string.prefs_limit_audio_preload_summary,
-            ))
-        }
+        add(restartSwitch(
+            AudioPreloadHook.PREF_LIMIT_AUDIO_PRELOAD,
+            R.string.prefs_limit_audio_preload_title,
+            R.string.prefs_limit_audio_preload_summary,
+        ))
     }
 
     fun getSettings() = buildList {
-        val experimentalOptions = experimentalSettings()
-        if (experimentalOptions.isNotEmpty()) {
-            add(pageEntry(R.string.prefs_page_experimental) {
-                listOf(Setting.category(R.string.prefs_experimental_notice)) + experimentalOptions
-            })
-        }
+        add(pageEntry(R.string.prefs_page_experimental) {
+            listOf(Setting.category(R.string.prefs_experimental_notice)) + experimentalSettings()
+        })
 
         addGeneralSettings()
         addSearchSettings()
@@ -224,7 +208,7 @@ class SettingPack {
         add(pageEntry(R.string.prefs_page_home, ::homeSettings))
         add(pageEntry(R.string.prefs_page_mine, ::mineSettings))
         add(restartSwitch("purify_splash", R.string.prefs_purify_splash_title))
-        add(Setting.switch(
+        add(hostSwitch(
             "block_common_ads",
             R.string.prefs_block_common_ads_title,
             R.string.prefs_block_common_ads_summary,
@@ -244,12 +228,12 @@ class SettingPack {
         add(Setting.category(R.string.prefs_category_search_comments))
         add(Setting.button(R.string.prefs_purify_search_title, R.string.prefs_purify_search_timing) {
             onPurifySearchClicked()
-        })
-        add(Setting.switch(
+        }.requiresHost(stringArray(R.array.purify_search_values).any(SettingCompatibility::search)))
+        add(hostSwitch(
             "block_comment_banners",
             R.string.prefs_block_comment_banners_title,
         ))
-        add(Setting.switch(
+        add(hostSwitch(
             "remove_comment_recommend",
             R.string.prefs_remove_comment_recommend_title,
         ))
@@ -262,45 +246,27 @@ class SettingPack {
             R.string.prefs_purify_live_guide_title,
             R.string.prefs_purify_live_guide_summary,
         ))
-        add(Setting.switch(
+        add(hostSwitch(
             "forbid_slide",
             R.string.prefs_forbid_slide_title,
         ))
-        add(Setting.switch(
-            "block_bottom_tips",
-            R.string.prefs_block_bottom_tips_title,
-        ))
+        add(Setting.button(R.string.prefs_hide_player_content_title) {
+            onHidePlayerContentClicked()
+        }.requiresHost(playerContentOptions.keys.any(SettingCompatibility::player)))
         add(Setting.button(
             R.string.prefs_block_cover_ads_title,
         ) {
             onBlockCoverAdsClicked()
-        })
-        add(Setting.switch(
-            "block_user_guide",
-            R.string.prefs_block_user_guide_title,
+        }.requiresHost(stringArray(R.array.block_cover_ads_values).any(SettingCompatibility::cover)))
+        add(switchWithNotice(
+            PlayerTopEntrancesHook.PREF_HIDE_EARNING,
+            R.string.prefs_hide_player_earning_entry_title,
+            R.string.prefs_player_reopen_required,
         ))
-        add(Setting.switch(
-            "purify_share_guide",
-            R.string.prefs_purify_share_guide_title,
-            R.string.prefs_purify_share_guide_summary
-        ))
-        if (PlayerTopEntrancesHook.isSupported()) {
-            add(switchWithNotice(
-                PlayerTopEntrancesHook.PREF_HIDE_EARNING,
-                R.string.prefs_hide_player_earning_entry_title,
-                R.string.prefs_player_reopen_required,
-            ))
-            add(switchWithNotice(
-                PlayerTopEntrancesHook.PREF_HIDE_SKIN,
-                R.string.prefs_hide_player_skin_entry_title,
-                R.string.prefs_player_reopen_required,
-            ))
-        }
-        add(Setting.switch(
-            "hide_music_pet",
-            R.string.prefs_hide_music_pet_title,
-            R.string.prefs_hide_music_pet_summary,
-            defValue = true,
+        add(switchWithNotice(
+            PlayerTopEntrancesHook.PREF_HIDE_SKIN,
+            R.string.prefs_hide_player_skin_entry_title,
+            R.string.prefs_player_reopen_required,
         ))
         add(switchWithNotice(
             AdPageHook.PREF_BLOCK_AD_PAGE,
@@ -322,26 +288,23 @@ class SettingPack {
             onSwitchChanged = { enabled ->
                 qmSp.edit { putBoolean("KEY_GLOBAL_LIGHT_EFFECT_SWITCH", !enabled) }
             }
-        ))
-        add(Setting.switch(
+        ).requiresHost(SettingCompatibility.globalLightEffect()))
+        add(hostSwitch(
             "disable_lock_screen",
-            string(R.string.prefs_disable_lock_screen_title),
-            FeatureAvailability.appendNote(
-                string(R.string.prefs_disable_lock_screen_summary),
-                "LockScreenHook",
-            ),
+            R.string.prefs_disable_lock_screen_title,
+            R.string.prefs_disable_lock_screen_summary,
             defValue = true,
         ))
     }
 
     private fun MutableList<Setting>.addLocalMusicSettings() {
         add(Setting.category(R.string.prefs_category_misc))
-        add(Setting.switch(
+        add(hostSwitch(
             "fix_song_filename",
             R.string.prefs_fix_song_filename_title,
             R.string.prefs_fix_song_filename_summary,
         ))
-        add(Setting.switch(
+        add(hostSwitch(
             "allow_save_to_sdcard_extern",
             R.string.prefs_allow_save_to_sdcard_extern_title,
             R.string.prefs_allow_save_to_sdcard_extern_summary,
@@ -384,16 +347,16 @@ class SettingPack {
             ) {
                 onDecryptButtonClicked()
             })
-            add(Setting.switch(
+            add(hostSwitch(
                 "unlock_theme",
                 R.string.prefs_unlock_theme_title
             ))
-            add(Setting.switch(
+            add(hostSwitch(
                 "unlock_font",
                 R.string.prefs_unlock_font_title,
                 R.string.prefs_unlock_font_summary
             ))
-            add(Setting.switch(
+            add(hostSwitch(
                 "unlock_lyric_kinetic",
                 R.string.prefs_unlock_lyric_kinetic_title
             ))
@@ -433,7 +396,7 @@ class SettingPack {
                     BannerTips.success(string(R.string.ad_cgi_recording_stopped, AdCgiDump.lines))
                 }
             }
-        ))
+        ).requiresHost(SettingCompatibility.switch(AdCgiDump.KEY)))
         add(Setting.button(
             string(R.string.prefs_share_ad_cgi_title),
         ) {
@@ -613,7 +576,7 @@ class SettingPack {
             sPrefs.getStringSet("purify_more_items", null) ?: SettingsHook.MORE_PAGE_DEFAULT_HIDDEN
         val items = stringArray(R.array.more_items_entries)
         val itemIds = stringArray(R.array.more_items_values)
-        showMultiChoiceDialog(items, itemIds, checkedItemIds) {
+        showMultiChoiceDialog(items, itemIds, checkedItemIds, SettingCompatibility::more) {
             sPrefs.edit { putStringSet("purify_more_items", it) }
             BannerTips.success(R.string.prefs_restart_required)
         }
@@ -623,21 +586,50 @@ class SettingPack {
         entries: Array<String>,
         values: Array<String>,
         checkedValues: Set<String>,
-        onConfirm: (newCheckedValues: Set<String>) -> Unit
+        isSupported: (String) -> Boolean = { true },
+        onConfirm: (newCheckedValues: Set<String>) -> Unit,
     ) {
-        val checkedStates = values.map { checkedValues.contains(it) }
-            .toBooleanArray()
-        val newCheckedValues = mutableSetOf<String>()
-            .apply { addAll(checkedValues) }
-        AlertDialog.Builder(activity, themeIdForDialog)
-            .setMultiChoiceItems(entries, checkedStates) { _, which, isChecked ->
-                if (isChecked) newCheckedValues.add(values[which])
-                else newCheckedValues.remove(values[which])
+        val host = activity ?: return
+        val builder = AlertDialog.Builder(host, themeIdForDialog)
+        val enabled = values.map(isSupported)
+        val newCheckedValues = checkedValues.toMutableSet()
+        if (enabled.all { it }) {
+            val checkedStates = values.map { it in checkedValues }.toBooleanArray()
+            builder.setMultiChoiceItems(entries, checkedStates) { _, index, checked ->
+                if (checked) newCheckedValues.add(values[index]) else newCheckedValues.remove(values[index])
             }
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                onConfirm(newCheckedValues)
-            }.show()
+        } else {
+            val labels = entries.mapIndexed { index, title ->
+                if (enabled[index]) title else string(R.string.prefs_choice_unavailable, title)
+            }
+            // ListView owns the checkmarks. Disabled entries retain their original values.
+            val list = ListView(builder.context).apply {
+                choiceMode = ListView.CHOICE_MODE_MULTIPLE
+                adapter = object : ArrayAdapter<String>(
+                    context, android.R.layout.simple_list_item_multiple_choice, labels,
+                ) {
+                    override fun areAllItemsEnabled() = false
+                    override fun isEnabled(position: Int) = enabled[position]
+
+                    override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
+                        super.getView(position, convertView, parent).apply {
+                            isEnabled = enabled[position]
+                            alpha = if (isEnabled) 1f else 0.55f
+                        }
+                }
+                values.forEachIndexed { index, key -> setItemChecked(index, key in checkedValues) }
+                setOnItemClickListener { _, _, index, _ ->
+                    if (enabled[index]) {
+                        if (isItemChecked(index)) newCheckedValues.add(values[index])
+                        else newCheckedValues.remove(values[index])
+                    }
+                }
+            }
+            builder.setView(list)
+        }
+        builder.setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(android.R.string.ok) { _, _ -> onConfirm(newCheckedValues) }
+            .show()
     }
 
     private fun onExportClicked() {
@@ -733,7 +725,7 @@ class SettingPack {
         val checkedValues = sPrefs.getStringSet("purify_search", null) ?: setOf()
         val entries = stringArray(R.array.purify_search_entries)
         val values = stringArray(R.array.purify_search_values)
-        showMultiChoiceDialog(entries, values, checkedValues) {
+        showMultiChoiceDialog(entries, values, checkedValues, SettingCompatibility::search) {
             sPrefs.edit { putStringSet("purify_search", it) }
         }
     }
@@ -757,11 +749,39 @@ class SettingPack {
         }
     }
 
+    private val playerContentOptions = linkedMapOf(
+        "block_bottom_tips" to R.string.prefs_block_bottom_tips_title,
+        "block_user_guide" to R.string.prefs_block_user_guide_title,
+        "purify_share_guide" to R.string.prefs_purify_share_guide_title,
+        MusicPetHook.PREF_HIDE_MUSIC_PET to R.string.prefs_hide_music_pet_title,
+    )
+
+    private fun onHidePlayerContentClicked() {
+        val prefs = sPrefs
+        val options = playerContentOptions
+        val checked = options.keys.filterTo(mutableSetOf()) { key ->
+            val default = key == MusicPetHook.PREF_HIDE_MUSIC_PET && MusicPetHook.DEFAULT_HIDE_MUSIC_PET
+            prefs.getBoolean(key, default)
+        }
+        showMultiChoiceDialog(
+            options.values.map { string(it) }.toTypedArray(),
+            options.keys.toTypedArray(),
+            checked,
+            SettingCompatibility::player,
+        ) { selection ->
+            prefs.edit {
+                for (key in options.keys) {
+                    if ((key in checked) != (key in selection)) putBoolean(key, key in selection)
+                }
+            }
+        }
+    }
+
     private fun onBlockCoverAdsClicked() {
         val entries = stringArray(R.array.block_cover_ads_entries)
         val values = stringArray(R.array.block_cover_ads_values)
         val checkedValues = sPrefs.getStringSet("block_cover_ads", null) ?: setOf()
-        showMultiChoiceDialog(entries, values, checkedValues) {
+        showMultiChoiceDialog(entries, values, checkedValues, SettingCompatibility::cover) {
             sPrefs.edit { putStringSet("block_cover_ads", it) }
         }
     }

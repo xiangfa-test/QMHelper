@@ -1,5 +1,7 @@
 package me.kofua.qmhelper.hook
 
+import me.kofua.qmhelper.data.FeatureMethod
+import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.host.HostFeatureHook
@@ -11,18 +13,15 @@ import java.util.concurrent.atomic.AtomicBoolean
 object WebViewPreloadHook : HostFeatureHook("WebViewPreloadHook") {
     const val PREF_SKIP_WEBVIEW_PRELOAD = "skip_webview_pool_preload"
 
-    fun isSupported() = HostProfile.hostVersionCode == QmLocators.WEBVIEW_POOL_HOST_VERSION
+    fun isSupported() = hookInfo.featureMethods.containsKey(FeatureMethod.WEBVIEW_POOL)
 
     override fun install(host: HostApi): AdapterResult {
         if (!isSupported() || !sPrefs.getBoolean(PREF_SKIP_WEBVIEW_PRELOAD, false)) {
             return AdapterResult.skipped()
         }
 
-        val preload = host.method(QmLocators.xsonicWebViewPoolPreload) ?: return AdapterResult.ok(0)
-        if (preload.returnType != Void.TYPE) {
-            HookReporter.noteMiss(HookStatus.METHOD_NOT_FOUND, QmLocators.xsonicWebViewPoolPreload.describe())
-            return AdapterResult.ok(0)
-        }
+        val preload = host.featureMethod(FeatureMethod.WEBVIEW_POOL) ?: return AdapterResult.ok(0)
+        if (preload.returnType != Void.TYPE) return AdapterResult.failed("WebView 预建方法签名不匹配")
 
         val logged = AtomicBoolean(false)
         val installed = host.hookBefore(preload) { param ->

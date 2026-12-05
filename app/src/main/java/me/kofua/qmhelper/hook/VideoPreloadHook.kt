@@ -1,5 +1,7 @@
 package me.kofua.qmhelper.hook
 
+import me.kofua.qmhelper.data.FeatureMethod
+import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.host.HostFeatureHook
@@ -11,19 +13,16 @@ import java.util.concurrent.atomic.AtomicBoolean
 object VideoPreloadHook : HostFeatureHook("VideoPreloadHook") {
     const val PREF_SKIP_VIDEO_PRELOAD = "skip_startup_video_preload"
 
-    fun isSupported() = HostProfile.hostVersionCode == QmLocators.VIDEO_PRELOAD_HOST_VERSION
+    fun isSupported() = hookInfo.featureMethods.containsKey(FeatureMethod.VIDEO_BOOT_TASK)
 
     override fun install(host: HostApi): AdapterResult {
         if (!isSupported() || !sPrefs.getBoolean(PREF_SKIP_VIDEO_PRELOAD, false)) {
             return AdapterResult.skipped()
         }
 
-        val initializer = host.method(QmLocators.thumbPlayerInit) ?: return AdapterResult.ok(0)
-        val startup = host.method(QmLocators.thumbPlayerPreloadCaller) ?: return AdapterResult.ok(0)
-        if (initializer.returnType != Void.TYPE) {
-            HookReporter.noteMiss(HookStatus.METHOD_NOT_FOUND, QmLocators.thumbPlayerInit.describe())
-            return AdapterResult.ok(0)
-        }
+        val initializer = host.featureMethod(FeatureMethod.VIDEO_INIT) ?: return AdapterResult.ok(0)
+        val startup = host.featureMethod(FeatureMethod.VIDEO_BOOT_TASK) ?: return AdapterResult.ok(0)
+        if (initializer.returnType != Void.TYPE) return AdapterResult.failed("ThumbPlayer 初始化方法签名不匹配")
 
         val startupClass = startup.declaringClass.name
         val startupMethod = startup.name

@@ -1,10 +1,12 @@
 package me.kofua.qmhelper.hook
 
 import android.content.SharedPreferences
+import me.kofua.qmhelper.from
+import me.kofua.qmhelper.hookInfo
+import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.host.HostFeatureHook
-import me.kofua.qmhelper.host.MethodLocator
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.sPrefs
 import java.util.concurrent.atomic.AtomicBoolean
@@ -19,7 +21,10 @@ object VipPromoHook : HostFeatureHook("VipPromoHook") {
     private val longAudioBannerBlocked = AtomicBoolean(false)
     private val longAudioPopupBlocked = AtomicBoolean(false)
 
-    fun supportsHomeBanner() = HostProfile.hostVersionCode == QmLocators.PROMO_HOST_VERSION
+    fun supportsHomeBanner() = listOf(
+        FeatureMethod.HOME_VIP_PLACE, FeatureMethod.HOME_VIP_INSERT, FeatureMethod.HOME_VIP_DIALOG,
+        FeatureMethod.LONG_AUDIO_BANNER, FeatureMethod.LONG_AUDIO_DIALOG, FeatureMethod.MINIBAR_SHOW,
+    ).any(hookInfo.featureMethods::containsKey)
 
     override fun install(host: HostApi): AdapterResult {
         val prefs = sPrefs
@@ -28,7 +33,7 @@ object VipPromoHook : HostFeatureHook("VipPromoHook") {
         if (!homeSupported && !hidePlayerReminder) return AdapterResult.skipped()
 
         var installed = 0
-        if (homeSupported && host.hookBefore(QmLocators.homeVipBannerPlacement) { param ->
+        if (homeSupported && host.hookBefore(host.featureMethod(FeatureMethod.HOME_VIP_PLACE)) { param ->
                 if (prefs.getBoolean(PREF_HIDE_HOME_VIP_BANNER, true)) {
                     // 首次插入和刷新时重新定位都把 null 视为未找到可插入的位置。
                     param.result = null
@@ -39,13 +44,13 @@ object VipPromoHook : HostFeatureHook("VipPromoHook") {
 
         if (homeSupported) {
             // 运营分支会在插入卡片之前触发自动购买提醒。false 表示本次未插入。
-            if (host.hookBefore(QmLocators.homeVipOperation) { param ->
+            if (host.hookBefore(host.featureMethod(FeatureMethod.HOME_VIP_INSERT)) { param ->
                     if (prefs.getBoolean(PREF_HIDE_HOME_VIP_BANNER, true)) {
                         param.result = false
                         logHomeBlock()
                     }
                 }) installed++
-            if (host.hookBefore(QmLocators.homeVipPurchaseReminder) { param ->
+            if (host.hookBefore(host.featureMethod(FeatureMethod.HOME_VIP_DIALOG)) { param ->
                     if (prefs.getBoolean(PREF_HIDE_HOME_VIP_BANNER, true)) param.result = null
                 }) installed++
             installed += hookLongAudioPromos(host, prefs)
@@ -62,7 +67,7 @@ object VipPromoHook : HostFeatureHook("VipPromoHook") {
     private fun hookLongAudioPromos(host: HostApi, prefs: SharedPreferences): Int {
         var installed = 0
         // 在广告管理器向推荐列表插入横条前过滤，保留标题和节目列表。
-        if (host.hookBefore(QmLocators.homeLongAudioVipBanner) { param ->
+        if (host.hookBefore(host.featureMethod(FeatureMethod.LONG_AUDIO_BANNER)) { param ->
                 if (prefs.getBoolean(PREF_HIDE_HOME_VIP_BANNER, true)) {
                     param.result = null
                     if (longAudioBannerBlocked.compareAndSet(false, true)) {
@@ -72,7 +77,7 @@ object VipPromoHook : HostFeatureHook("VipPromoHook") {
             }) installed++
 
         // 只跳过自动提醒的页面展示，沿用宿主的购买配置和主动入口。
-        if (host.hookBefore(QmLocators.longAudioVipPurchasePopup) { param ->
+        if (host.hookBefore(host.featureMethod(FeatureMethod.LONG_AUDIO_DIALOG)) { param ->
                 if (prefs.getBoolean(PREF_HIDE_HOME_VIP_BANNER, true)) {
                     param.result = null
                     if (longAudioPopupBlocked.compareAndSet(false, true)) {
@@ -84,9 +89,9 @@ object VipPromoHook : HostFeatureHook("VipPromoHook") {
     }
 
     private fun hookMinibarSubscriptionPromo(host: HostApi, prefs: SharedPreferences): Boolean {
-        val show = host.method(QmLocators.showMinibarTopTip) ?: return false
-        val dismiss = host.method(QmLocators.dismissMinibarTopTip) ?: return false
-        val content = host.method(QmLocators.minibarTipContent) ?: return false
+        val show = host.featureMethod(FeatureMethod.MINIBAR_SHOW) ?: return false
+        val dismiss = host.featureMethod(FeatureMethod.MINIBAR_DISMISS) ?: return false
+        val content = host.featureMethod(FeatureMethod.MINIBAR_TEXT) ?: return false
         if (show.returnType != Void.TYPE || dismiss.returnType != Void.TYPE ||
             show.parameterTypes.firstOrNull() != content.declaringClass || content.returnType != String::class.java
         ) return false
@@ -97,8 +102,8 @@ object VipPromoHook : HostFeatureHook("VipPromoHook") {
             if (!prefs.getBoolean(PREF_HIDE_HOME_VIP_BANNER, true)) return@hookBefore
             val text = runCatching { content.invoke(tip) as? String }.getOrNull()?.filterNot(Char::isWhitespace)
                 ?: return@hookBefore
-            val subscription = "开通会员" in text || "开通绿钻" in text || "开通超级会员" in text
-            if (subscription && ("立即开通" in text || "享上亿曲库" in text)) {
+            val subscription = listOf("开通会员", "开通绿钻", "开通超级会员", "开通VIP").any { it in text }
+            if (subscription && ("立即开通" in text || "享上亿曲库" in text || "开通VIP畅享" in text)) {
                 // Reuse the same dismissal as the host's rejected-tip path.
                 runCatching { dismiss.invoke(param.thisObject, 1, true) }
                 param.result = null
@@ -108,15 +113,12 @@ object VipPromoHook : HostFeatureHook("VipPromoHook") {
     }
 
     private fun blockPlayerReminder(host: HostApi): Boolean {
-        val installed = host.replace(
-            MethodLocator(
-                QmLocators.vipWeakReminderDelegate,
-                QmLocators.VIP_WEAK_REMINDER_METHOD,
-                QmLocators.vipWeakReminderParams,
-                "播放页会员弱提醒",
-            ),
-        ) { null }
-        if (installed) Log.done("会员推广：已屏蔽播放页会员弱提醒")
+        val anchor = hookInfo.vipWeakReminder
+        val owner = anchor.clazz.from(classLoader)
+        val method = host.methodOf(owner, anchor.showDialog) ?: return false
+        if (method.returnType != Void.TYPE) return false
+        val installed = host.replace(method) { null }
+        if (installed) Log.done("会员推广：已接管播放页会员弱提醒（${method.declaringClass.simpleName}#${method.name}）")
         return installed
     }
 }

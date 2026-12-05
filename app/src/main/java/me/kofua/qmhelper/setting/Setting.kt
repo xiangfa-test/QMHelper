@@ -3,6 +3,7 @@ package me.kofua.qmhelper.setting
 import android.content.SharedPreferences
 import android.view.View
 import androidx.annotation.StringRes
+import me.kofua.qmhelper.R
 import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.qmPackage
 import me.kofua.qmhelper.utils.*
@@ -125,6 +126,16 @@ class Setting {
     var isSwitchOn: IsSwitchOn? = null
     var onSwitchChanged: OnSwitchChanged? = null
     var clickListener: View.OnClickListener? = null
+    var enabled: Boolean = true
+        private set
+
+    fun requiresHost(supported: Boolean): Setting = apply {
+        if (!supported && enabled) {
+            enabled = false
+            val reason = string(R.string.prefs_hook_unavailable)
+            summary = listOfNotNull(summary?.takeIf(String::isNotBlank), reason).joinToString("\n")
+        }
+    }
 
     /**
      * 把规格变成宿主的 `Setting` 对象（用于往宿主的设置列表里插条目）。
@@ -180,6 +191,7 @@ class Setting {
         val hostType = hostTypeValue(settingClass, type.key) ?: return null
         builder.callMethod("type", hostType)
         builder.callMethod("title", title ?: "")
+        if (!enabled) builder.callMethod("setEnable", false)
         summary?.takeIf { it.isNotBlank() }?.let {
             builder.callMethodOrNull("bottomTitle", it)
         }
@@ -191,13 +203,15 @@ class Setting {
             if (on != null && changed != null) {
                 NativeSettingsPage.switchListenerProxy(
                     { runCatching { on() }.getOrDefault(false) },
-                    { changed(it) }
+                    { if (enabled) changed(it) }
                 )?.let { listener ->
                     runCatching { builder.callMethod("switcher", listener) }
                 }
             }
         }
-        clickListener?.let { runCatching { builder.callMethod("click", it) } }
+        clickListener?.let { listener ->
+            builder.callMethod("click", if (enabled) listener else View.OnClickListener {})
+        }
         builder.callMethod("build")
     }
 }

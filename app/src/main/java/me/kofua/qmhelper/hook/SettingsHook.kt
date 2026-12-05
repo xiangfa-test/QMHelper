@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Intent
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ImageView
 import android.widget.RelativeLayout
 import android.widget.TextView
 import me.kofua.qmhelper.R
@@ -15,12 +14,12 @@ import me.kofua.qmhelper.setting.NativeSettingsPage
 import me.kofua.qmhelper.setting.Setting
 import me.kofua.qmhelper.setting.SettingPack
 import me.kofua.qmhelper.ui.ModuleSettingsDialog
+import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.data.method
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.ClassLocator
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.host.HostFeatureHook
-import me.kofua.qmhelper.host.MethodLocator
 import me.kofua.qmhelper.host.RobustReflection
 import me.kofua.qmhelper.utils.*
 
@@ -165,7 +164,17 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
         var count = 0
         val owner = hookInfo.settingView.clazz.from(classLoader)
         val setSetting = host.methodOf(owner, hookInfo.settingView.setSetting)
-        if (host.hookAfter(setSetting) { param -> decorateSettingRow(param.thisObject as? ViewGroup) }) count++
+        val restore = host.hookBefore(setSetting) { param ->
+            (param.thisObject as? ViewGroup)?.let(NativeSettingsPage::restoreRowAppearance)
+        }
+        val render = host.hookAfter(setSetting) { param ->
+            val row = param.thisObject as? ViewGroup ?: return@hookAfter
+            decorateSettingRow(row)
+            NativeSettingsPage.renderAvailability(row, param.args.firstOrNull())
+        }
+        NativeSettingsPage.rendersDisabledRows = restore && render
+        if (restore) count++
+        if (render) count++
 
         if (hookInfo.settingView.setLastClickTime.name.isNotEmpty()) {
             val setLastClickTime = host.methodOf(owner, hookInfo.settingView.setLastClickTime)
@@ -213,15 +222,30 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
         }
 
         // 首次读取有时早于刷新。共用方法的兜底也只处理「更多」包。
-        val basePackClass = hookInfo.setting.baseSettingPack.clazz.name.ifEmpty {
-            "com.tencent.qqmusic.fragment.morefeatures.settings.base.BaseSettingPackage"
-        }
-        basePackClass.from(classLoader)?.declaredMethods?.firstOrNull {
-            it.parameterTypes.isEmpty() && List::class.java.isAssignableFrom(it.returnType)
-        }?.let { getSettings ->
+        drawerListTarget()?.let { getSettings ->
             if (host.hookAfter(getSettings) { param -> param.thisObject?.let(::injectDrawerEntry) }) count++
         }
         return count
+    }
+
+    private fun drawerShortcutTarget(host: HostApi) =
+        host.clazz(ClassLocator(CLS_TOP_ENTRANCE, "「更多」顶部快捷入口"))
+            ?.let { findMethodExactOrNull(it, "setData", List::class.java) }
+
+    internal fun hasDrawerShortcutTarget(host: HostApi) = drawerShortcutTarget(host) != null
+
+    internal fun hasDrawerListTarget(host: HostApi): Boolean {
+        val pack = hookInfo.setting.drawerSettingPack
+        val drawer = pack.clazz.from(classLoader) ?: return false
+        if (host.locator.field(drawer, "settings") == null) return false
+        return (pack.refresh.name.isNotEmpty() && host.methodOf(drawer, pack.refresh) != null) ||
+            drawerListTarget() != null
+    }
+
+    private fun drawerListTarget() = hookInfo.setting.baseSettingPack.clazz.name.ifEmpty {
+        "com.tencent.qqmusic.fragment.morefeatures.settings.base.BaseSettingPackage"
+    }.from(classLoader)?.declaredMethods?.firstOrNull {
+        it.parameterTypes.isEmpty() && List::class.java.isAssignableFrom(it.returnType)
     }
 
     private fun hideDrawerShortcuts(host: HostApi): Int {
@@ -230,14 +254,7 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
         if (hiddenTitles.isEmpty()) return 0
 
         val hiddenViews = java.util.WeakHashMap<View, Int>()
-        val owner = host.clazz(ClassLocator(CLS_TOP_ENTRANCE, "「更多」顶部快捷入口")) ?: return 0
-        val setData = host.methodOf(
-            owner,
-            method {
-                name = "setData"
-                paramTypes = arrayOf("java.util.List")
-            },
-        )
+        val setData = drawerShortcutTarget(host) ?: return 0
         return if (host.hookBefore(setData) { param ->
                 val view = param.thisObject as? View ?: return@hookBefore
                 val entries = param.args.getOrNull(0) as? List<*> ?: return@hookBefore
@@ -315,12 +332,11 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
 
     private fun hookRedDots(host: HostApi): Int {
         if (!purifyRedDots) return 0
-        if (HostProfile.hostVersionCode == QmLocators.SETTING_BADGE_HOST_VERSION) {
-            return hookSettingBadges(host, QmLocators.settingRowBind, "m", "n") +
-                hookSettingBadges(host, QmLocators.messageRowBind, "i", "h")
-        }
+        val installed = listOf(FeatureMethod.SETTING_BADGE_BIND, FeatureMethod.MESSAGE_BADGE_BIND)
+            .count { hookSettingBadges(host, it) }
+        if (installed == 2) return installed
 
-        var count = 0
+        var count = installed
 
         if (hookInfo.personalEntryView.update.name.isNotEmpty()) {
             val owner = hookInfo.personalEntryView.clazz.from(classLoader)
@@ -348,26 +364,16 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
         return count
     }
 
-    private fun hookSettingBadges(
-        host: HostApi,
-        bind: MethodLocator,
-        dotField: String,
-        countField: String,
-    ): Int {
-        val method = host.method(bind) ?: return 0
-        val dot = host.locator.field(method.declaringClass, dotField)
-            ?.takeIf { it.type == ImageView::class.java }
-        val badge = host.locator.field(method.declaringClass, countField)
-            ?.takeIf { it.type.name == QmLocators.SETTING_BADGE_VIEW }
-        if (dot == null && badge == null) return 0
-
-        // 消息请求返回后宿主会重新绑定视图，每次绑定后都清理角标。
-        return if (host.hookAfter(method) { param ->
-                val row = param.thisObject ?: return@hookAfter
-                (dot?.get(row) as? View)?.visibility = View.GONE
-                (badge?.get(row) as? View)?.visibility = View.GONE
-            }
-        ) 1 else 0
+    private fun hookSettingBadges(host: HostApi, target: FeatureMethod): Boolean {
+        val method = host.featureMethod(target) ?: return false
+        val fields = hookInfo.settingsBadgeFields[target].orEmpty().mapNotNull { name ->
+            host.locator.field(method.declaringClass, name)?.takeIf { View::class.java.isAssignableFrom(it.type) }
+        }
+        if (fields.isEmpty()) return false
+        return host.hookAfter(method) { param ->
+            val row = param.thisObject ?: return@hookAfter
+            fields.forEach { field -> (field.get(row) as? View)?.visibility = View.GONE }
+        }
     }
 
     // ------------------------------------------------------------------ 打开设置面板

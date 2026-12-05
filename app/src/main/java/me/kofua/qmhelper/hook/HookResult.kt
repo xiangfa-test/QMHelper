@@ -9,7 +9,6 @@ enum class HookStatus {
     TARGET_NOT_FOUND,
     METHOD_NOT_FOUND,
     FIELD_NOT_FOUND,
-    VERSION_INCOMPATIBLE,
     EXCEPTION,
     SKIPPED,
 }
@@ -50,7 +49,7 @@ data class HookResult(
 object HostProfile {
 
     /** 适配目标版本与已验证版本都来自 [HostAnchors]，只改那一处。 */
-    val supportedVersionCodes: IntArray
+    val verifiedVersionCodes: IntArray
         get() = HostAnchors.verified.keys.toIntArray()
 
     @Volatile
@@ -61,9 +60,6 @@ object HostProfile {
 
     @Volatile
     var targetVersionCode: Int = HostAnchors.TARGET_VERSION_CODE
-
-    fun isSupported(code: Int = hostVersionCode): Boolean =
-        HostAnchors.isTolerated(code)
 
     fun describe(): String = "$hostVersionName($hostVersionCode) → 目标 $targetVersionCode"
 }
@@ -163,13 +159,11 @@ object HookReporter {
         if (misses.isEmpty()) {
             return HookResult(feature = feature, status = HookStatus.SKIPPED)
         }
-        val unsupported = !HostProfile.isSupported()
         return HookResult(
             feature = feature,
-            status = if (unsupported) HookStatus.VERSION_INCOMPATIBLE else misses.first().status,
+            status = misses.first().status,
             installed = 0,
             locator = misses.first().locator,
-            detail = if (unsupported) "宿主版本 ${HostProfile.hostVersionCode} 不在适配列表" else "",
             misses = misses.toList(),
         )
     }

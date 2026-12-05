@@ -4,6 +4,8 @@ import android.os.Bundle
 import android.text.SpannableString
 import android.view.View
 import me.kofua.qmhelper.R
+import me.kofua.qmhelper.data.FeatureMethod
+import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.host.HostFeatureHook
@@ -48,7 +50,7 @@ object SearchPageHook : HostFeatureHook("SearchPageHook") {
                 }
             }
         ) installed++
-        if (host.hookBefore(QmLocators.searchBuildHint) { param ->
+        if (host.hookBefore(host.featureMethod(FeatureMethod.SEARCH_HINT)) { param ->
                 if (enabled("scroll")) param.result = SpannableString(searchPageHint)
             }
         ) installed++
@@ -57,14 +59,14 @@ object SearchPageHook : HostFeatureHook("SearchPageHook") {
                 if (hideIfEnabled(shortcuts, "shortcuts")) param.result = null
             }
         ) installed++
-        if (host.hookBefore(QmLocators.searchYuanbao) { param ->
+        if (host.hookBefore(host.featureMethod(FeatureMethod.SEARCH_YUANBAO)) { param ->
                 val entrance = param.thisObject
-                    ?.getObjectFieldOrNull(QmLocators.SEARCH_YUANBAO_VIEW_FIELD) as? View
+                    ?.getObjectFieldOrNull(hookInfo.searchYuanbaoView) as? View
                     ?: return@hookBefore
                 if (hideIfEnabled(entrance, "yuanbao")) param.result = null
             }
         ) installed++
-        if (enabled("yuanbao") && host.replace(QmLocators.desktopSearchYuanbao) { null }) installed++
+        if (enabled("yuanbao") && host.replace(host.featureMethod(FeatureMethod.DESKTOP_YUANBAO)) { null }) installed++
         return AdapterResult.ok(installed)
     }
 }

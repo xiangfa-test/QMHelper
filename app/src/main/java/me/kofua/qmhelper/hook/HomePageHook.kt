@@ -1,21 +1,22 @@
 package me.kofua.qmhelper.hook
 
+import android.app.Activity
 import android.view.View
 import android.view.ViewGroup
 import me.kofua.qmhelper.from
 import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.data.method
+import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.host.AdapterResult
-import me.kofua.qmhelper.host.ClassLocator
+import me.kofua.qmhelper.host.MethodLocator
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.callMethod
-import me.kofua.qmhelper.utils.getObjectFieldOrNull
-import me.kofua.qmhelper.utils.hookBeforeMethod
-import me.kofua.qmhelper.utils.hookAfterAllConstructors
+import me.kofua.qmhelper.utils.findFieldOrNull
 import me.kofua.qmhelper.utils.hookBefore
 import me.kofua.qmhelper.utils.sPrefs
+import java.lang.reflect.Method
 
 /**
  * 首页 / 「我的」页 / 播放页的各种净化项。
@@ -26,12 +27,56 @@ object HomePageHook : HostFeatureHook("HomePageHook") {
     private val prefs by lazy { sPrefs }
 
 
-    /** 这几个混淆方法只在已核对的版本上存在（21.0.5.5 起）。 */
-    val supportsMinePullRemoval: Boolean
-        get() = HostProfile.hostVersionCode == 7755 || HostProfile.hostVersionCode == 7758
+    const val PREF_HIDE_MINE_PULL = "hide_mine_pull_entrance"
 
-    private const val CLS_MINE_PULL = "com.tencent.qqmusic.fragment.mymusic.my.mytabpull.l"
-    private const val CLS_CURRENT_LISTEN = "com.tencent.qqmusic.business.currentlisten.c"
+    const val PREF_HOME_EARNING = "hide_home_earning_entry"
+    const val PREF_MINE_CALENDAR = "hide_mine_calendar_entry"
+    const val PREF_MINE_SKIN = "hide_mine_skin_entry"
+    const val PREF_FAVORITE_PROMO = "hide_ad_bar"
+
+    private val homeEarning = MethodLocator(
+        "com.tencent.qqmusic.ui.desktopheader.BaseDesktopHeaderNew", "O3", listOf("int", "boolean"),
+    )
+    private val mineHeaderConstructor by lazy {
+        hookInfo.mineHeader.from(classLoader)?.declaredConstructors?.singleOrNull { constructor ->
+            val types = constructor.parameterTypes
+            types.size == 3 && Activity::class.java.isAssignableFrom(types[1]) &&
+                types[2].simpleName == "MyMusicEntranceAnimationCoordinator"
+        }
+    }
+    private val calendarFields by lazy { mineHeaderFields("g", "h") }
+    private val skinFields by lazy { mineHeaderFields("i") }
+    private var homeEarningInstalled: Boolean? = null
+    private var mineHeaderInstalled: Boolean? = null
+    private var favoritePromoInstalled: Boolean? = null
+
+    private fun mineHeaderFields(vararg names: String) = names.mapNotNull { name ->
+        mineHeaderConstructor?.declaringClass?.findFieldOrNull(name)
+            ?.takeIf { View::class.java.isAssignableFrom(it.type) }
+    }
+
+    private fun homeEarningMethod(host: HostApi) = host.method(homeEarning)
+        ?.takeIf { it.declaringClass.name == homeEarning.owner && it.returnType == Void.TYPE }
+
+    internal fun supportsHomeEarning(host: HostApi) = homeEarningInstalled ?: (homeEarningMethod(host) != null)
+
+    internal fun supportsMineCalendar() = mineHeaderInstalled != false && calendarFields.isNotEmpty()
+
+    internal fun supportsMineSkin() = mineHeaderInstalled != false && skinFields.isNotEmpty()
+
+    private fun favoritePromoMethods(host: HostApi): Pair<Method, Method>? {
+        val target = hookInfo.favoriteTopPromo
+        val owner = target.clazz.from(classLoader) ?: return null
+        val show = host.methodOf(owner, target.show) ?: return null
+        val hide = host.methodOf(owner, target.hide) ?: return null
+        return show to hide
+    }
+
+    internal fun supportsFavoritePromo(host: HostApi) =
+        favoritePromoInstalled ?: (favoritePromoMethods(host) != null)
+
+    var supportsMinePullEntrance = false
+        private set
 
     override fun install(host: HostApi): AdapterResult {
         var installed = 0
@@ -53,52 +98,49 @@ object HomePageHook : HostFeatureHook("HomePageHook") {
     }
 
     private fun hookSearchBarEntrances(host: HostApi): Int {
-        if (!supportsMinePullRemoval) return 0
         var count = 0
-        if (prefs.getBoolean("hide_home_earning_entry", false)) {
-            val owner = host.clazz(ClassLocator(
-                "com.tencent.qqmusic.ui.desktopheader.BaseDesktopHeaderNew", "首页赚钱入口",
-            ))
-            // 赚钱入口的普通图标和 PAG 变体使用同一个 ViewStub。
-            val handle = owner?.hookBeforeMethod("O3", Int::class.javaPrimitiveType, Boolean::class.javaPrimitiveType) {
-                it.result = null
-            }
-            if (handle != null) count++
+        if (prefs.getBoolean(PREF_HOME_EARNING, false)) {
+            // 普通图标和 PAG 变体使用同一个 ViewStub。
+            val installed = host.hookBefore(homeEarningMethod(host)) { it.result = null }
+            homeEarningInstalled = installed
+            if (installed) count++
         }
 
         val fields = buildList {
-            if (prefs.getBoolean("hide_mine_calendar_entry", false)) addAll(listOf("g", "h"))
-            if (prefs.getBoolean("hide_mine_skin_entry", false)) add("i")
+            if (prefs.getBoolean(PREF_MINE_CALENDAR, false)) addAll(calendarFields)
+            if (prefs.getBoolean(PREF_MINE_SKIN, false)) addAll(skinFields)
         }
         if (fields.isEmpty()) return count
-        val owner = host.clazz(ClassLocator(
-            "com.tencent.qqmusic.fragment.mymusic.recommend.n7", "我的页搜索栏入口",
-        )) ?: return count
-        return count + owner.hookAfterAllConstructors { param ->
-            val header = param.thisObject ?: return@hookAfterAllConstructors
-            // 保留绑定字段，避免宿主刷新时恢复入口和日历角标。
+        val constructor = mineHeaderConstructor ?: return count
+        val installed = host.hookAfterConstructor(constructor.declaringClass, constructor.parameterTypes) { param ->
+            val header = param.thisObject ?: return@hookAfterConstructor
+            // 保留宿主的绑定字段，只将对应的入口和角标移出视图。
             for (field in fields) {
-                val view = header.getObjectFieldOrNull(field) as? View ?: continue
+                val view = field.get(header) as? View ?: continue
                 (view.parent as? ViewGroup)?.removeView(view)
             }
-        }.size
+        }
+        mineHeaderInstalled = installed
+        if (installed) {
+            Log.done("我的页：已接管搜索框右侧入口")
+            count++
+        }
+        return count
     }
 
     /** 我的页顶部下拉活动入口。 */
     private fun hookMinePull(host: HostApi): Int {
-        if (!supportsMinePullRemoval) return 0
+        val entrance = hookInfo.minePullEntrance
+        val owner = entrance.clazz.from(classLoader)
+        val canPull = host.methodOf(owner, entrance.canPull) ?: return 0
+        if (canPull.returnType != Boolean::class.javaPrimitiveType) return 0
 
-        val owner = host.clazz(ClassLocator(CLS_MINE_PULL, "我的页下拉入口")) ?: return 0
-        val canPull = owner.declaredMethods.firstOrNull {
-            it.name == "i" && it.parameterCount == 0 && it.returnType == Boolean::class.javaPrimitiveType
-        } ?: run {
-            Log.w("我的页：未定位到顶部下拉活动入口")
-            return 0
-        }
-        return if (host.hookBefore(canPull) { if (prefs.getBoolean("hide_mine_pull_entrance", false)) it.result = false }) {
-            Log.done("我的页：已接管顶部下拉活动入口开关")
-            1
-        } else 0
+        if (!host.hookBefore(canPull) {
+                if (prefs.getBoolean(PREF_HIDE_MINE_PULL, false)) it.result = false
+            }) return 0
+        supportsMinePullEntrance = true
+        Log.done("我的页：已接管顶部下拉活动入口开关")
+        return 1
     }
 
     /** 会员购买横条。 */
@@ -129,17 +171,9 @@ object HomePageHook : HostFeatureHook("HomePageHook") {
         if (hookInfo.topAreaDelegate.showCurListen.name.isNotEmpty()) {
             if (host.replace(host.methodOf(owner, hookInfo.topAreaDelegate.showCurListen)) { null }) count++
         }
-        if (supportsMinePullRemoval) {
-            val manager = host.clazz(ClassLocator(CLS_CURRENT_LISTEN, "当前收听标签")) 
-            val canShowLabel = manager?.declaredMethods?.firstOrNull {
-                it.name == "m" && it.returnType == Boolean::class.javaPrimitiveType &&
-                    it.parameterTypes.singleOrNull()?.name ==
-                    "com.tencent.qqmusicplayerprocess.songinfo.SongInfo"
-            }
-            if (canShowLabel != null && host.replace(canShowLabel) { false }) {
-                Log.done("当前收听：已关闭歌曲页和歌词页的在听标签")
-                count++
-            }
+        if (host.replace(host.featureMethod(FeatureMethod.CURRENT_LISTEN)) { false }) {
+            Log.done("当前收听：已关闭歌曲页和歌词页的在听标签")
+            count++
         }
         return count
     }
@@ -167,30 +201,15 @@ object HomePageHook : HostFeatureHook("HomePageHook") {
 
     /** 我的收藏页推广横条。 */
     private fun hookAdBar(host: HostApi): Int {
-        if (!prefs.getBoolean("hide_ad_bar", false)) return 0
-        val owner = hookInfo.adBar.clazz.from(classLoader) ?: return 0
-
-        var count = 0
-        runCatching {
-            owner.hookAfterAllConstructors { param ->
-                (param.thisObject as? View)?.visibility = View.GONE
-            }
-        }.onSuccess { count++ }
-
-        val methods = hookInfo.adBar.methods.takeIf { it.size == 2 } ?: return count
-        val methodA = methods[0].name
-        val methodB = methods[1].name
-        if (host.hookAfter(host.methodOf(owner, methods[0])) { param ->
-                val view = param.thisObject as? View ?: return@hookAfter
-                if (view.visibility == View.VISIBLE) view.callMethod(methodB)
-            }
-        ) count++
-        if (host.hookAfter(host.methodOf(owner, methods[1])) { param ->
-                val view = param.thisObject as? View ?: return@hookAfter
-                if (view.visibility == View.VISIBLE) view.callMethod(methodA)
-            }
-        ) count++
-        return count
+        if (!prefs.getBoolean(PREF_FAVORITE_PROMO, false)) return 0
+        val (show, hide) = favoritePromoMethods(host) ?: return 0
+        val installed = host.hookBefore(show) { param ->
+            hide.invoke(param.thisObject)
+            param.result = null
+        }
+        favoritePromoInstalled = installed
+        if (installed) Log.done("收藏页：已接管顶部推广横条")
+        return if (installed) 1 else 0
     }
 
     /** 播放页底部提示栏。 */

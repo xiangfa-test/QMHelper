@@ -6,7 +6,6 @@ import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.host.HostFeatureHook
-import me.kofua.qmhelper.host.MethodLocator
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.sPrefs
 import me.kofua.qmhelper.utils.stringArray
@@ -34,8 +33,7 @@ object HomeTopTabHook : HostFeatureHook("HomeTopTabHook") {
             ?: return AdapterResult.failed("首页标签配置类型未定位")
         val tabId = host.methodOf(dataClass, topTab.tabId)
         val nativeId = topTab.nativeId.takeIf { it.name.isNotEmpty() }?.let { host.methodOf(dataClass, it) }
-        val title = host.method(MethodLocator(dataClass.name, "c", note = "首页标签名称"))
-            ?.takeIf { it.returnType == String::class.java }
+        val title = topTab.title.takeIf { it.name.isNotEmpty() }?.let { host.methodOf(dataClass, it) }
         if (tabId == null && nativeId == null && title == null) {
             return AdapterResult.failed("首页标签信息未定位")
         }

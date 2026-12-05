@@ -2,7 +2,12 @@ package me.kofua.qmhelper.setting
 
 import android.app.Activity
 import android.content.Context
+import android.graphics.ColorFilter
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.os.Bundle
+import android.view.ViewGroup
+import android.widget.ImageView
 import me.kofua.qmhelper.classLoader
 import me.kofua.qmhelper.from
 import me.kofua.qmhelper.hookInfo
@@ -11,6 +16,7 @@ import me.kofua.qmhelper.utils.*
 import java.lang.reflect.Constructor
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.Proxy
+import java.util.WeakHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** 使用宿主的 Fragment、设置包和条目渲染模块设置。 */
@@ -32,6 +38,31 @@ object NativeSettingsPage {
     private val providerHandler = ThreadLocal<InvocationHandler>()
     private val packHandler = ThreadLocal<InvocationHandler>()
     private val fragmentHandler = ThreadLocal<InvocationHandler>()
+
+    // Native rows can be recycled. Restore the original appearance before the next binding.
+    private val disabledSettings = WeakHashMap<Any, Unit>()
+    private val originalOpacity = WeakHashMap<ViewGroup, Float>()
+    private val originalIconFilters = WeakHashMap<ImageView, ColorFilter?>()
+    private val grayscale by lazy { ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) }) }
+    internal var rendersDisabledRows = false
+
+    internal fun restoreRowAppearance(row: ViewGroup) {
+        val alpha = originalOpacity.remove(row) ?: return
+        row.alpha = alpha
+        row.children.filterIsInstance<ImageView>().forEach { icon ->
+            if (originalIconFilters.containsKey(icon)) icon.colorFilter = originalIconFilters.remove(icon)
+        }
+    }
+
+    internal fun renderAvailability(row: ViewGroup, setting: Any?) {
+        if (setting == null || !disabledSettings.containsKey(setting)) return
+        originalOpacity[row] = row.alpha
+        row.alpha *= 0.60f
+        row.children.filterIsInstance<ImageView>().forEach { icon ->
+            originalIconFilters[icon] = icon.colorFilter
+            icon.colorFilter = grayscale
+        }
+    }
 
     fun isAvailable(): Boolean = hookInfo.setting.nativeUi.fragmentClass.isNotEmpty()
 
@@ -58,6 +89,7 @@ object NativeSettingsPage {
                 eventTarget?.let { method.invoke(it, *(args ?: emptyArray())) }
             }
             val settingsToDisplay = settings ?: SettingPack().apply { this.activity = activity }.getSettings()
+            if (settingsToDisplay.any { !it.enabled } && !rendersDisabledRows) return false
             val providers = buildProviders(activity, event, providerConstructor, settingsToDisplay)
             check(providers.isNotEmpty()) { "未能构建任何原生设置项" }
 
@@ -177,7 +209,8 @@ object NativeSettingsPage {
     ): CopyOnWriteArrayList<Any> {
         val list = CopyOnWriteArrayList<Any>()
         for (spec in settings) {
-            val hostSetting = spec.toHostSetting(activity) ?: continue
+            val hostSetting = checkNotNull(spec.toHostSetting(activity)) { "无法构建设置项：${spec.title}" }
+            if (!spec.enabled) disabledSettings[hostSetting] = Unit
             list.add(withHandler(providerHandler, InvocationHandler { _, _, _ -> hostSetting }) {
                 constructor.newInstance(activity, event)
             })

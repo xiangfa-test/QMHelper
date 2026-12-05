@@ -4,6 +4,7 @@ import android.content.SharedPreferences
 import android.net.Uri
 import me.kofua.qmhelper.from
 import me.kofua.qmhelper.hookInfo
+import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.host.HostFeatureHook
@@ -24,7 +25,6 @@ object CommonAdsHook : HostFeatureHook("CommonAdsHook") {
     private const val KEY = "block_common_ads"
     const val PREF_HIDE_MINE_PROFILE_PROMOTION = "hide_mine_profile_promotion"
 
-    fun supportsMineProfilePromotion() = HostProfile.hostVersionCode == QmLocators.PROMO_HOST_VERSION
     private const val FREE_LISTEN_PROMO_PAGE = "dialog_advip_countdown"
 
     override fun install(host: HostApi): AdapterResult {
@@ -46,15 +46,11 @@ object CommonAdsHook : HostFeatureHook("CommonAdsHook") {
                 if (prefs.getBoolean(KEY, false)) it.result = null
             }) installed++
 
-        if (HostProfile.hostVersionCode == QmLocators.MINE_ADS_HOST_VERSION) {
-            installed += hookSeparatePromotions(host, prefs)
-        }
+        installed += hookSeparatePromotions(host, prefs)
 
-        if (supportsMineProfilePromotion()) {
-            installed += QmLocators.mineProfilePromotions.count { locator ->
-                host.hookBefore(locator) { param ->
-                    if (prefs.getBoolean(PREF_HIDE_MINE_PROFILE_PROMOTION, true)) param.result = null
-                }
+        installed += listOf(FeatureMethod.MINE_PROMO_PRIMARY, FeatureMethod.MINE_PROMO_SECONDARY).count { target ->
+            host.hookBefore(host.featureMethod(target)) { param ->
+                if (prefs.getBoolean(PREF_HIDE_MINE_PROFILE_PROMOTION, true)) param.result = null
             }
         }
         if (installed > 0) Log.done("推广：已接管 $installed 处")
@@ -62,18 +58,19 @@ object CommonAdsHook : HostFeatureHook("CommonAdsHook") {
     }
 
     private fun hookSeparatePromotions(host: HostApi, prefs: SharedPreferences): Int {
-        var installed = listOf(QmLocators.mineMiddleAd, QmLocators.mineAdBanner, QmLocators.freeListenPromoDialog)
-            .count { locator ->
-                host.hookBefore(locator) { param ->
-                    if (prefs.getBoolean(KEY, false) ||
-                        (locator == QmLocators.mineAdBanner && prefs.getBoolean(PREF_HIDE_MINE_PROFILE_PROMOTION, true))
-                    ) param.result = null
-                }
+        var installed = listOf(
+            FeatureMethod.MINE_AD_INSERT, FeatureMethod.MINE_AD_BANNER, FeatureMethod.FREE_LISTEN_DIALOG,
+        ).count { target ->
+            host.hookBefore(host.featureMethod(target)) { param ->
+                if (prefs.getBoolean(KEY, false) ||
+                    (target == FeatureMethod.MINE_AD_BANNER && prefs.getBoolean(PREF_HIDE_MINE_PROFILE_PROMOTION, true))
+                ) param.result = null
             }
+        }
 
         if (hookGreenVipTrialAd(host, prefs)) installed++
         val reportedHomeAd = AtomicBoolean(false)
-        if (host.hookBefore(QmLocators.homeRecommendedAdLoaded) { param ->
+        if (host.hookBefore(host.featureMethod(FeatureMethod.HOME_AD_LOADED)) { param ->
                 val ads = param.args.firstOrNull() as? List<*> ?: return@hookBefore
                 if (ads.isNotEmpty() && prefs.getBoolean(KEY, false)) {
                     // Follow the host's no-ad branch before inserting any recommendation card.
@@ -85,7 +82,7 @@ object CommonAdsHook : HostFeatureHook("CommonAdsHook") {
             }) installed++
 
         // 同一个免费试听推广页也可由服务端配置通过 Kuikly 路由打开。
-        if (host.hookBefore(QmLocators.kuiklyRoute) { param ->
+        if (host.hookBefore(host.featureMethod(FeatureMethod.FREE_LISTEN_ROUTE)) { param ->
                 val route = param.args.getOrNull(1) as? String ?: return@hookBefore
                 if (FREE_LISTEN_PROMO_PAGE in route && prefs.getBoolean(KEY, false) && isFreeListenPromo(route)) {
                     param.result = null
@@ -96,8 +93,8 @@ object CommonAdsHook : HostFeatureHook("CommonAdsHook") {
     }
 
     private fun hookGreenVipTrialAd(host: HostApi, prefs: SharedPreferences): Boolean {
-        val show = host.method(QmLocators.greenVipTrialAdDialog) ?: return false
-        val setPlaybackBlock = host.method(QmLocators.setFreeModeDialogPlaybackBlock) ?: return false
+        val show = host.featureMethod(FeatureMethod.GREEN_TRIAL_DIALOG) ?: return false
+        val setPlaybackBlock = host.featureMethod(FeatureMethod.GREEN_TRIAL_RESET) ?: return false
         if (show.returnType != Void.TYPE || setPlaybackBlock.returnType != Void.TYPE) return false
         val reported = AtomicBoolean(false)
         return host.hookBefore(show) { param ->

@@ -2,7 +2,7 @@ package me.kofua.qmhelper.utils
 
 import android.os.Build
 import android.webkit.WebView
-import me.kofua.qmhelper.hookInfo
+import me.kofua.qmhelper.onDemandHookInfo
 import me.kofua.qmhelper.qmPackage
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -26,14 +26,14 @@ val defaultUA =
 
 fun cookies(url: String? = null): String {
     return qmPackage.webRequestHeadersClass?.getStaticObjectField(
-        hookInfo.webRequestHeaders.instance
-    )?.callMethodAs<String>(hookInfo.webRequestHeaders.getCookies, url) ?: ""
+        onDemandHookInfo.webRequestHeaders.instance
+    )?.callMethodAs<String>(onDemandHookInfo.webRequestHeaders.getCookies, url) ?: ""
 }
 
 fun webUA(): String {
     return qmPackage.webRequestHeadersClass?.getStaticObjectField(
-        hookInfo.webRequestHeaders.instance
-    )?.callMethodAs<String>(hookInfo.webRequestHeaders.getUA, null, null)?.let {
+        onDemandHookInfo.webRequestHeaders.instance
+    )?.callMethodAs<String>(onDemandHookInfo.webRequestHeaders.getUA, null, null)?.let {
         //"$webViewDefUA QQJSSDK/1.3 /$it"
         "$defaultUA QQJSSDK/1.3 /$it"
     } ?: ""
@@ -41,8 +41,8 @@ fun webUA(): String {
 
 fun uin(): String {
     return qmPackage.userManagerClass?.callStaticMethod(
-        hookInfo.userManager.get
-    )?.callMethodAs(hookInfo.userManager.getMusicUin) ?: ""
+        onDemandHookInfo.userManager.get
+    )?.callMethodAs(onDemandHookInfo.userManager.getMusicUin) ?: ""
 }
 
 fun guid(): String {
@@ -55,8 +55,8 @@ fun uid(): String {
 
 fun isLogin(): Boolean {
     return qmPackage.userManagerClass?.callStaticMethod(
-        hookInfo.userManager.get
-    )?.callMethodAs(hookInfo.userManager.isLogin) ?: false
+        onDemandHookInfo.userManager.get
+    )?.callMethodAs(onDemandHookInfo.userManager.isLogin) ?: false
 }
 
 fun nativeSign(body: String, query: String): String {

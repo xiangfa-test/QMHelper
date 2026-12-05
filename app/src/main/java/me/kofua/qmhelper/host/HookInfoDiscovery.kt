@@ -2,6 +2,7 @@ package me.kofua.qmhelper.host
 
 import android.app.Activity
 import android.app.Dialog
+import android.view.MotionEvent
 import android.view.View
 import android.widget.ImageView
 import android.widget.TextView
@@ -9,7 +10,6 @@ import me.kofua.qmhelper.data.*
 import me.kofua.qmhelper.paramTypes
 import me.kofua.qmhelper.utils.*
 import java.lang.Class as JavaClass
-import java.lang.reflect.Member
 import java.lang.reflect.Method
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -20,11 +20,85 @@ internal class HookInfoDiscovery(
 ) {
     fun build(): HookInfo = HookInfo().apply {
         resolveHomeAndSplash()
+        resolveMinePullEntrance()
+        resolveMineHeaderAndCard()
         val settingClass = resolveSettingsFramework()
         resolvePlayerAndStartup()
-        resolveResponsesAndDownloads()
+        resolveResponsesAndDownloadAds()
         resolveContentViews(settingClass)
-        resolveStorageAndServices()
+        resolveStorageAndAds()
+        FeatureHookDiscovery(dexHelper).resolve(this)
+    }
+
+    /** These methods are used by delayed sign-in or explicit file operations. */
+    fun buildOnDemand(): HookInfo = HookInfo().apply {
+        webRequestHeaders = WebRequestHeaders().apply {
+            val getUAMethod = dexHelper.findMethodUsingString(
+                " ReleasedForAndroid["
+            ).firstOrNull()?.let { dexHelper.decodeMethodIndex(it) } ?: return@apply
+            val clazz = getUAMethod.declaringClass
+            val getCookiesMethod = clazz.declaredMethods.find { m ->
+                m.returnType == String::class.java && m.parameterTypes.let { it.size == 1 && it[0] == String::class.java }
+            } ?: return@apply
+            val instanceField = clazz.declaredFields.find { it.type == clazz } ?: return@apply
+            this.clazz = clazz { name = clazz.name }
+            instance = field { name = instanceField.name }
+            getCookies = method { name = getCookiesMethod.name }
+            getUA = method { name = getUAMethod.name }
+        }
+        userManager = UserManager().apply {
+            val candidates = dexHelper.findMethodUsingString(
+                "getMusicUin",
+                matchPrefix = true,
+                returnType = String::class.java,
+                parameterCount = 0,
+                findFirst = false,
+            )
+            for (getMusicUinMethod in candidates) {
+                val owner = getMusicUinMethod.declaringClass
+                val getMethod = owner.declaredMethods.firstOrNull {
+                    it.isStatic && it.returnType == owner && it.parameterTypes.isEmpty()
+                } ?: continue
+                val isLoginMethod = dexHelper.findMethodUsingString(
+                    "isLogin",
+                    matchPrefix = true,
+                    declaringClass = owner,
+                    returnType = Boolean::class.javaPrimitiveType,
+                    parameterCount = 0,
+                ).firstOrNull() ?: continue
+                clazz = clazz { name = owner.name }
+                get = method { name = getMethod.name }
+                getMusicUin = method { name = getMusicUinMethod.name }
+                isLogin = method { name = isLoginMethod.name }
+                break
+            }
+        }
+        eKeyManager = AudioStreamEKeyManager().apply {
+            val getFileEKeyMethod = dexHelper.findMethodUsingString(
+                "getFileEKey filePath is empty!"
+            ).firstOrNull()?.let { dexHelper.decodeMethodIndex(it) }
+                ?: return@apply
+            val eKeyManagerClass = getFileEKeyMethod.declaringClass
+            val instanceField = eKeyManagerClass.declaredFields.find {
+                it.type == eKeyManagerClass
+            } ?: return@apply
+            clazz = clazz { name = eKeyManagerClass.name }
+            instance = field { name = instanceField.name }
+            getFileEKey = method { name = getFileEKeyMethod.name }
+        }
+        eKeyDecryptor = EKeyDecryptor().apply {
+            val decryptFileMethod = dexHelper.findMethodUsingString(
+                "decryptFile srcFilePath = "
+            ).firstOrNull()?.let { dexHelper.decodeMethodIndex(it) } ?: return@apply
+            val companionClass = decryptFileMethod.declaringClass
+            val decryptorClass = companionClass.declaringClass ?: return@apply
+            val instanceField = decryptorClass.declaredFields.find {
+                it.type == companionClass
+            } ?: return@apply
+            clazz = clazz { name = decryptorClass.name }
+            instance = field { name = instanceField.name }
+            decryptFile = method { name = decryptFileMethod.name }
+        }
     }
 
     private fun HookInfo.resolveHomeAndSplash() {
@@ -56,41 +130,48 @@ internal class HookInfoDiscovery(
                 }?.declaringClass ?: return@clazz
             name = splashAdapterClass.name
         }
-        homePageFragment = HomePageFragment().apply {
-            // 21.x 首页 = business/timeline/ui/HomePageFragment（老 fragment.homepage 包已没了）。
-            // 类名未混淆，直接按名取；它的 tab 方法在 QMPackage 侧不用解析，
-            // tab 过滤的全部逻辑在 homeTopTab 里。
-            clazz = clazz {
-                name = "com.tencent.qqmusic.business.timeline.ui.HomePageFragment"
-                    .from(classLoader)?.name ?: return@clazz
+    }
+
+    private fun HookInfo.resolveMinePullEntrance() {
+        val controller = dexHelper.findMethodUsingString(
+            "resendEvent CanPullToEntranceEvent when login",
+            findFirst = false,
+        ).map { it.declaringClass }.distinct().singleOrNull {
+            it.name.startsWith("com.tencent.qqmusic.fragment.mymusic.")
+        } ?: "com.tencent.qqmusic.fragment.mymusic.my.mytabpull.l".from(classLoader) ?: return
+
+        val onTouch = findMethodExactOrNull(controller, "onTouch", View::class.java, MotionEvent::class.java)
+            ?: return
+        val canPull = dexHelper.findMethodInvoked(
+            onTouch,
+            returnType = Boolean::class.javaPrimitiveType,
+            parameterCount = 0,
+            declaringClass = controller,
+            findFirst = false,
+        ).distinct().singleOrNull() ?: return
+        minePullEntrance = MinePullEntrance().apply {
+            clazz = clazz { name = canPull.declaringClass.name }
+            this.canPull = method {
+                name = canPull.name
+                paramTypes = canPull.paramTypes
             }
         }
-        homeTopTab = HomeTopTab().apply {
-            // 过滤闸门：HomePageFragment#h5(x0):Boolean —— 每个 tab 进列表前都要过它。
-            // 反编译核对：Z6→j5→h5，h5 返回 false 宿主就不加这个 tab。
-            val homeFragmentClass = "com.tencent.qqmusic.business.timeline.ui.HomePageFragment"
-                .from(classLoader) ?: return@apply
-            val x0Class = "com.tencent.qqmusic.fragment.mainpage.data.x0"
-                .from(classLoader) ?: return@apply
-            val addTabMethod = homeFragmentClass.declaredMethods.firstOrNull { m ->
-                m.parameterTypes.size == 1 && m.parameterTypes[0] == x0Class &&
-                        m.returnType == Boolean::class.javaPrimitiveType
-            } ?: return@apply
-            // x0#h():String = tabId（"6"=乐馆、"10"=直播），x0#f():Int = nativeLoadId。
-            val tabIdMethod = x0Class.declaredMethods.firstOrNull { m ->
-                m.parameterTypes.isEmpty() && m.returnType == String::class.java && m.name == "h"
-            } ?: return@apply
-            val nativeIdMethod = x0Class.declaredMethods.firstOrNull { m ->
-                m.parameterTypes.isEmpty() && m.returnType == Int::class.javaPrimitiveType && m.name == "f"
+    }
+
+    private fun HookInfo.resolveMineHeaderAndCard() {
+        val header = "[handle20thEntranceData] dailySign="
+        val profile = "MyMusicUserInfoEntranceController"
+        val anchors = dexHelper.findStringAnchors(listOf(header, profile))
+        fun owner(anchor: String, packagePrefix: String) =
+            anchors[anchor].orEmpty().map { it.declaredClassName }.distinct().singleOrNull {
+                it.startsWith(packagePrefix) && '$' !in it
             }
-            clazz = clazz { name = homeFragmentClass.name }
-            addTab = method {
-                name = addTabMethod.name
-                paramTypes = addTabMethod.parameterTypes.map { it.name }.toTypedArray()
-            }
-            tabId = method { name = tabIdMethod.name }
-            nativeIdMethod?.let { nativeId = method { name = it.name } }
-            Log.d("homeTopTab 解析完成：h5=${addTabMethod.name} tabId=${tabIdMethod.name} nativeId=${nativeIdMethod?.name ?: "-"}")
+
+        owner(header, "com.tencent.qqmusic.fragment.mymusic.recommend.")?.let {
+            mineHeader = clazz { name = it }
+        }
+        owner(profile, "com.tencent.qqmusic.fragment.mymusic.userinfo.")?.let {
+            mineProfileCard = clazz { name = it }
         }
     }
 
@@ -237,6 +318,25 @@ internal class HookInfoDiscovery(
     }
 
     private fun HookInfo.resolvePlayerAndStartup() {
+        vipWeakReminder = VipWeakReminder().apply {
+            val show = dexHelper.findMethodUsingString(
+                "[showDialogIfReady] show dialog, renderType=",
+                returnType = Void.TYPE,
+                parameterCount = 7,
+                findFirst = false,
+            ).singleOrNull { candidate ->
+                val types = candidate.parameterTypes
+                !candidate.isStatic &&
+                    types[1] == String::class.java &&
+                    (2..5).all { types[it] == View::class.java } &&
+                    types[6].name == "com.tme.qqmusic.knative.data.KuiklyRouterInfo"
+            } ?: return@apply
+            clazz = clazz { name = show.declaringClass.name }
+            showDialog = method {
+                name = show.name
+                paramTypes = show.paramTypes
+            }
+        }
         userInfoHolder = UserInfoHolder().apply {
             // 方法名 showTaskAndVipBubble 未混淆，直接按名取。
             val showBubbleMethod =
@@ -262,16 +362,6 @@ internal class HookInfoDiscovery(
             showBubble = method {
                 name = showBubbleMethod.name
                 paramTypes = showBubbleMethod.paramTypes
-            }
-        }
-        strategyModule = StrategyModule().apply {
-            val getStrategyIdMethod = dexHelper.findMethodUsingString(
-                "[getClientStrategyStrategyId]: this:"
-            ).firstOrNull()?.let { dexHelper.decodeMethodIndex(it) } ?: return@apply
-            clazz = clazz { name = getStrategyIdMethod.declaringClass.name }
-            getStrategyId = method {
-                name = getStrategyIdMethod.name
-                paramTypes = getStrategyIdMethod.paramTypes
             }
         }
         topAreaDelegate = TopAreaDelegate().apply {
@@ -366,7 +456,7 @@ internal class HookInfoDiscovery(
         }
     }
 
-    private fun HookInfo.resolveResponsesAndDownloads() {
+    private fun HookInfo.resolveResponsesAndDownloadAds() {
         val parseModuleItemMethod = dexHelper.findMethodUsingString(
             "[parseModuleItem] "
         ).firstOrNull()?.let { dexHelper.decodeMethodIndex(it) as? Method }
@@ -408,50 +498,21 @@ internal class HookInfoDiscovery(
                 paramTypes = method.paramTypes
             }
         }
-        adBar = ApkDownloadAdBar().apply {
-            val clazz = "com.tencent.qqmusic.business.ad.topbarad.apkdownload.ApkDownloadAdBar"
-                .from(classLoader) ?: dexHelper.findMethodUsingString("ApkDownloadAdBar")
-                .firstOrNull()?.let { dexHelper.decodeMethodIndex(it) }?.declaringClass
-            ?: return@apply
-            val methods = clazz.interfaces.firstOrNull()?.methods?.filter {
-                it.returnType == Void.TYPE && it.parameterTypes.isEmpty()
-            } ?: return@apply
-            this.clazz = clazz { name = clazz.name }
-            this.methods = methods.map { method { name = it.name } }
-        }
-        eKeyManager = AudioStreamEKeyManager().apply {
-            val getFileEKeyMethod = dexHelper.findMethodUsingString(
-                "getFileEKey filePath is empty!"
-            ).firstOrNull()?.let { dexHelper.decodeMethodIndex(it) }
-                ?: return@apply
-            val eKeyManagerClass = getFileEKeyMethod.declaringClass
-            val instanceField = eKeyManagerClass.declaredFields.find {
-                it.type == eKeyManagerClass
-            } ?: return@apply
-            clazz = clazz { name = eKeyManagerClass.name }
-            instance = field { name = instanceField.name }
-            getFileEKey = method { name = getFileEKeyMethod.name }
-        }
-        eKeyDecryptor = EKeyDecryptor().apply {
-            val decryptFileMethod = dexHelper.findMethodUsingString(
-                "decryptFile srcFilePath = "
-            ).firstOrNull()?.let { dexHelper.decodeMethodIndex(it) } ?: return@apply
-            val companionClass = decryptFileMethod.declaringClass
-            val decryptorClass = companionClass.declaringClass ?: return@apply
-            val instanceField = decryptorClass.declaredFields.find {
-                it.type == companionClass
-            } ?: return@apply
-            clazz = clazz { name = decryptorClass.name }
-            instance = field { name = instanceField.name }
-            decryptFile = method { name = decryptFileMethod.name }
-        }
-        vipDownloadHelper = VipDownloadHelper().apply {
-            val decryptFileMethod = dexHelper.findMethodUsingString(
-                "decryptFile create dest = "
-            ).firstOrNull()?.let { dexHelper.decodeMethodIndex(it) } ?: return@apply
-            clazz = clazz { name = decryptFileMethod.declaringClass.name }
-            decryptFile = method { name = decryptFileMethod.name }
-        }
+        val packageName = "com.tencent.qqmusic.business.ad.topbarad.apkdownload."
+        favoriteTopPromo = sequenceOf("MyFavorTopAdCommonItem", "ApkDownloadAdBar")
+            .mapNotNull { (packageName + it).from(classLoader) }
+            .filter { View::class.java.isAssignableFrom(it) }
+            .firstNotNullOfOrNull { owner ->
+                val show = findMethodExactOrNull(owner, "show")
+                    ?.takeIf { it.declaringClass == owner && it.returnType == Void.TYPE }
+                val hide = findMethodExactOrNull(owner, "hide")
+                    ?.takeIf { it.declaringClass == owner && it.returnType == Void.TYPE }
+                if (show == null || hide == null) null else FavoriteTopPromo().apply {
+                    clazz = clazz { name = owner.name }
+                    this.show = method { name = show.name }
+                    this.hide = method { name = hide.name }
+                }
+            } ?: FavoriteTopPromo()
     }
 
     private fun HookInfo.resolveContentViews(settingClass: JavaClass<*>?) {
@@ -581,7 +642,7 @@ internal class HookInfoDiscovery(
         }
     }
 
-    private fun HookInfo.resolveStorageAndServices() {
+    private fun HookInfo.resolveStorageAndAds() {
         fileUtils = FileUtils().apply {
             val getSongNameIndex = dexHelper.findMethodUsingString(
                 "[getDownloadSongName] songInfo is null"
@@ -671,47 +732,6 @@ internal class HookInfoDiscovery(
                 Log.e("JCE 定位异常：${e}")
             }
         }
-        webRequestHeaders = WebRequestHeaders().apply {
-            val getUAMethod = dexHelper.findMethodUsingString(
-                " ReleasedForAndroid["
-            ).firstOrNull()?.let { dexHelper.decodeMethodIndex(it) } ?: return@apply
-            val clazz = getUAMethod.declaringClass
-            val getCookiesMethod = clazz.declaredMethods.find { m ->
-                m.returnType == String::class.java && m.parameterTypes.let { it.size == 1 && it[0] == String::class.java }
-            } ?: return@apply
-            val instanceField = clazz.declaredFields.find { it.type == clazz } ?: return@apply
-            this.clazz = clazz { name = clazz.name }
-            instance = field { name = instanceField.name }
-            getCookies = method { name = getCookiesMethod.name }
-            getUA = method { name = getUAMethod.name }
-        }
-        userManager = UserManager().apply {
-            val candidates = dexHelper.findMethodUsingString(
-                "getMusicUin",
-                matchPrefix = true,
-                returnType = String::class.java,
-                parameterCount = 0,
-                findFirst = false,
-            )
-            for (getMusicUinMethod in candidates) {
-                val owner = getMusicUinMethod.declaringClass
-                val getMethod = owner.declaredMethods.firstOrNull {
-                    it.isStatic && it.returnType == owner && it.parameterTypes.isEmpty()
-                } ?: continue
-                val isLoginMethod = dexHelper.findMethodUsingString(
-                    "isLogin",
-                    matchPrefix = true,
-                    declaringClass = owner,
-                    returnType = Boolean::class.javaPrimitiveType,
-                    parameterCount = 0,
-                ).firstOrNull() ?: continue
-                clazz = clazz { name = owner.name }
-                get = method { name = getMethod.name }
-                getMusicUin = method { name = getMusicUinMethod.name }
-                isLogin = method { name = isLoginMethod.name }
-                break
-            }
-        }
         bannerManager = BannerManager().apply {
             val method = dexHelper.findMethodUsingString("[requestAdvertisement] start")
                 .firstOrNull()?.let { dexHelper.decodeMethodIndex(it) } ?: return@apply
@@ -719,28 +739,6 @@ internal class HookInfoDiscovery(
             requestAd = method {
                 name = method.name
                 paramTypes = method.paramTypes
-            }
-        }
-        musicWorldPullEntrance = MusicWorldPullEntrance().apply {
-            var clazz =
-                "com.tencent.qqmusic.fragment.mymusic.my.musicworld.MusicWorldPullEntrance"
-                    .from(classLoader)
-            val onClickListenerClass = View.OnClickListener::class.java
-            var showButtonMethod: Member? = clazz?.declaredMethods?.find { m ->
-                m.parameterTypes.let { it.size == 1 && it[0] == onClickListenerClass }
-                        && m.returnType == Void.TYPE
-            }
-            if (showButtonMethod == null) {
-                showButtonMethod = dexHelper.findMethodUsingString(
-                    "[showMusicWorldEntranceBtn]",
-                    parameterTypes = arrayOf(dexHelper.encodeClassIndex(onClickListenerClass))
-                ).firstOrNull()?.let { dexHelper.decodeMethodIndex(it) }
-                clazz = showButtonMethod?.declaringClass ?: return@apply
-            }
-            clazz?.let { this.clazz = clazz { name = it.name } }
-            showButton = method {
-                name = showButtonMethod.name
-                paramTypes = showButtonMethod.paramTypes
             }
         }
     }

@@ -100,6 +100,18 @@ class DexHelper(private val classLoader: ClassLoader) : AutoCloseable {
             }
     }
 
+    internal fun findStringAnchors(anchors: Collection<String>): Map<String, List<MethodData>> {
+        val dexKit = bridge ?: return emptyMap()
+        return runCatching {
+            val query = BatchFindMethodUsingStrings().apply {
+                groups(anchors.associateWith { listOf(it) }, StringMatchType.Contains, false)
+            }
+            dexKit.batchFindMethodUsingStrings(query)
+        }.onFailure { Log.e(it) }.getOrDefault(emptyMap())
+    }
+
+    internal fun classData(name: String) = runCatching { bridge?.getClassData(name) }.getOrNull()
+
     /** 用 DexKit 的批量字符串搜索接口（比单条 matcher 更稳，且能一次拿全量）。 */
     private fun queryUsingString(str: String, matchType: StringMatchType): List<MethodData> {
         val dexKit = bridge ?: return emptyList()

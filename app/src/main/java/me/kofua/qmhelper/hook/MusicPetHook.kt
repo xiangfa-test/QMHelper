@@ -1,5 +1,6 @@
 package me.kofua.qmhelper.hook
 
+import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.host.HostFeatureHook
@@ -19,34 +20,25 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 object MusicPetHook : HostFeatureHook("MusicPetHook") {
 
-    private val switchHit = AtomicBoolean(false)
-    private val styleHit = AtomicBoolean(false)
-    private val sceneHit = AtomicBoolean(false)
+    const val PREF_HIDE_MUSIC_PET = "hide_music_pet"
+    const val DEFAULT_HIDE_MUSIC_PET = true
+
+    private val hiddenLogged = AtomicBoolean(false)
 
     override fun install(host: HostApi): AdapterResult {
         val prefs = sPrefs
-        var installed = 0
-
-        if (host.hookBefore(QmLocators.musicPetEnabled) {
-                if (!prefs.getBoolean("hide_music_pet", true)) return@hookBefore
-                if (switchHit.compareAndSet(false, true)) Log.w("音乐宠物：播放页宠物开关已按隐藏处理")
-                it.result = false
+        val installed = listOf(
+            FeatureMethod.PET_ENABLED to false,
+            FeatureMethod.PET_STYLE to false,
+            FeatureMethod.PET_SCENE to null,
+        ).count { (locator, hiddenResult) ->
+            host.hookBefore(host.featureMethod(locator)) {
+                if (!prefs.getBoolean(PREF_HIDE_MUSIC_PET, DEFAULT_HIDE_MUSIC_PET)) return@hookBefore
+                it.result = hiddenResult
+                if (hiddenLogged.compareAndSet(false, true)) Log.i("播放页净化：已隐藏音乐宠物")
             }
-        ) installed++
-        if (host.hookBefore(QmLocators.playerStyleSupportsPet) {
-                if (!prefs.getBoolean("hide_music_pet", true)) return@hookBefore
-                if (styleHit.compareAndSet(false, true)) Log.w("音乐宠物：当前播放样式按不支持宠物处理")
-                it.result = false
-            }
-        ) installed++
-        if (host.hookBefore(QmLocators.musicPetSceneState) {
-                if (!prefs.getBoolean("hide_music_pet", true)) return@hookBefore
-                if (sceneHit.compareAndSet(false, true)) Log.w("音乐宠物：3D 场景已按无宠物状态处理")
-                it.result = null
-            }
-        ) installed++
+        }
         if (installed == 0) return AdapterResult.failed("播放页音乐宠物锚点全部未命中")
-        Log.done("音乐宠物：已接管播放页宠物开关（$installed 处）")
         return AdapterResult.ok(installed)
     }
 }

@@ -81,9 +81,6 @@ class XposedInit : XposedModule() {
                     Log.step("Config: ${sPrefs.all}")
                 }
 
-                if (!HostProfile.isSupported()) {
-                    Log.w("宿主版本 ${HostProfile.hostVersionCode} 不在适配列表 ${HostProfile.supportedVersionCodes.joinToString("/")}，失效的适配点会标记为 VERSION_INCOMPATIBLE")
-                }
                 val hookStart = SystemClock.elapsedRealtime()
                 startHook(allHooks())
                 val hookTime = SystemClock.elapsedRealtime() - hookStart
@@ -185,7 +182,7 @@ class XposedInit : XposedModule() {
         val failed = results.filter { !it.ok }
         Log.done(
             "钩子汇总：成功 $ok / 失败 ${failed.size} / 跳过 $skipped" +
-                "（host=${HostProfile.describe()}，支持=${HostProfile.supportedVersionCodes.joinToString("/")}）"
+                "（host=${HostProfile.describe()}，历史验证=${HostProfile.verifiedVersionCodes.joinToString("/")}）"
         )
         for (r in results) {
             val line = r.toLogLine(HostProfile.hostVersionCode, HostProfile.targetVersionCode)

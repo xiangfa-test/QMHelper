@@ -1,5 +1,8 @@
 package me.kofua.qmhelper.host
 
+import me.kofua.qmhelper.data.FeatureMethod
+import me.kofua.qmhelper.data.LocatedHostMethod
+import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.hook.BaseHook
 import me.kofua.qmhelper.hook.HookReporter
 import me.kofua.qmhelper.hook.HookStatus
@@ -25,6 +28,14 @@ class HostApi(val classLoader: ClassLoader?) {
     fun clazz(locator: ClassLocator): Class<*>? = this.locator.clazz(locator)
 
     fun method(locator: MethodLocator): Method? = this.locator.method(locator)
+
+    fun featureMethod(
+        target: FeatureMethod,
+        methods: Map<FeatureMethod, LocatedHostMethod> = hookInfo.featureMethods,
+    ): Method? {
+        val spec = methods[target] ?: return null
+        return method(MethodLocator(spec.owner, spec.name, spec.parameters))
+    }
 
     /** 前置 hook；成功返回 true。 */
     fun hookBefore(locator: MethodLocator, hooker: HookCallback): Boolean {

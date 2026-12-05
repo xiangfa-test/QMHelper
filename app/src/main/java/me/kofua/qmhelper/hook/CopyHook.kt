@@ -56,6 +56,18 @@ object CopyHook : HostFeatureHook("CopyHook") {
     // 只在宿主的 UI 线程访问。弱引用允许离开的专辑页面正常回收。
     private val albumTextViews = Collections.newSetFromMap(WeakHashMap<TextView, Boolean>())
 
+    internal fun isSupported(host: HostApi): Boolean {
+        val plugin = hookInfo.dataPlugin
+        if (plugin.handleJsRequest.name.isNotEmpty() &&
+            host.methodOf(plugin.clazz.from(classLoader), plugin.handleJsRequest) != null
+        ) return true
+        return listOf(
+            hookInfo.albumIntroViewHolder.clazz.name,
+            hookInfo.albumTagViewHolder.clazz.name,
+            ALBUM_DETAILS_FRAGMENT, ALBUM_INTRO_V2, ALBUM_DETAILS,
+        ).filter(String::isNotEmpty).any { it.loadHostClass(classLoader) != null }
+    }
+
     override fun install(host: HostApi): AdapterResult {
         if (!sPrefs.getBoolean(KEY, false)) return AdapterResult.skipped()
 

@@ -21,7 +21,7 @@ sealed class ClassInfo(var clazz: Class = defClazz) : Serializable
 
 class BaseFragment(var resume: Method = defMethod) : ClassInfo()
 
-class HomePageFragment(var initTabFragment: Method = defMethod) : ClassInfo()
+class MinePullEntrance(var canPull: Method = defMethod) : ClassInfo()
 
 /**
  * 首页顶部 tab（21.x 的结构）。
@@ -45,6 +45,7 @@ class HomeTopTab : ClassInfo() {
     var tabId: Method = defMethod
     /** x0#f():Int —— nativeLoadId（老版本 tab id 语义）。 */
     var nativeId: Method = defMethod
+    var title: Method = defMethod
 }
 
 class MainDesktopHeader : ClassInfo() {
@@ -133,8 +134,6 @@ class SettingFragment : ClassInfo() {
 
 class UserInfoHolder(var showBubble: Method = defMethod) : ClassInfo()
 
-class StrategyModule(var getStrategyId: Method = defMethod) : ClassInfo()
-
 class TopAreaDelegate : ClassInfo() {
     var initLiveGuide: Method = defMethod
     var showCurListen: Method = defMethod
@@ -164,7 +163,7 @@ class Gson : ClassInfo() {
 
 class UiModeManager(var isThemeForbid: Method = defMethod) : ClassInfo()
 
-class ApkDownloadAdBar(var methods: List<Method> = listOf()) : ClassInfo()
+class FavoriteTopPromo(var show: Method = defMethod, var hide: Method = defMethod) : ClassInfo()
 
 class AudioStreamEKeyManager : ClassInfo() {
     var instance: Field = defField
@@ -175,8 +174,6 @@ class EKeyDecryptor : ClassInfo() {
     var instance: Field = defField
     var decryptFile: Method = defMethod
 }
-
-class VipDownloadHelper(var decryptFile: Method = defMethod) : ClassInfo()
 
 class BottomTipController(var updateBottomTips: Method = defMethod) : ClassInfo()
 
@@ -233,12 +230,36 @@ class UserManager : ClassInfo() {
 
 class BannerManager(var requestAd: Method = defMethod) : ClassInfo()
 
-class MusicWorldPullEntrance(var showButton: Method = defMethod) : ClassInfo()
+class VipWeakReminder(var showDialog: Method = defMethod) : ClassInfo()
+
+enum class FeatureMethod {
+    PET_ENABLED, PET_STYLE, PET_SCENE,
+    HOME_AD_LOADED, MINE_AD_INSERT, MINE_AD_BANNER, FREE_LISTEN_DIALOG, FREE_LISTEN_ROUTE,
+    GREEN_TRIAL_DIALOG, GREEN_TRIAL_RESET, MINE_PROMO_PRIMARY, MINE_PROMO_SECONDARY,
+    HOME_VIP_PLACE, HOME_VIP_INSERT, HOME_VIP_DIALOG, LONG_AUDIO_BANNER, LONG_AUDIO_DIALOG,
+    MINIBAR_SHOW, MINIBAR_DISMISS, MINIBAR_TEXT,
+    SEARCH_HINT, SEARCH_YUANBAO, DESKTOP_YUANBAO,
+    HOME_AD_REFRESH, HOME_RADIO_REFRESH, HOME_SEARCH_REFRESH_EVENT, HOME_REFRESH_MESSAGE_TYPE,
+    PUSH_ALL_SONGS, PUSH_FREE_MODE, PUSH_CAR_AD,
+    VIDEO_INIT, VIDEO_BOOT_TASK, WEBVIEW_POOL,
+    PLAYER_EARNING, PLAYER_SKIN_VIEW, PLAYER_SKIN_GUIDE, PLAYER_SKIN_BIND, PLAYER_SKIN_UPDATE,
+    CURRENT_LISTEN, FORTUNE_BIND, FORTUNE_CHILDREN, FORTUNE_COPY, FORTUNE_STYLE, FORTUNE_EXTRA,
+    SETTING_BADGE_BIND, MESSAGE_BADGE_BIND, SPLASH_SELECT, SPLASH_PUBLISH,
+    AUDIO_MAX_PRELOAD, AUDIO_NEXT_NEXT,
+}
+
+class LocatedHostMethod(val owner: String, val name: String, val parameters: List<String>) : Serializable
 
 class HookInfo : Serializable {
+    val featureMethods = HashMap<FeatureMethod, LocatedHostMethod>()
+    val settingsBadgeFields = HashMap<FeatureMethod, List<String>>()
+    var searchYuanbaoView: String = ""
+    var homeRadioRefreshPending: String = ""
     var baseFragment: BaseFragment = BaseFragment()
     var splashAdapter: Class = defClazz
-    var homePageFragment: HomePageFragment = HomePageFragment()
+    var minePullEntrance: MinePullEntrance = MinePullEntrance()
+    var mineHeader: Class = defClazz
+    var mineProfileCard: Class = defClazz
     var homeTopTab: HomeTopTab = HomeTopTab()
     var mainDesktopHeader: MainDesktopHeader = MainDesktopHeader()
     var setting: Setting = Setting()
@@ -246,19 +267,18 @@ class HookInfo : Serializable {
     var bannerTips: BannerTips = BannerTips()
     var settingFragment: SettingFragment = SettingFragment()
     var userInfoHolder: UserInfoHolder = UserInfoHolder()
-    var strategyModule: StrategyModule = StrategyModule()
     var topAreaDelegate: TopAreaDelegate = TopAreaDelegate()
     var playViewModel: PlayerViewModel = PlayerViewModel()
+    var vipWeakReminder: VipWeakReminder = VipWeakReminder()
     var spManager: SpManager = SpManager()
     var appStarterActivity: AppStarterActivity = AppStarterActivity()
     var modeFragment: Class = defClazz
     var jsonRespParser: JsonRespParser = JsonRespParser()
     var gson: Gson = Gson()
     var uiModeManager: UiModeManager = UiModeManager()
-    var adBar: ApkDownloadAdBar = ApkDownloadAdBar()
+    var favoriteTopPromo: FavoriteTopPromo = FavoriteTopPromo()
     var eKeyManager: AudioStreamEKeyManager = AudioStreamEKeyManager()
     var eKeyDecryptor: EKeyDecryptor = EKeyDecryptor()
-    var vipDownloadHelper: VipDownloadHelper = VipDownloadHelper()
     var bottomTipController: BottomTipController = BottomTipController()
     var videoViewDelegate: VideoViewDelegate = VideoViewDelegate()
     var genreViewDelegate: GenreViewDelegate = GenreViewDelegate()
@@ -278,5 +298,4 @@ class HookInfo : Serializable {
     var webRequestHeaders: WebRequestHeaders = WebRequestHeaders()
     var userManager: UserManager = UserManager()
     var bannerManager: BannerManager = BannerManager()
-    var musicWorldPullEntrance: MusicWorldPullEntrance = MusicWorldPullEntrance()
 }

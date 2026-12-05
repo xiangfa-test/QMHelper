@@ -1,5 +1,7 @@
 package me.kofua.qmhelper.hook
 
+import me.kofua.qmhelper.QMPackage
+import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.host.HostFeatureHook
@@ -12,18 +14,19 @@ import java.util.concurrent.atomic.AtomicBoolean
 object AudioPreloadHook : HostFeatureHook("AudioPreloadHook") {
     const val PREF_LIMIT_AUDIO_PRELOAD = "limit_audio_preload"
 
-    fun isSupported() = HostProfile.hostVersionCode == QmLocators.AUDIO_PRELOAD_HOST_VERSION
-
     override fun install(host: HostApi): AdapterResult {
         if (!sPrefs.getBoolean(PREF_LIMIT_AUDIO_PRELOAD, false)) return AdapterResult.skipped()
 
         val context = currentContext
         @Suppress("DEPRECATION")
         val version = context.packageManager.getPackageInfo(context.packageName, 0).versionCode
-        if (version != QmLocators.AUDIO_PRELOAD_HOST_VERSION) return AdapterResult.skipped()
-
-        val maxCount = host.method(QmLocators.nextSongPreloadCount) ?: return AdapterResult.ok(0)
-        val nextNext = host.method(QmLocators.preloadNextNextSong) ?: return AdapterResult.ok(0)
+        val located = QMPackage.readCachedFeatureMethods()
+        val legacy = version == QmLocators.AUDIO_PRELOAD_HOST_VERSION
+        val maxCount = host.featureMethod(FeatureMethod.AUDIO_MAX_PRELOAD, located)
+            ?: if (legacy) host.method(QmLocators.nextSongPreloadCount) else null
+        val nextNext = host.featureMethod(FeatureMethod.AUDIO_NEXT_NEXT, located)
+            ?: if (legacy) host.method(QmLocators.preloadNextNextSong) else null
+        if (maxCount == null || nextNext == null) return AdapterResult.skipped()
         if (maxCount.returnType != Int::class.javaPrimitiveType || nextNext.returnType != Void.TYPE) {
             return AdapterResult.failed("歌曲预取方法签名不匹配")
         }

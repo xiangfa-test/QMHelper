@@ -35,5 +35,4 @@ object HostAnchors {
 
     fun describeSupported(): String = verified.entries.joinToString(" / ") { "${it.value}(${it.key})" }
 
-    fun isTolerated(versionCode: Int): Boolean = versionCode <= 0 || verified.containsKey(versionCode)
 }

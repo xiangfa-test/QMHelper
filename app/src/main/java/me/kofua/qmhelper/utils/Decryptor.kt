@@ -5,6 +5,7 @@ import android.os.Environment
 import me.kofua.qmhelper.classLoader
 import me.kofua.qmhelper.data.StorageVolume.Companion.toMockVolume
 import me.kofua.qmhelper.hookInfo
+import me.kofua.qmhelper.onDemandHookInfo
 import me.kofua.qmhelper.qmPackage
 import java.io.File
 import java.io.RandomAccessFile
@@ -223,8 +224,8 @@ object Decryptor {
 
         val fromHost = runCatching {
             qmPackage.eKeyManagerClass
-                ?.getStaticObjectFieldOrNull(hookInfo.eKeyManager.instance)
-                ?.callMethodAs<String?>(hookInfo.eKeyManager.getFileEKey, path, null)
+                ?.getStaticObjectFieldOrNull(onDemandHookInfo.eKeyManager.instance)
+                ?.callMethodAs<String?>(onDemandHookInfo.eKeyManager.getFileEKey, path, null)
         }.getOrNull()
         if (!fromHost.isNullOrEmpty()) {
             EKeyStore.record(path, fromHost)

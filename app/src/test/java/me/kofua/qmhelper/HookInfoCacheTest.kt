@@ -1,6 +1,8 @@
 package me.kofua.qmhelper
 
+import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.data.HookInfo
+import me.kofua.qmhelper.data.LocatedHostMethod
 import me.kofua.qmhelper.data.clazz
 import me.kofua.qmhelper.host.HookInfoCache
 import me.kofua.qmhelper.host.apkDexFingerprint
@@ -37,6 +39,24 @@ class HookInfoCacheTest {
         assertEquals("NewSettings", cache.read("locator:newApk")?.setting?.clazz?.name)
         assertNull(cache.read("locator:apk"))
         assertEquals(listOf("hookinfo.dat"), directory.root.list()?.toList())
+    }
+
+    @Test
+    fun `keeps dynamic feature locations and fields in the disk cache`() {
+        val cache = HookInfoCache(directory.root.resolve("hookinfo.dat"))
+        val locations = HookInfo().apply {
+            featureMethods[FeatureMethod.SEARCH_YUANBAO] = LocatedHostMethod("SearchFragment", "initEntry", emptyList())
+            settingsBadgeFields[FeatureMethod.MESSAGE_BADGE_BIND] = listOf("dot", "count")
+            searchYuanbaoView = "entryView"
+        }
+        cache.write("locator:apk", locations)
+        val stored = requireNotNull(cache.read("locator:apk"))
+        val method = requireNotNull(stored.featureMethods[FeatureMethod.SEARCH_YUANBAO])
+        assertEquals("SearchFragment", method.owner)
+        assertEquals("initEntry", method.name)
+        assertEquals(emptyList<String>(), method.parameters)
+        assertEquals("entryView", stored.searchYuanbaoView)
+        assertEquals(listOf("dot", "count"), stored.settingsBadgeFields[FeatureMethod.MESSAGE_BADGE_BIND])
     }
 
     @Test
