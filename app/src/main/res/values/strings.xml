@@ -22,6 +22,13 @@
     <string name="ad_cgi_recording_stopped">已停止记录，共 %1$d 条</string>
     <string name="ad_cgi_not_found">还没有记录文件，先打开上面的开关并重启客户端</string>
     <string name="ad_cgi_share_failed">导出失败，请检查存储权限</string>
+    <string name="prefs_dump_web_traffic_title">记录网页抓包</string>
+    <string name="prefs_dump_web_traffic_summary">记录页面内的网页地址、请求和关键响应，用于排查签到、领取这类 H5 流程。每次启动生成一份日志。</string>
+    <string name="prefs_share_web_traffic_title">分享网页抓包</string>
+    <string name="web_traffic_recording_started">开始记录网页抓包：%1$s</string>
+    <string name="web_traffic_recording_stopped">已停止网页抓包，共 %1$d 条</string>
+    <string name="web_traffic_not_found">还没有抓包文件，先打开上面的开关并重启客户端</string>
+    <string name="web_traffic_share_failed">导出失败，请检查存储权限</string>
     <string name="prefs_dump_ad_cgi_summary">开启后记录接口响应，每次启动生成一份日志，关闭后停止记录。</string>
     <string name="prefs_hook_status_title">功能加载状态</string>
     <string name="prefs_hook_status_summary">查看功能的加载结果和失败原因。</string>

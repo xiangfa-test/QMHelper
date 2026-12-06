@@ -408,6 +408,27 @@ class SettingPack {
         ) {
             diagnostics.shareAdCgi()
         })
+        add(Setting.switch(
+            string(R.string.prefs_dump_web_traffic_title),
+            string(R.string.prefs_dump_web_traffic_summary),
+            isSwitchOn = { WebTraffic.recording },
+            onSwitchChanged = { enabled ->
+                sPrefs.edit { putBoolean(WebTraffic.KEY, enabled) }
+                WebTraffic.setRecording(enabled)
+                if (enabled) {
+                    BannerTips.success(
+                        string(R.string.web_traffic_recording_started, WebTraffic.sessionFile?.absolutePath ?: "")
+                    )
+                } else {
+                    BannerTips.success(string(R.string.web_traffic_recording_stopped, WebTraffic.lines))
+                }
+            }
+        ).requiresHost(SettingCompatibility.switch(WebTraffic.KEY)))
+        add(Setting.button(
+            string(R.string.prefs_share_web_traffic_title),
+        ) {
+            diagnostics.shareWebTraffic()
+        })
         add(Setting.button(
             string(R.string.prefs_hook_status_title),
             string(R.string.prefs_hook_status_summary),

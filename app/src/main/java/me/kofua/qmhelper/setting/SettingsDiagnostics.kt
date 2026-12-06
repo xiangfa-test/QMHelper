@@ -6,6 +6,7 @@ import android.content.Intent
 import me.kofua.qmhelper.R
 import me.kofua.qmhelper.hook.HookReporter
 import me.kofua.qmhelper.utils.AdCgiDump
+import me.kofua.qmhelper.utils.WebTraffic
 import me.kofua.qmhelper.utils.BannerTips
 import me.kofua.qmhelper.utils.FileLog
 import me.kofua.qmhelper.utils.Log
@@ -52,6 +53,19 @@ internal class SettingsDiagnostics(private val currentActivity: () -> Activity?)
         shareDiagnosticFile(
             host, file, "ad_cgi.txt", "text/plain",
             R.string.prefs_share_ad_cgi_title, R.string.ad_cgi_share_failed,
+        )
+    }
+
+    fun shareWebTraffic() {
+        val host = activity ?: return
+        val file = WebTraffic.latestSession()
+        if (file == null || !file.isFile || file.length() == 0L) {
+            BannerTips.failed(R.string.web_traffic_not_found)
+            return
+        }
+        shareDiagnosticFile(
+            host, file, "web_traffic.txt", "text/plain",
+            R.string.prefs_share_web_traffic_title, R.string.web_traffic_share_failed,
         )
     }
 

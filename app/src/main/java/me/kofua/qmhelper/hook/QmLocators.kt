@@ -124,4 +124,31 @@ object QmLocators {
         "com.tencent.qqmusic.fragment.search.view.SearchFunctionView",
         "setData", listOf(List::class.java), "搜索页快捷入口",
     )
+
+    // ------------------------------------------------------------------ 页面抓包
+
+    /**
+     * 承载 H5 页面的 WebViewClient 实现：宿主的回调类、X5 侧、以及 RIF 的 bridge。
+     * 抓包只在这几处挂 `shouldInterceptRequest` / `onPageStarted`，命中不到就只少一层。
+     */
+    val webPageClients = listOf(
+        "com.tencent.qqmusic.fragment.webview.callbacks.i",
+        "com.tencent.qqmusic.fragment.webview.callbacks.b",
+        "com.tencent.qqmusic.fragment.webview.callbacks.CommonWebViewCallbacks",
+        "com.tencent.qqmusic.fragment.webview.callbacks.l\$a",
+        "com.tencent.qqmusic.fragment.webview.refactory.X5WebViewFragment\$w",
+        "com.tencent.qqmusic.fragment.webview.refactory.X5WebViewFragment\$x",
+        "com.tencent.qqmusic.fragment.webview.refactory.X5WebViewFragment\$y",
+        "com.tme.rif.service.webbridge.WebBridgeService",
+        "com.tme.lib_webcontain_webview.engine.webview.core.d",
+        "com.tencent.smtt.sdk.j",
+        "com.tencent.smtt.sdk.WebViewClient",
+        "android.webkit.WebViewClient",
+    )
+
+    /** WebView 自身的 loadUrl（系统版 + X5 版）。 */
+    val webViewOwners = listOf(
+        "android.webkit.WebView",
+        "com.tencent.smtt.sdk.WebView",
+    )
 }

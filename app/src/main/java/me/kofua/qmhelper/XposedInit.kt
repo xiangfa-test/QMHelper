@@ -60,6 +60,8 @@ class XposedInit : XposedModule() {
             if (isMainProcess) {
                 // 广告 CGI 记录只在主进程开一份会话文件，子进程不重复建
                 AdCgiDump.startIfEnabled()
+                // 网页抓包同理
+                WebTraffic.startIfEnabled()
 
                 @Suppress("DEPRECATION")
                 val hostInfo = runCatching { application.packageManager.getPackageInfo(packageName, 0) }.getOrNull()
@@ -156,6 +158,7 @@ class XposedInit : XposedModule() {
             CommonAdsHook,
             PushNotificationHook,
             WebViewHook,
+            WebTrafficHook,
             JceHook,
         )
         return buildList {
