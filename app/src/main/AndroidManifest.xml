@@ -14,7 +14,8 @@
         android:allowBackup="true"
         android:description="@string/xposed_description"
         android:fullBackupContent="true"
-        android:icon="@android:drawable/sym_def_app_icon"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:label="${moduleLabel}"
         android:supportsRtl="true" />
 
