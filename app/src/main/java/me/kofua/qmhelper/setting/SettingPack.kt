@@ -26,6 +26,7 @@ import me.kofua.qmhelper.hook.HomeFortuneCard
 import me.kofua.qmhelper.hook.HomeFeedRefreshHook
 import me.kofua.qmhelper.hook.HomePageHook
 import me.kofua.qmhelper.hook.HomeTopTabHook
+import me.kofua.qmhelper.hook.LiquidGlassHook
 import me.kofua.qmhelper.hook.MiscHook
 import me.kofua.qmhelper.hook.MusicPetHook
 import me.kofua.qmhelper.hook.PlayerTopEntrancesHook
@@ -158,6 +159,11 @@ class SettingPack {
     }
 
     private fun experimentalSettings() = buildList {
+        add(restartSwitch(
+            LiquidGlassHook.PREF_ENABLED,
+            R.string.prefs_liquid_glass_title,
+            R.string.prefs_liquid_glass_summary,
+        ))
         add(hostSwitch(
             PushNotificationHook.PREF_BLOCK_PROMOTIONAL_PUSH,
             R.string.prefs_block_promotional_push_title,

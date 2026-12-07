@@ -30,6 +30,7 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
         const val MINE_AD = "[processAdIfNeed] ad expectIndex:"
         const val MINE_BANNER = "return dynamic banner"
         const val MINE_PROFILE = "[getAllModels] unified banner added, source="
+        const val BOTTOM_NAV_REFRESH_LOG = "[refreshItemContent] selectedIndex = "
         const val FREE_MODE_HEADER = "[showFreeModeView] from="
         const val FREE_MODE_VIEW = QQ + "business.ad.freemode.view.FreeModeTimeView"
         const val FREE_DIALOG = "[showAdVipBlockDialog]scene:"
@@ -71,7 +72,7 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
     private val anchors by lazy {
         dex.findStringAnchors(
             listOf(
-                PET_UPDATE, HOME_AD_LOAD, MINE_AD, MINE_BANNER, MINE_PROFILE, FREE_MODE_HEADER, FREE_DIALOG,
+                PET_UPDATE, HOME_AD_LOAD, MINE_AD, MINE_BANNER, MINE_PROFILE, FREE_MODE_HEADER, FREE_DIALOG, BOTTOM_NAV_REFRESH_LOG,
                 GREEN_DIALOG, GREEN_RESET, ROUTE, VIP_PLACE, VIP_INSERT, VIP_DIALOG,
                 LONG_AUDIO, LONG_AUDIO_BANNER_UPDATE, MINIBAR, MINIBAR_MANAGER,
                 SEARCH_AI, DESKTOP_AI, HOME_REFRESH_AD, HOME_REFRESH_ON_SHOW, HOME_REFRESH_EVENT,
@@ -86,6 +87,12 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
         locateGroup("音乐宠物") { info.resolvePet() }
         locateGroup("广告推广") { info.resolveAds() }
         locateGroup("免费听歌入口") { info.resolveDesktopFreeEntry() }
+        locateGroup("底部导航") {
+            info.record(BOTTOM_NAV_REFRESH, anchor(BOTTOM_NAV_REFRESH_LOG) {
+                belongsTo("ui.minibar.navigation.") && signature("void") &&
+                    declaredClass?.methods?.any { it.name == "setSelectedItem" && it.signature("void", "int") } == true
+            })
+        }
         locateGroup("会员推广") { info.resolveVip() }
         locateGroup("搜索") { info.resolveSearch() }
         locateGroup("首页刷新") { info.resolveHomeRefresh() }
