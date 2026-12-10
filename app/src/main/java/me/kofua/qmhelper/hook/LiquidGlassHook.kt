@@ -7,7 +7,7 @@ import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.host.HostFeatureHook
-import me.kofua.qmhelper.ui.glass.NavigationGlass
+import io.github.liuran001.mmliquidglass.MusicNavigation
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.sPrefs
 import java.lang.ref.WeakReference
@@ -18,6 +18,9 @@ object LiquidGlassHook : HostFeatureHook("LiquidGlassHook") {
 
     fun isSupported(host: HostApi): Boolean =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && target(host) != null
+
+    /** Settings gate: below Android 12 the switch refuses the change with a prompt. */
+    fun isDeviceSupported(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
     private fun target(host: HostApi) = host.featureMethod(FeatureMethod.BOTTOM_NAV_REFRESH)
         ?.takeIf { ViewGroup::class.java.isAssignableFrom(it.declaringClass) }
@@ -32,26 +35,21 @@ object LiquidGlassHook : HostFeatureHook("LiquidGlassHook") {
     @RequiresApi(Build.VERSION_CODES.S)
     private fun installNavigationHook(host: HostApi): AdapterResult {
         val refresh = target(host) ?: return AdapterResult.failed("未定位到底部导航")
-        val controllers = WeakHashMap<ViewGroup, WeakReference<NavigationGlass>>()
-        val installed = host.hookAfter(refresh) { call ->
-            val bar = call.thisObject as? ViewGroup ?: return@hookAfter
+        // DexKit verifies this setter on the refresh method's declaring class.
+        val setter = refresh.declaringClass.declaredMethods.singleOrNull {
+            it.name == "setSelectedItem" && it.returnType == Void.TYPE &&
+                it.parameterTypes.contentEquals(arrayOf(Int::class.javaPrimitiveType))
+        }
+        val onRefresh: me.kofua.qmhelper.utils.HookCallback = callback@{ call ->
+            val bar = call.thisObject as? ViewGroup ?: return@callback
             // The host updates labels and icons first. Selection and drawing stay on the UI thread.
             bar.post {
-                val existing = controllers[bar]?.get()
-                if (existing != null) {
-                    existing.onHostRefresh()
-                } else {
-                    runCatching {
-                        val glass = NavigationGlass(bar)
-                        glass.bind()
-                        controllers[bar] = WeakReference(glass)
-                        Log.done(if (glass.includesMiniPlayer) {
-                                "液态玻璃：已接管迷你播放栏和底部导航"
-                            } else "液态玻璃：已接管底部导航背景")
-                    }.onFailure { Log.w("液态玻璃：底部导航初始化失败 ${it.message}") }
-                }
+                runCatching { MusicNavigation.refresh(bar) }
+                    .onFailure { Log.w("液态玻璃：底部导航初始化失败 ${it.message}") }
             }
         }
-        return if (installed) AdapterResult.ok(1) else AdapterResult.failed("底部导航 Hook 安装失败")
+        if (!host.hookAfter(refresh, onRefresh)) return AdapterResult.failed("底部导航 Hook 安装失败")
+        val tracksSelection = setter != null && host.hookAfter(setter, onRefresh)
+        return AdapterResult.ok(if (tracksSelection) 2 else 1)
     }
 }
