@@ -1,5 +1,6 @@
 package me.kofua.qmhelper.hook
 
+import android.view.View
 import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.host.AdapterResult
@@ -14,6 +15,9 @@ object SplashHook : HostFeatureHook("SplashHook") {
 
     private const val KEY = "purify_splash"
     private const val NO_AD_CODE = 300005
+    private const val COLD_CUSTOM_VIEW = 1
+    private const val COLD_NO_AD = 2
+    private const val COLD_DYNAMIC_VIEW = 3
 
     private fun selectionTarget(host: HostApi) =
         (host.featureMethod(FeatureMethod.SPLASH_SELECT)
@@ -27,10 +31,52 @@ object SplashHook : HostFeatureHook("SplashHook") {
                 host.method(MethodLocator(it, "postSplashResult", listOf("boolean", "boolean")))
             })?.takeIf { it.returnType.name == "com.tencentmusic.ad.core.constant.SplashShowType" }
 
-    internal fun isSupported(host: HostApi): Boolean = selectionTarget(host) != null && publishTarget(host) != null
+    private fun coldStage(host: HostApi) = host.featureMethod(FeatureMethod.SPLASH_COLD_STAGE)
+        ?.takeIf { it.returnType == Int::class.javaPrimitiveType && it.parameterCount == 0 }
+
+    private fun coldView(host: HostApi) = host.featureMethod(FeatureMethod.SPLASH_COLD_VIEW)
+        ?.takeIf { View::class.java.isAssignableFrom(it.returnType) && it.parameterCount == 0 }
+
+    private fun warmGate(host: HostApi, feature: FeatureMethod) = host.featureMethod(feature)
+        ?.takeIf { it.returnType == Boolean::class.javaPrimitiveType }
+
+    internal fun isSupported(host: HostApi): Boolean =
+        (selectionTarget(host) != null && publishTarget(host) != null) ||
+            (coldStage(host) != null && coldView(host) != null) ||
+            warmGate(host, FeatureMethod.SPLASH_WARM_ACTIVITY) != null ||
+            warmGate(host, FeatureMethod.SPLASH_WARM_OVERLAY) != null
 
     override fun install(host: HostApi): AdapterResult {
         if (!sPrefs.getBoolean(KEY, false)) return AdapterResult.skipped()
+
+        val adapter = installAdapter(host)
+        var installed = adapter.installed
+        val notes = adapter.notes.toMutableList()
+        val stage = coldStage(host)
+        val view = coldView(host)
+        if (stage != null && view != null) {
+            // Startup consumes state 2 with a null view and runs its own no-ad completion.
+            // Keep pending states so the host can finish its asynchronous initialisation.
+            if (host.hookAfter(stage) {
+                    if (it.result == COLD_CUSTOM_VIEW || it.result == COLD_DYNAMIC_VIEW) {
+                        it.result = COLD_NO_AD
+                    }
+                }) {
+                installed++
+                if (host.replace(view) { null }) installed++ else notes += "启动开屏视图 Hook 安装失败"
+            } else {
+                notes += "启动开屏状态 Hook 安装失败"
+            }
+        }
+        for (feature in listOf(FeatureMethod.SPLASH_WARM_ACTIVITY, FeatureMethod.SPLASH_WARM_OVERLAY)) {
+            val gate = warmGate(host, feature) ?: continue
+            if (host.replace(gate) { false }) installed++ else notes += "回前台开屏 Hook 安装失败 $feature"
+        }
+        if (installed > 0) Log.done("净化开屏：已接管 $installed 处广告入口")
+        return AdapterResult(installed, notes = notes)
+    }
+
+    private fun installAdapter(host: HostApi): AdapterResult {
 
         val select = selectionTarget(host) ?: return AdapterResult.failed("开屏广告选择方法未定位或签名不兼容")
         val publish = publishTarget(host) ?: return AdapterResult.failed("开屏广告结果发布方法未定位或签名不兼容")
@@ -48,7 +94,6 @@ object SplashHook : HostFeatureHook("SplashHook") {
         if (!host.hookBefore(publish) { it.args[1] = false }) {
             return AdapterResult(1, notes = listOf("特性开屏 Hook 安装失败"))
         }
-        Log.done("净化开屏：已接管广告选择")
         return AdapterResult.ok(2)
     }
 }

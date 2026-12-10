@@ -64,6 +64,10 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
         const val CARD_LIST_MARKER = "CardList(["
         const val SPLASH_SELECT_LOG = "handleSplashWeightSort 最终结果"
         const val SPLASH_PUBLISH_LOG = "postSplashResult ad_fetch"
+        const val SPLASH_COLD_BOOT_LOG = "initSplash mSplashShowTime = "
+        const val SPLASH_WARM_START_LOG = "startHotLaunchSplash activity="
+        const val SPLASH_WARM_OVERLAY_LOG = "DialogShowHotLaunchSplashManager"
+        const val INTERACTIVE_AD_KEY = "isAllowShowSplashInteractiveAd"
         const val AUDIO_COUNT = "[getMaxPreloadNextSongCount] isWifi="
         const val AUDIO_NEXT = "preloadNextNextSong songName ="
         const val TAB_MODEL = "TabSettingItem(content="
@@ -82,7 +86,8 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
                 LONG_AUDIO, LONG_AUDIO_BANNER_UPDATE, MINIBAR, MINIBAR_MANAGER,
                 SEARCH_AI, DESKTOP_AI, HOME_REFRESH_AD, HOME_REFRESH_ON_SHOW, HOME_REFRESH_EVENT,
                 PUSH_ALL, PUSH_FREE, PUSH_CAR, VIDEO, WEBVIEW, EARNING, SKIN_UPDATE, SHARE_GUIDE,
-                CARD_LIST_MARKER, SPLASH_SELECT_LOG, SPLASH_PUBLISH_LOG, AUDIO_COUNT, AUDIO_NEXT, TAB_MODEL,
+                CARD_LIST_MARKER, SPLASH_SELECT_LOG, SPLASH_PUBLISH_LOG, SPLASH_COLD_BOOT_LOG,
+                SPLASH_WARM_START_LOG, SPLASH_WARM_OVERLAY_LOG, INTERACTIVE_AD_KEY, AUDIO_COUNT, AUDIO_NEXT, TAB_MODEL,
                 VIDEO_SWIPE, LIGHT_EFFECT_KEY, DOWNLOAD_SONG, COIN_STRATEGY, COIN_PUSH,
             ),
         )
@@ -90,7 +95,15 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
 
     fun resolve(info: HookInfo) {
         locateGroup("音乐宠物") { info.resolvePet() }
-        locateGroup("广告推广") { info.resolveAds() }
+        locateGroup("广告推广") {
+            info.resolveAds()
+            val readInteractiveAds = anchor(INTERACTIVE_AD_KEY) {
+                declaredClassName == "com.qq.e.tg.TangramUtil" && signature("boolean")
+            }
+            info.record(INTERACTIVE_AD_DEFAULT_READ, readInteractiveAds?.invokes?.unique {
+                declaredClassName.startsWith("com.qq.e.") && signature("int", STRING, "int")
+            })
+        }
         locateGroup("免费听歌入口") { info.resolveDesktopFreeEntry() }
         locateGroup("底部导航") {
             info.record(BOTTOM_NAV_REFRESH, anchor(BOTTOM_NAV_REFRESH_LOG) {
@@ -436,6 +449,28 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
             record(SPLASH_SELECT, select)
             record(SPLASH_PUBLISH, publish)
         }
+        val boot = anchor(SPLASH_COLD_BOOT_LOG) {
+            belongsTo("boot.task.") && signature("void") &&
+                "gotoDynamicView" in usingStrings && "call splashView = " in usingStrings
+        }
+        val view = boot?.invokes?.distinctBy { it.descriptor }?.unique {
+            belongsTo("start.") && signature("android.view.View")
+        }
+        val stage = boot?.invokes?.distinctBy { it.descriptor }?.unique {
+            declaredClassName == view?.declaredClassName && signature("int")
+        }
+        if (view != null && stage != null) {
+            record(SPLASH_COLD_STAGE, stage)
+            record(SPLASH_COLD_VIEW, view)
+        }
+        record(SPLASH_WARM_ACTIVITY, anchor(SPLASH_WARM_START_LOG) {
+            belongsTo("business.ad.splash.hotlaunch.") && signature("boolean", "android.app.Activity") &&
+                "startHotLaunchSplash false because screen off" in usingStrings
+        })
+        record(SPLASH_WARM_OVERLAY, anchor(SPLASH_WARM_OVERLAY_LOG) {
+            belongsTo("business.ad.splash.hotlaunch.") && signature("boolean") &&
+                "needSplash list: " in usingStrings
+        })
     }
 
     private fun HookInfo.resolveAudio() {

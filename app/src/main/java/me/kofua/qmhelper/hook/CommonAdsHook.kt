@@ -47,6 +47,12 @@ object CommonAdsHook : HostFeatureHook("CommonAdsHook") {
                 if (prefs.getBoolean(PREF_BLOCK_COMMON_ADS, false)) it.result = null
             }) installed++
 
+        val interactiveDefault = host.featureMethod(FeatureMethod.INTERACTIVE_AD_DEFAULT_READ)
+        if (interactiveDefault != null && host.hookBefore(interactiveDefault) { call ->
+                // Change only the SDK's missing-value fallback; keep the user's stored choice.
+                if (call.args[0] == "isAllowShowSplashInteractiveAd") call.args[1] = 0
+            }) installed++
+
         installed += hookSeparatePromotions(host, prefs)
 
         installed += listOf(FeatureMethod.MINE_PROMO_PRIMARY, FeatureMethod.MINE_PROMO_SECONDARY).count { target ->
@@ -80,8 +86,8 @@ object CommonAdsHook : HostFeatureHook("CommonAdsHook") {
                     }
                 }) installed++
         }
-        installed += hookGreenVipTrialAd(host, prefs)
-        if (hookUniversalTrialOffer(host, prefs)) installed++
+        installed += hookGreenVipTrialAd(host)
+        if (hookUniversalTrialOffer(host)) installed++
         val reportedHomeAd = AtomicBoolean(false)
         if (host.hookBefore(host.featureMethod(FeatureMethod.HOME_AD_LOADED)) { param ->
                 val ads = param.args.firstOrNull() as? List<*> ?: return@hookBefore
@@ -105,7 +111,7 @@ object CommonAdsHook : HostFeatureHook("CommonAdsHook") {
         return installed
     }
 
-    private fun hookUniversalTrialOffer(host: HostApi, prefs: SharedPreferences): Boolean {
+    private fun hookUniversalTrialOffer(host: HostApi): Boolean {
         val parse = host.featureMethod(FeatureMethod.UNIVERSAL_TRIAL_RESPONSE) ?: return false
         val model = parse.parameterTypes.firstOrNull() ?: return false
         // Resolve wire names from the host annotations, not obfuscated field names.
@@ -119,25 +125,30 @@ object CommonAdsHook : HostFeatureHook("CommonAdsHook") {
         val params = field("params", String::class.java) ?: return false
         val enable = field("enable", Integer.TYPE) ?: return false
         return host.hookBefore(parse) { call ->
-            if (!prefs.getBoolean(PREF_BLOCK_COMMON_ADS, false)) return@hookBefore
             val response = call.args.firstOrNull() ?: return@hookBefore
             if (enable.getInt(response) != 1) return@hookBefore
             val raw = params.get(response) as? String ?: return@hookBefore
             if ("is_reward_one_day_vip" !in raw) return@hookBefore
-            val offer = runCatching { JSONObject(raw).optJSONObject("exp_ext") }.getOrNull() ?: return@hookBefore
-            if (offer.optString("is_reward_one_day_vip") != "1" ||
-                offer.optString("title_text") !in setOf("恭喜获得1天豪华绿钻体验卡", "送你1天豪华绿钻体验卡")) return@hookBefore
+            val offer = runCatching {
+                when (val value = JSONObject(raw).opt("exp_ext")) {
+                    is JSONObject -> value
+                    is String -> JSONObject(value)
+                    else -> null
+                }
+            }.getOrNull() ?: return@hookBefore
+            if (offer.optString("is_reward_one_day_vip") != "1") return@hookBefore
+            val title = offer.optString("title_text").filterNot(Char::isWhitespace).replace('１', '1')
+            if (title != "恭喜获得1天豪华绿钻体验卡" && title != "送你1天豪华绿钻体验卡") return@hookBefore
             // Preserve queue completion by letting the host process a disabled offer.
             enable.setInt(response, 0)
             Log.i("推广：已过滤通用弹窗中的一天绿钻广告体验卡")
         }
     }
 
-    private fun hookGreenVipTrialAd(host: HostApi, prefs: SharedPreferences): Int {
+    private fun hookGreenVipTrialAd(host: HostApi): Int {
         val reported = AtomicBoolean(false)
         val reportedFailure = AtomicBoolean(false)
         fun block(stage: String, cancel: () -> Unit): Boolean {
-            if (!prefs.getBoolean(PREF_BLOCK_COMMON_ADS, false)) return false
             return runCatching(cancel).onSuccess {
                 if (reported.compareAndSet(false, true)) Log.i("推广：已屏蔽绿钻体验卡弹窗（$stage）")
             }.onFailure {
