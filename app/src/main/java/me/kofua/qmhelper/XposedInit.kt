@@ -152,6 +152,7 @@ class XposedInit : XposedModule() {
             PlayerTopEntrancesHook,
             AdPageHook,
             VipPromoHook,
+            CoinSignInPopupHook,
             CgiHook,
             SearchPageHook,
             CopyHook,
