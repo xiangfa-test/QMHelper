@@ -256,8 +256,11 @@ object HomePageHook : HostFeatureHook("HomePageHook") {
 
     /** 播放页右上角分享引导。 */
     private fun hookShareGuide(host: HostApi): Int {
-        val owner = hookInfo.topAreaDelegate.clazz.from(classLoader)
-        return if (host.hookBefore(host.methodOf(owner, hookInfo.topAreaDelegate.showShareGuide)) {
+        val show = host.featureMethod(FeatureMethod.PLAYER_SHARE_GUIDE) ?: hookInfo.topAreaDelegate.run {
+            if (showShareGuide.name.isEmpty()) return 0
+            host.methodOf(clazz.from(classLoader), showShareGuide)
+        } ?: return 0
+        return if (host.hookBefore(show) {
             if (prefs.getBoolean("purify_share_guide", false)) it.result = null
         }) 1 else 0
     }

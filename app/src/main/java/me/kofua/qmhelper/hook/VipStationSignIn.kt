@@ -20,6 +20,7 @@ import java.util.TimeZone
 
 internal object VipStationSignIn {
     const val PREF_ENABLED = "vip_station_sign_in"
+    private const val RETRY_DELAY_MS = 30 * 60 * 1000L
 
     fun scheduleIfEnabled() {
         if (sPrefs.getBoolean(PREF_ENABLED, false)) {
@@ -43,7 +44,18 @@ internal object VipStationSignIn {
         val day = date.get(Calendar.DAY_OF_MONTH)
         val dateKey = "$month-$day"
         val recordKey = "${account}_vip_station_sign_in_record"
-        if (sCaches.getString(recordKey, null) == dateKey) return
+        val cache = sCaches
+        if (cache.getString(recordKey, null) == dateKey) return
+
+        val retryKey = "${account}_vip_station_sign_in_retry_at"
+        val now = System.currentTimeMillis()
+        val retryAt = cache.getLong(retryKey, 0L)
+        if (retryAt > now && retryAt - now <= RETRY_DELAY_MS) {
+            Log.i("会员星动福利站：上次签到未确认，暂缓重试")
+            return
+        }
+        // Record the attempt before network I/O so restarting the process won't retry immediately.
+        cache.edit(commit = true) { putLong(retryKey, now + RETRY_DELAY_MS) }
 
         fun request(method: String, params: Map<String, Any> = emptyMap()): org.json.JSONObject? {
             val response = webJsonPost(
@@ -86,7 +98,10 @@ internal object VipStationSignIn {
                     return
                 }
             }
-            sCaches.edit { putString(recordKey, dateKey) }
+            cache.edit {
+                putString(recordKey, dateKey)
+                remove(retryKey)
+            }
         }.onFailure { Log.w("会员星动福利站：签到检查失败（${it.javaClass.simpleName}）") }
     }
 }

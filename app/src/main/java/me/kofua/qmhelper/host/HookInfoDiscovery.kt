@@ -371,17 +371,18 @@ internal class HookInfoDiscovery(
                 .firstOrNull()?.let { dexHelper.decodeMethodIndex(it) } ?: return@apply
             val clazz = initLiveGuideMethod.declaringClass
             val classIndex = dexHelper.encodeClassIndex(clazz)
+            this.clazz = clazz { name = clazz.name }
+            initLiveGuide = method {
+                name = initLiveGuideMethod.name
+                paramTypes = initLiveGuideMethod.paramTypes
+            }
+            // Legacy hosts colocated the two guides. A share miss must not discard the live guide.
             val showShareGuideMethod = dexHelper.findMethodUsingString(
                 "ACTION_QQFRIEND",
                 declaringClass = classIndex,
             ).asSequence().firstNotNullOfOrNull {
                 dexHelper.decodeMethodIndex(it)
             } ?: return@apply
-            this.clazz = clazz { name = clazz.name }
-            initLiveGuide = method {
-                name = initLiveGuideMethod.name
-                paramTypes = initLiveGuideMethod.paramTypes
-            }
             showShareGuide = method {
                 name = showShareGuideMethod.name
                 paramTypes = showShareGuideMethod.paramTypes
