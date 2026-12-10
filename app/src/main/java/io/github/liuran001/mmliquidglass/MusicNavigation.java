@@ -1,10 +1,11 @@
 package io.github.liuran001.mmliquidglass;
 
-import android.content.res.Configuration;
 import android.util.Log;
 import android.view.*;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
+import java.lang.reflect.Method;
 import me.kofua.qmhelper.R;
 
 /** QQ Music adapter. Only the native navigation row is wrapped; the mini-player stays in its own host row. */
@@ -34,18 +35,41 @@ public final class MusicNavigation {
     }
     private static final class Binding {
         final ViewGroup row; final LiquidGlassHostLayout host; final DropletPanel drop;
-        final ViewGroup pageView;
+        private final ViewGroup pageStack;
+        private final Method topPage;
+        private static final long PAGE_TRANSITION_MS = 200L;
+        private static final PathInterpolator PAGE_TRANSITION =
+                new PathInterpolator(0.4f, 0f, 0.2f, 1f);
+        private final View desktopPage;
+        private final View navigationContainer;
+        private boolean navigationVisible;
         final DropletDragController drag; final float density; int index=-1;
         Binding(ViewGroup bar,ViewGroup dock,ViewGroup page) {
-            row=bar; pageView=page; density=bar.getResources().getDisplayMetrics().density;
-            Boolean text=LiquidGlassHostLayout.detectDarkFromText(bar);
-            boolean dark=text!=null?text:(bar.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES;
+            row=bar; density=bar.getResources().getDisplayMetrics().density;
+            pageStack=page;
+            topPage=findStackTop(page);
+            desktopPage=topPage == null ? null : findDesktopPage(page);
             host=new LiquidGlassHostLayout(bar.getContext(),page,bar);
+            boolean dark = host.isDarkMode();
             LiquidGlassPanel glass=new LiquidGlassPanel(bar.getContext(),page,density,dark);
             drop=new DropletPanel(bar.getContext(),page,bar,density,dark);
             drag=new DropletDragController(drop,bar,density,dark); drag.setPill(glass); drag.setHost(host); drop.setPill(glass);
             host.setDragHandler(drag); host.setClipChildren(false); host.setClipToPadding(false);
-            host.setGlassTuner(new LiquidGlassHostLayout.GlassTuner(){ public void onSize(int w,int h,float r){glass.invalidate();} public void onTheme(boolean d){glass.setTheme(d);drop.setTheme(d);} });
+            host.setGlassTuner(new LiquidGlassHostLayout.GlassTuner() {
+                @Override public void onSize(int w, int h, float radius) {
+                    glass.invalidate();
+                }
+
+                @Override public void onTheme(boolean darkMode) {
+                    glass.setTheme(darkMode);
+                    drop.setTheme(darkMode);
+                    if (miniPlate != null) miniPlate.setTheme(darkMode);
+                }
+
+                @Override public boolean isCompanionVisible() {
+                    return miniPlate != null && miniPlate.isShown();
+                }
+            });
             FrameLayout slot=new FrameLayout(bar.getContext()); slot.setClipChildren(false); slot.setClipToPadding(false);
             int id=bar.getId(), pos=dock.indexOfChild(bar), available=bar.getWidth(); ViewGroup.LayoutParams original=bar.getLayoutParams();
             int height=bar.getHeight(); if(original.height==-2) original.height=height;
@@ -63,9 +87,9 @@ public final class MusicNavigation {
             host.addView(glass,new FrameLayout.LayoutParams(-1,-1));
             bar.setBackground(null); host.addView(bar,new FrameLayout.LayoutParams(-1,-1));
             host.addView(drop,new FrameLayout.LayoutParams(1,1,Gravity.TOP|Gravity.LEFT)); drop.setVisibility(View.INVISIBLE);
-            dock.getViewTreeObserver().addOnGlobalLayoutListener(() -> { separateMiniPlayer(dock,page,dark); sync(); });
-            separateMiniPlayer(dock,page,dark);
-            slot.setTag(this); bar.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->sync());
+            View container = slot;
+            separateMiniPlayer(dock, page);
+            slot.setTag(this);
             // Reserve space below the whole dock instead of squeezing the player or tabs.
             if(dock.getClass().getName().endsWith(".ClipBottomConstraintLayout") && dock.getParent() instanceof FrameLayout){
                 View frame=(View)dock.getParent();
@@ -90,15 +114,26 @@ public final class MusicNavigation {
                     position.bottomMargin=-lift-bleed;
                     outer.setClipChildren(false); outer.setClipToPadding(false); outer.addView(pillSlot,position);
                     pillSlot.addView(host,new FrameLayout.LayoutParams(width,height,Gravity.CENTER));
-                    outerFrame=outer; pillSlotView=pillSlot;
+                    container = pillSlot;
                     frame.setTag(R.id.qm_glass_dock_inset,Boolean.TRUE);
                 }
             }
-            host.attach(); bar.post(this::sync);
+            navigationContainer = container;
+            navigationVisible = isDesktopOnTop();
+            if (!navigationVisible) {
+                setNavigationInteractive(false);
+                navigationContainer.setVisibility(View.INVISIBLE);
+            }
+            dock.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+                separateMiniPlayer(dock, page);
+                sync();
+            });
+            bar.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> sync());
+            host.attach();
+            bar.post(this::sync);
         }
-        private View installedMini;
-        private View pillSlotView;
-        private FrameLayout outerFrame;
+        private static final float MINI_CORNER_RADIUS_DP = 24f;
+
         private int basePadBottom;
         private int extraPad;
         private LiquidGlassPanel miniPlate;
@@ -108,7 +143,7 @@ public final class MusicNavigation {
             miniPlate.getLocationInWindow(platePos);
             roundArtwork(mini,platePos[1]+miniPlate.getHeight()*.5f);
         }
-        private void separateMiniPlayer(ViewGroup dock,ViewGroup page,boolean dark){
+        private void separateMiniPlayer(ViewGroup dock, ViewGroup page){
             if (!dock.getClass().getName().endsWith(".ClipBottomConstraintLayout")) return;
             FrameLayout container=null; ViewGroup mini=null; View decoration=null;
             for(int i=0;i<dock.getChildCount();i++){
@@ -131,22 +166,59 @@ public final class MusicNavigation {
                 View child=container.getChildAt(j);
                 if(child instanceof ViewGroup && !child.isClickable() && ((ViewGroup)child).getChildAt(0) instanceof android.widget.ImageView && ((ViewGroup)child).getChildAt(0).getClass().getName().endsWith(".MiniBarContentChangeImageView"))child.setAlpha(0f);
             }
-            if(installedMini==mini){alignArtwork(mini);return;}
-            installedMini=mini;
-            dock.setBackground(null); if(decoration!=null)decoration.setAlpha(0f);
-            container.setBackground(null); mini.setBackground(null);
-            View bg=mini.getChildAt(0);
-            if(bg instanceof android.widget.ImageView && !bg.isClickable() && bg.getWidth()>=dock.getWidth()*.9f)bg.setAlpha(0f);
-            int side=Math.round(12*density), gap=Math.round(3*density);
-            FrameLayout.LayoutParams controls=(FrameLayout.LayoutParams)mini.getLayoutParams();
-            controls.leftMargin+=side; controls.rightMargin+=side; controls.bottomMargin+=gap; mini.setLayoutParams(controls);
-            LiquidGlassPanel panel=new LiquidGlassPanel(mini.getContext(),page,density,dark);
-            panel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            FrameLayout.LayoutParams plate=new FrameLayout.LayoutParams(-1,-1);plate.setMargins(side,0,side,Math.round(6*density));
-            plate.gravity=Gravity.TOP; miniPlate=panel;
-            panel.setTranslationZ(-density); container.addView(panel,plate);
+            if (dock.getBackground() != null) dock.setBackground(null);
+            if (container.getBackground() != null) container.setBackground(null);
+            if (mini.getBackground() != null) mini.setBackground(null);
+            View bg = mini.getChildAt(0);
+            if (bg instanceof android.widget.ImageView && !bg.isClickable()
+                    && bg.getAlpha() != 0f && bg.getWidth() >= dock.getWidth() * .9f) {
+                bg.setAlpha(0f);
+            }
+            int side = Math.round(12 * density);
+            if (mini.getTag(R.id.qm_glass_minibar_inset) == null
+                    && mini.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+                FrameLayout.LayoutParams controls = (FrameLayout.LayoutParams) mini.getLayoutParams();
+                controls.leftMargin += side;
+                controls.rightMargin += side;
+                controls.bottomMargin += Math.round(3 * density);
+                mini.setTag(R.id.qm_glass_minibar_inset, Boolean.TRUE);
+                mini.setLayoutParams(controls);
+            }
+            if (miniPlate == null) {
+                miniPlate = new LiquidGlassPanel(mini.getContext(), page, density, host.isDarkMode(),
+                        MINI_CORNER_RADIUS_DP);
+                miniPlate.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                miniPlate.setTranslationZ(-density);
+            }
+            if (miniPlate.getParent() != container) {
+                if (miniPlate.getParent() instanceof ViewGroup) {
+                    ((ViewGroup) miniPlate.getParent()).removeView(miniPlate);
+                }
+                FrameLayout.LayoutParams plate = new FrameLayout.LayoutParams(-1, -1, Gravity.TOP);
+                plate.setMargins(side, 0, side, Math.round(6 * density));
+                container.addView(miniPlate, plate);
+            }
             alignArtwork(mini);
         }
+        private View roundedProgress;
+        private int roundedProgressSize;
+
+        private void roundProgress(View progress) {
+            int size = Math.min(progress.getWidth(), progress.getHeight());
+            if (size <= 0 || (progress == roundedProgress && size == roundedProgressSize)) return;
+            roundedProgress = progress;
+            roundedProgressSize = size;
+            try {
+                // The native track and progress arc share this radius. Keep its 3 dp stroke.
+                Method setter = progress.getClass().getMethod("setCornerRadius", float.class, int.class);
+                setter.invoke(progress, size * 0.5f, Math.max(1, Math.round(3f * density)));
+            } catch (NoSuchMethodException ignored) {
+                // Other host layouts can retain their own progress shape.
+            } catch (ReflectiveOperationException error) {
+                LiquidGlassModule.logErr("minibar progress radius", error);
+            }
+        }
+
         private static final ViewOutlineProvider DISC = new ViewOutlineProvider(){
             @Override public void getOutline(View v,android.graphics.Outline outline){
                 int size=Math.min(v.getWidth(),v.getHeight()); int x=(v.getWidth()-size)/2,y=(v.getHeight()-size)/2;
@@ -159,6 +231,7 @@ public final class MusicNavigation {
             for(int j=0;j<group.getChildCount();j++){
                 View child=group.getChildAt(j);
                 if(child.getClass().getName().endsWith(".MinibarRectProgressView") && child.getWidth()>0){
+                    roundProgress(child);
                     int cx=child.getLeft()+child.getWidth()/2, cy=child.getTop()+child.getHeight()/2;
                     for(int k=0;k<group.getChildCount();k++){
                         View layer=group.getChildAt(k);
@@ -172,23 +245,80 @@ public final class MusicNavigation {
             }
             for(int j=0;j<group.getChildCount();j++)if(group.getChildAt(j) instanceof ViewGroup)roundArtwork((ViewGroup)group.getChildAt(j),centerY);
         }
-        /**
-         * True while the tabs themselves are the page on screen.
-         * Reserved for full-page detection; currently the dock keeps the pills.
-         */
-        private static View findTabsPager(View v){
-            if(v==null) return null;
-            if(v.getClass().getName().endsWith("MainDeskViewPager")) return v;
-            if(v instanceof ViewGroup){
-                ViewGroup g=(ViewGroup)v;
-                for(int i=0;i<g.getChildCount();i++){
-                    View found=findTabsPager(g.getChildAt(i));
-                    if(found!=null) return found;
-                }
+        private static Method findStackTop(ViewGroup page) {
+            if (!page.getClass().getName().endsWith(".StackLayout")) return null;
+            try {
+                Method method = page.getClass().getMethod("top");
+                return View.class.isAssignableFrom(method.getReturnType()) ? method : null;
+            } catch (NoSuchMethodException ignored) {
+                return null;
+            }
+        }
+
+        private static View findDesktopPage(ViewGroup stack) {
+            for (int i = 0; i < stack.getChildCount(); i++) {
+                View page = stack.getChildAt(i);
+                if (containsDesktopPager(page)) return page;
             }
             return null;
         }
+
+        private static boolean containsDesktopPager(View view) {
+            if (view.getClass().getName().endsWith(".MainDeskViewPager")) return true;
+            if (view instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) view;
+                for (int i = 0; i < group.getChildCount(); i++) {
+                    if (containsDesktopPager(group.getChildAt(i))) return true;
+                }
+            }
+            return false;
+        }
+
+        private boolean isDesktopOnTop() {
+            if (desktopPage == null || desktopPage.getParent() != pageStack) return true;
+            try {
+                Object current = topPage.invoke(pageStack);
+                return current == null || current == desktopPage;
+            } catch (ReflectiveOperationException ignored) {
+                return true;
+            }
+        }
+
+        private void setNavigationInteractive(boolean enabled) {
+            host.setNavigationInteractive(enabled);
+            navigationContainer.setImportantForAccessibility(enabled
+                    ? View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                    : View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        }
+
+        private void animateNavigation(boolean show) {
+            if (navigationVisible == show) return;
+            navigationVisible = show;
+            setNavigationInteractive(show);
+
+            float offset = 24f * density;
+            ViewPropertyAnimator animator = navigationContainer.animate();
+            animator.cancel();
+            if (show && navigationContainer.getVisibility() != View.VISIBLE) {
+                navigationContainer.setAlpha(0f);
+                navigationContainer.setTranslationY(offset);
+                navigationContainer.setVisibility(View.VISIBLE);
+            }
+            animator.alpha(show ? 1f : 0f)
+                    .translationY(show ? 0f : offset)
+                    .setDuration(PAGE_TRANSITION_MS)
+                    .setInterpolator(PAGE_TRANSITION)
+                    .withEndAction(() -> {
+                        if (!navigationVisible) navigationContainer.setVisibility(View.INVISIBLE);
+                    })
+                    .start();
+        }
+
         void sync(){
+            // The lifted navigation follows the desktop stack independently of the mini-player.
+            boolean show = isDesktopOnTop();
+            animateNavigation(show);
+            if (!show) return;
             int selected=TabBarBridge.selectedIndex(row); if(selected<0) selected=index<0?0:index;
             View tab=TabBarBridge.tabAt(row,selected); if(tab==null || tab.getWidth()==0)return;
             if(host.getHeight()<=0)return;

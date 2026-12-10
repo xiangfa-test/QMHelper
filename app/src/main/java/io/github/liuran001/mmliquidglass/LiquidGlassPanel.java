@@ -172,6 +172,7 @@ final class LiquidGlassPanel extends View {
         }
     }
 
+    private final float mMaxCornerRadius;
     private boolean mNight;
     private final Paint mSurfacePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint mHighlightPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -195,7 +196,13 @@ final class LiquidGlassPanel extends View {
     };
 
     LiquidGlassPanel(Context ctx, ViewGroup backdrop, float density, boolean night) {
+        this(ctx, backdrop, density, night, Float.POSITIVE_INFINITY);
+    }
+
+    LiquidGlassPanel(Context ctx, ViewGroup backdrop, float density, boolean night,
+                     float maxCornerRadiusDp) {
         super(ctx);
+        mMaxCornerRadius = maxCornerRadiusDp * density;
         mBackdropRef = new WeakReference<>(backdrop);
         mDensity = density;
         // The lens samples outside its own bounds, so the captured backdrop is
@@ -256,7 +263,7 @@ final class LiquidGlassPanel extends View {
     protected void onSizeChanged(int w, int h, int ow, int oh) {
         super.onSizeChanged(w, h, ow, oh);
         mClip.reset();
-        float r = h * 0.5f;
+        float r = cornerRadius(w, h);
         mClip.addRoundRect(0, 0, w, h, r, r, Path.Direction.CW);
     }
 
@@ -272,7 +279,7 @@ final class LiquidGlassPanel extends View {
         mCaptured = true;
         ViewGeom.unscaledScreenPos(this, mCapturedAt);
         mCapturedScale = ViewGeom.cumulativeScale(this);
-        drawPanel(canvas, w, h, h * 0.5f, mNode, mCapturedAt, mCapturedScale);
+        drawPanel(canvas, w, h, cornerRadius(w, h), mNode, mCapturedAt, mCapturedScale);
     }
 
     @Override
@@ -334,7 +341,11 @@ final class LiquidGlassPanel extends View {
             return;
         }
         ViewGeom.unscaledScreenPos(this, mSelf);
-        drawPanel(canvas, w, h, h * 0.5f, mEmbeddedNode, mSelf, 1f);
+        drawPanel(canvas, w, h, cornerRadius(w, h), mEmbeddedNode, mSelf, 1f);
+    }
+
+    private float cornerRadius(int w, int h) {
+        return Math.min(mMaxCornerRadius, Math.min(w, h) * 0.5f);
     }
 
     /**

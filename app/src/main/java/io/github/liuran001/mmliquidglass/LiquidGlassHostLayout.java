@@ -46,6 +46,7 @@ final class LiquidGlassHostLayout extends FrameLayout {
     interface GlassTuner {
         void onSize(int w, int h, float cornerRadius);
         void onTheme(boolean dark);
+        boolean isCompanionVisible();
     }
 
     private GlassTuner mTuner;
@@ -146,6 +147,20 @@ final class LiquidGlassHostLayout extends FrameLayout {
     private float mGestureDownX;
     private float mGestureDownY;
     private boolean mAncestorsBlocked;
+    private boolean mNavigationInteractive = true;
+
+    void setNavigationInteractive(boolean interactive) {
+        mNavigationInteractive = interactive;
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+        if (!mNavigationInteractive
+                && event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+            return false;
+        }
+        return super.dispatchTouchEvent(event);
+    }
 
     void setDragHandler(DragHandler handler) {
         mDragHandler = handler;
@@ -288,6 +303,10 @@ final class LiquidGlassHostLayout extends FrameLayout {
                 ? "text-color" : "uiMode";
     }
 
+    boolean isDarkMode() {
+        return mDarkMode;
+    }
+
     /** Hands drawing to the GPU glass; the software frost stops for good. */
     void setGlassTuner(GlassTuner tuner) {
         mTuner = tuner;
@@ -392,8 +411,12 @@ final class LiquidGlassHostLayout extends FrameLayout {
     void attach() {
         detach();
         mPreDrawListener = () -> {
-            if (!mCapturing && isAttachedToWindow()
-                    && getVisibility() == VISIBLE
+            if (!isAttachedToWindow() || getWindowVisibility() != VISIBLE) return true;
+            boolean navigationShown = isShown();
+            if (navigationShown || (mTuner != null && mTuner.isCompanionVisible())) {
+                mThemeProbe.request();
+            }
+            if (navigationShown && mTuner == null && !mCapturing
                     && getWidth() > 0 && getHeight() > 0) {
                 capture();
             }
@@ -437,11 +460,7 @@ final class LiquidGlassHostLayout extends FrameLayout {
     private void capture() {
         try {
             mCapturing = true;
-            mThemeProbe.request();
-            if (mTuner != null) {
-                // LiquidGlassPanel records the pages itself; no bitmaps needed.
-                return;
-            }
+
             int w = getWidth();
             int h = getHeight();
             if (w <= 0 || h <= 0 || mSampleRoot.getWidth() <= 0) {
