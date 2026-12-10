@@ -69,7 +69,19 @@ object CommonAdsHook : HostFeatureHook("CommonAdsHook") {
             }
         }
 
+        val reportedCommentAd = AtomicBoolean(false)
+        for (target in listOf(FeatureMethod.COMMENT_AD_VIEW_LOADED, FeatureMethod.COMMENT_AD_MANAGER_LOADED)) {
+            val loaded = host.featureMethod(target) ?: continue
+            if (host.hookBefore(loaded) { call ->
+                    if (prefs.getBoolean(PREF_BLOCK_COMMON_ADS, false) &&
+                        (call.args.firstOrNull() as? List<*>)?.isNotEmpty() == true) {
+                        call.args[0] = emptyList<Any>()
+                        if (reportedCommentAd.compareAndSet(false, true)) Log.i("推广：已屏蔽评论列表广告素材")
+                    }
+                }) installed++
+        }
         installed += hookGreenVipTrialAd(host, prefs)
+        if (hookUniversalTrialOffer(host, prefs)) installed++
         val reportedHomeAd = AtomicBoolean(false)
         if (host.hookBefore(host.featureMethod(FeatureMethod.HOME_AD_LOADED)) { param ->
                 val ads = param.args.firstOrNull() as? List<*> ?: return@hookBefore
@@ -91,6 +103,34 @@ object CommonAdsHook : HostFeatureHook("CommonAdsHook") {
             }
         ) installed++
         return installed
+    }
+
+    private fun hookUniversalTrialOffer(host: HostApi, prefs: SharedPreferences): Boolean {
+        val parse = host.featureMethod(FeatureMethod.UNIVERSAL_TRIAL_RESPONSE) ?: return false
+        val model = parse.parameterTypes.firstOrNull() ?: return false
+        // Resolve wire names from the host annotations, not obfuscated field names.
+        fun field(wire: String, type: Class<*>) = model.declaredFields.singleOrNull { f ->
+            f.type == type && f.declaredAnnotations.any { annotation ->
+                val a = annotation.annotationClass.java
+                a.name == "com.google.gson.annotations.SerializedName" &&
+                    runCatching { a.getMethod("value").invoke(annotation) == wire }.getOrDefault(false)
+            }
+        }?.apply { isAccessible = true }
+        val params = field("params", String::class.java) ?: return false
+        val enable = field("enable", Integer.TYPE) ?: return false
+        return host.hookBefore(parse) { call ->
+            if (!prefs.getBoolean(PREF_BLOCK_COMMON_ADS, false)) return@hookBefore
+            val response = call.args.firstOrNull() ?: return@hookBefore
+            if (enable.getInt(response) != 1) return@hookBefore
+            val raw = params.get(response) as? String ?: return@hookBefore
+            if ("is_reward_one_day_vip" !in raw) return@hookBefore
+            val offer = runCatching { JSONObject(raw).optJSONObject("exp_ext") }.getOrNull() ?: return@hookBefore
+            if (offer.optString("is_reward_one_day_vip") != "1" ||
+                offer.optString("title_text") !in setOf("恭喜获得1天豪华绿钻体验卡", "送你1天豪华绿钻体验卡")) return@hookBefore
+            // Preserve queue completion by letting the host process a disabled offer.
+            enable.setInt(response, 0)
+            Log.i("推广：已过滤通用弹窗中的一天绿钻广告体验卡")
+        }
     }
 
     private fun hookGreenVipTrialAd(host: HostApi, prefs: SharedPreferences): Int {

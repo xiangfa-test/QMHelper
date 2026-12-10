@@ -91,40 +91,39 @@ object VipPromoHook : HostFeatureHook("VipPromoHook") {
     private fun hookMinibarPromo(host: HostApi, prefs: SharedPreferences): Boolean {
         val show = host.featureMethod(FeatureMethod.MINIBAR_SHOW) ?: return false
         val dismiss = host.featureMethod(FeatureMethod.MINIBAR_DISMISS) ?: return false
-        val content = host.featureMethod(FeatureMethod.MINIBAR_TEXT) ?: return false
-        if (show.returnType != Void.TYPE || dismiss.returnType != Void.TYPE ||
-            show.parameterTypes.firstOrNull() != content.declaringClass || content.returnType != String::class.java
-        ) return false
+        val content = host.featureMethod(FeatureMethod.MINIBAR_TEXT)?.takeIf {
+            show.parameterTypes.firstOrNull() == it.declaringClass && it.returnType == String::class.java
+        }
+        if (show.returnType != Void.TYPE || dismiss.returnType != Void.TYPE) return false
 
         val reportedSubscription = AtomicBoolean(false)
-        val reportedDts = AtomicBoolean(false)
-        val membershipLabels = listOf("开通会员", "开通绿钻", "开通超级会员", "开通VIP")
+        val reportedPlacement = AtomicBoolean(false)
 
         return host.hookBefore(show) { param ->
             val hideSubscription = prefs.getBoolean(PREF_HIDE_HOME_VIP_BANNER, true)
-            val hideDts = prefs.getBoolean(CommonAdsHook.PREF_BLOCK_COMMON_ADS, false)
-            if (!hideSubscription && !hideDts) return@hookBefore
-            val tip = param.args.firstOrNull() ?: return@hookBefore
-            val text = runCatching { content.invoke(tip) as? String }.getOrNull()?.filterNot(Char::isWhitespace)
-                ?: return@hookBefore
-            val dts = hideDts && isDtsPromotion(text)
-            val subscription = hideSubscription && membershipLabels.any { it in text } &&
-                ("立即开通" in text || "享上亿曲库" in text || "开通VIP畅享" in text)
-            if (!dts && !subscription) return@hookBefore
+            val blockPlacement = prefs.getBoolean(CommonAdsHook.PREF_BLOCK_COMMON_ADS, false)
+            if (!blockMinibarTip(blockPlacement, hideSubscription) {
+                    runCatching { content?.invoke(param.args.firstOrNull()) as? String }.getOrNull()
+                }) return@hookBefore
 
             // Reuse the same dismissal as the host's rejected-tip path.
             runCatching { dismiss.invoke(param.thisObject, 1, true) }
             param.result = null
-            if (dts) {
-                if (reportedDts.compareAndSet(false, true)) Log.i("推广：已屏蔽底部播放栏 DTS 音效横条")
+            if (blockPlacement) {
+                if (reportedPlacement.compareAndSet(false, true)) Log.i("推广：已屏蔽迷你播放栏顶部提示位")
             } else if (reportedSubscription.compareAndSet(false, true)) {
                 Log.i("会员推广：已屏蔽底部播放栏开通提醒")
             }
         }
     }
 
-    internal fun isDtsPromotion(text: String): Boolean =
-        text.contains("DTS音效", ignoreCase = true) && ("影院级听觉盛宴" in text || "立即使用" in text)
+    internal inline fun blockMinibarTip(blockPlacement: Boolean, hideSubscription: Boolean, text: () -> String?): Boolean {
+        if (blockPlacement) return true
+        if (!hideSubscription) return false
+        val label = text()?.filterNot(Char::isWhitespace) ?: return false
+        return listOf("开通会员", "开通绿钻", "开通超级会员", "开通VIP").any { it in label } &&
+            ("立即开通" in label || "享上亿曲库" in label || "开通VIP畅享" in label)
+    }
 
     private fun blockPlayerReminder(host: HostApi): Boolean {
         val anchor = hookInfo.vipWeakReminder
