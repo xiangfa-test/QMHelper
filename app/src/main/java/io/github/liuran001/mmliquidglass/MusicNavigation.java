@@ -1,6 +1,7 @@
 package io.github.liuran001.mmliquidglass;
 
 import android.util.Log;
+import android.os.Build;
 import android.view.*;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.animation.PathInterpolator;
@@ -8,7 +9,10 @@ import android.widget.FrameLayout;
 import java.lang.reflect.Method;
 import me.kofua.qmhelper.R;
 
+import androidx.annotation.RequiresApi;
+
 /** QQ Music adapter. Only the native navigation row is wrapped; the mini-player stays in its own host row. */
+@RequiresApi(Build.VERSION_CODES.S)
 public final class MusicNavigation {
     private MusicNavigation() {}
     public static void refresh(ViewGroup bar) {

@@ -15,6 +15,8 @@ import android.os.Build;
 import android.view.View;
 import android.view.ViewGroup;
 
+import androidx.annotation.RequiresApi;
+
 import java.lang.ref.WeakReference;
 
 /**
@@ -41,6 +43,7 @@ import java.lang.ref.WeakReference;
  * icon under the droplet appear enlarged and bent while dragging, and it is why
  * the droplet sits above the real tabs rather than below them.
  */
+@RequiresApi(Build.VERSION_CODES.S)
 final class DropletPanel extends View {
 
     /** KernelSU: refractionHeight = 10.dp * progress, on a 56dp-tall droplet. */
@@ -456,7 +459,8 @@ final class DropletPanel extends View {
         float p = mProgress;
 
         boolean drewLens = false;
-        if (mLens != null && p > 0.01f && canvas.isHardwareAccelerated()) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                && mLens != null && p > 0.01f && canvas.isHardwareAccelerated()) {
             try {
                 drewLens = drawLens(canvas, w, h, radius, p);
             } catch (Throwable t) {
@@ -480,7 +484,8 @@ final class DropletPanel extends View {
 
             // InnerShadow(radius = 8dp * progress, black @ 0.15, alpha = progress)
             float inner = 8f * mDensity * p;
-            if (inner > 0.5f && mInnerShader != null
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                    && inner > 0.5f && mInnerShader != null
                     && canvas.isHardwareAccelerated()) {
                 mInnerShader.setFloatUniform("size", w, h);
                 mInnerShader.setFloatUniform("radius", radius);
@@ -635,6 +640,7 @@ final class DropletPanel extends View {
         }
     }
 
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private boolean drawLens(Canvas canvas, int w, int h, float radius, float p) {
         ViewGroup pager = mPagerRef.get();
         ViewGroup tabRow = mTabRowRef.get();

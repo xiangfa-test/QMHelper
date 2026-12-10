@@ -1,10 +1,13 @@
 package io.github.liuran001.mmliquidglass;
 
+import android.os.Build;
 import android.view.Choreographer;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
+
+import androidx.annotation.RequiresApi;
 
 import java.lang.ref.WeakReference;
 
@@ -32,6 +35,7 @@ import java.lang.ref.WeakReference;
  * <p>Taps still belong to WeChat — the gesture is only claimed once the finger
  * has moved horizontally past the touch slop.
  */
+@RequiresApi(Build.VERSION_CODES.S)
 final class DropletDragController implements LiquidGlassHostLayout.DragHandler {
 
     /** KernelSU: pressedScale = 78dp / 56dp. */

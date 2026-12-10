@@ -3,8 +3,11 @@ package io.github.liuran001.mmliquidglass;
 import android.graphics.Canvas;
 import android.graphics.RecordingCanvas;
 import android.graphics.Rect;
+import android.os.Build;
 import android.view.View;
 import android.view.ViewGroup;
+
+import androidx.annotation.RequiresApi;
 
 import java.lang.reflect.Method;
 
@@ -28,6 +31,7 @@ import java.lang.reflect.Method;
  * of drawing the child anew. It is protected, hence the reflection; should it
  * ever be out of reach the pages are redrawn as before.
  */
+@RequiresApi(Build.VERSION_CODES.Q)
 final class Backdrop {
 
     private static Method sDrawChild;

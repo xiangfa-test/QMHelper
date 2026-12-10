@@ -16,6 +16,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 
+import androidx.annotation.RequiresApi;
+
 import java.lang.ref.WeakReference;
 
 /**
@@ -47,6 +49,7 @@ import java.lang.ref.WeakReference;
  * same frosted surface with a straight rim — rather than a software frost
  * redrawn on the CPU every frame the pages move.
  */
+@RequiresApi(Build.VERSION_CODES.S)
 final class LiquidGlassPanel extends View {
 
     /** RenderNode capture and RenderEffect blur; below this there is no glass panel. */
@@ -392,7 +395,7 @@ final class LiquidGlassPanel extends View {
 
         // KernelSU: White.copy(0.12f * progress), radius = size.minDimension * 1.2
         // The bloom is AGSL; without it the wash above still carries the press.
-        if (mHighlightShader != null) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && mHighlightShader != null) {
             mHighlightShader.setFloatUniform("size", w, h);
             mHighlightShader.setFloatUniform("alpha", 0.12f * p);
             mHighlightShader.setFloatUniform("radius", Math.min(w, h) * 1.2f);
@@ -437,7 +440,7 @@ final class LiquidGlassPanel extends View {
             float blur = BLUR_DP * mDensity;
             RenderEffect frost = RenderEffect.createBlurEffect(blur, blur, mSaturate,
                     Shader.TileMode.CLAMP);
-            if (mLens != null) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && mLens != null) {
                 mLens.setFloatUniform("size", w, h);
                 mLens.setFloatUniform("offset", -mPad, -mPad);
                 mLens.setFloatUniform("cornerRadii", radius, radius, radius, radius);
