@@ -20,6 +20,7 @@ import me.kofua.qmhelper.BuildConfig
 import me.kofua.qmhelper.R
 import me.kofua.qmhelper.hook.AdPageHook
 import me.kofua.qmhelper.hook.AudioPreloadHook
+import me.kofua.qmhelper.hook.CoinSignInPopupHook
 import me.kofua.qmhelper.hook.CommonAdsHook
 import me.kofua.qmhelper.hook.FeatureAvailability
 import me.kofua.qmhelper.hook.HomeFortuneCard
@@ -97,6 +98,12 @@ class SettingPack {
         }.requiresHost(SettingCompatibility.homeTabs()))
         add(hostSwitch("block_live", R.string.prefs_block_live_title))
         add(hostSwitch(
+            CoinSignInPopupHook.PREF_ENABLED,
+            R.string.prefs_hide_coin_popup_title,
+            R.string.prefs_hide_coin_popup_summary,
+            defValue = true,
+        ))
+        add(hostSwitch(
             HomeFortuneCard.PREF_HIDE_FORTUNE,
             R.string.prefs_hide_home_fortune_title,
             R.string.prefs_home_refresh_required,
@@ -159,10 +166,18 @@ class SettingPack {
     }
 
     private fun experimentalSettings() = buildList {
-        add(restartSwitch(
-            LiquidGlassHook.PREF_ENABLED,
+        add(Setting.switch(
             R.string.prefs_liquid_glass_title,
             R.string.prefs_liquid_glass_summary,
+            isSwitchOn = { sPrefs.getBoolean(LiquidGlassHook.PREF_ENABLED, false) },
+            onSwitchChanged = { enabled ->
+                if (enabled && !LiquidGlassHook.isDeviceSupported()) {
+                    BannerTips.error(R.string.prefs_liquid_glass_unsupported)
+                } else {
+                    sPrefs.edit { putBoolean(LiquidGlassHook.PREF_ENABLED, enabled) }
+                    BannerTips.success(R.string.prefs_restart_required)
+                }
+            },
         ))
         add(hostSwitch(
             PushNotificationHook.PREF_BLOCK_PROMOTIONAL_PUSH,

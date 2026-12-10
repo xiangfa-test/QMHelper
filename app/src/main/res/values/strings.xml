@@ -51,8 +51,11 @@
     <string name="prefs_hide_home_earning_entry_title">隐藏赚钱入口</string>
     <string name="prefs_hide_mine_calendar_entry_title">隐藏签到日历</string>
     <string name="prefs_hide_mine_skin_entry_title">隐藏换肤入口</string>
+    <string name="prefs_hide_coin_popup_title">隐藏每日签到金币弹窗</string>
+    <string name="prefs_hide_coin_popup_summary">隐藏启动时的签到及看广告领金币提醒，保留普通自动签到。</string>
     <string name="prefs_liquid_glass_title">底部导航液态玻璃</string>
-    <string name="prefs_liquid_glass_summary">为迷你播放栏和底部导航添加一体玻璃效果。需要 Android 12，Android 13 起支持折射。</string>
+    <string name="prefs_liquid_glass_summary">为底部导航添加悬浮玻璃胶囊，拖动水滴切换标签。</string>
+    <string name="prefs_liquid_glass_unsupported">需要 Android 12 及以上版本。</string>
     <string name="prefs_hide_free_entry_title">隐藏免费听歌入口</string>
     <string name="prefs_hide_free_entry_summary">同时隐藏「首页」和「我的」页右上角的入口。</string>
     <string name="prefs_disable_home_auto_refresh_title">禁止首页自动刷新</string>

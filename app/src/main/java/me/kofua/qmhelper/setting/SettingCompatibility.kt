@@ -36,6 +36,7 @@ internal object SettingCompatibility {
     private fun checkSwitch(key: String): Boolean = when (key) {
         HomeFortuneCard.PREF_HIDE_FORTUNE ->
             all(FORTUNE_BIND, FORTUNE_CHILDREN, FORTUNE_COPY, FORTUNE_STYLE, FORTUNE_EXTRA)
+        CoinSignInPopupHook.PREF_ENABLED -> all(COIN_POPUP_STRATEGY, COIN_POPUP_PUSH) && reported("CoinSignInPopupHook")
         VipPromoHook.PREF_HIDE_HOME_VIP_BANNER ->
             any(HOME_VIP_PLACE, HOME_VIP_INSERT, HOME_VIP_DIALOG, LONG_AUDIO_BANNER, LONG_AUDIO_DIALOG) ||
                 all(MINIBAR_SHOW, MINIBAR_DISMISS, MINIBAR_TEXT)
@@ -114,7 +115,7 @@ internal object SettingCompatibility {
     fun player(value: String) = when (value) {
         "block_bottom_tips" -> hookInfo.bottomTipController.run { has(updateBottomTips) }
         "block_user_guide" -> hookInfo.userGuideViewDelegate.run { has(showUserGuide) }
-        "purify_share_guide" -> hookInfo.topAreaDelegate.run { has(showShareGuide) }
+        "purify_share_guide" -> has(PLAYER_SHARE_GUIDE) || hookInfo.topAreaDelegate.run { has(showShareGuide) }
         MusicPetHook.PREF_HIDE_MUSIC_PET -> any(PET_ENABLED, PET_STYLE, PET_SCENE) && reported("MusicPetHook")
         else -> true
     }

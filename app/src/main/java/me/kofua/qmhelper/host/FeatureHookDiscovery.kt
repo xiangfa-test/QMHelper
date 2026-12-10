@@ -26,11 +26,15 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
         const val CARD = QQ + "modular.module.musichall.beans.CardModel"
         const val CONTEXT = "android.content.Context"
         const val PET_UPDATE = "[updateMusicPetUi]showMusicPet"
+        const val COMMENT_VIEW_EMPTY = "onAdLoaded： no ad"
+        const val COMMENT_MANAGER_EMPTY = "onAdLoaded: no ad"
         const val HOME_AD_LOAD = "loadAdAndShow, onAdLoaded(), fromPageSwitch ="
         const val MINE_AD = "[processAdIfNeed] ad expectIndex:"
         const val MINE_BANNER = "return dynamic banner"
         const val MINE_PROFILE = "[getAllModels] unified banner added, source="
         const val BOTTOM_NAV_REFRESH_LOG = "[refreshItemContent] selectedIndex = "
+        const val COIN_STRATEGY = "[earningLaunchPopup] launch push strategy, pushStrategyType="
+        const val COIN_PUSH = "[earningLaunchPopup] invalid pushStrategyType="
         const val FREE_MODE_HEADER = "[showFreeModeView] from="
         const val FREE_MODE_VIEW = QQ + "business.ad.freemode.view.FreeModeTimeView"
         const val FREE_DIALOG = "[showAdVipBlockDialog]scene:"
@@ -55,6 +59,7 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
         const val VIDEO = "setProxyMaxStorageSizeMB size ="
         const val WEBVIEW = "[preloadWebView] wait tbs preload finish"
         const val EARNING = "show EARNING_MODE entrance,type ="
+        const val SHARE_GUIDE = "showShareGuide: isHit = "
         const val SKIN_UPDATE = "updateTopRecordStyleDefinedSettingButtonVisible true"
         const val CARD_LIST_MARKER = "CardList(["
         const val SPLASH_SELECT_LOG = "handleSplashWeightSort 最终结果"
@@ -72,13 +77,13 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
     private val anchors by lazy {
         dex.findStringAnchors(
             listOf(
-                PET_UPDATE, HOME_AD_LOAD, MINE_AD, MINE_BANNER, MINE_PROFILE, FREE_MODE_HEADER, FREE_DIALOG, BOTTOM_NAV_REFRESH_LOG,
-                GREEN_DIALOG, GREEN_RESET, ROUTE, VIP_PLACE, VIP_INSERT, VIP_DIALOG,
+                PET_UPDATE, HOME_AD_LOAD, COMMENT_VIEW_EMPTY, COMMENT_MANAGER_EMPTY, MINE_AD, MINE_BANNER, MINE_PROFILE, FREE_MODE_HEADER, FREE_DIALOG, BOTTOM_NAV_REFRESH_LOG,
+                GREEN_DIALOG, GREEN_RESET, "popup_query_on_parsed", ROUTE, VIP_PLACE, VIP_INSERT, VIP_DIALOG,
                 LONG_AUDIO, LONG_AUDIO_BANNER_UPDATE, MINIBAR, MINIBAR_MANAGER,
                 SEARCH_AI, DESKTOP_AI, HOME_REFRESH_AD, HOME_REFRESH_ON_SHOW, HOME_REFRESH_EVENT,
-                PUSH_ALL, PUSH_FREE, PUSH_CAR, VIDEO, WEBVIEW, EARNING, SKIN_UPDATE,
+                PUSH_ALL, PUSH_FREE, PUSH_CAR, VIDEO, WEBVIEW, EARNING, SKIN_UPDATE, SHARE_GUIDE,
                 CARD_LIST_MARKER, SPLASH_SELECT_LOG, SPLASH_PUBLISH_LOG, AUDIO_COUNT, AUDIO_NEXT, TAB_MODEL,
-                VIDEO_SWIPE, LIGHT_EFFECT_KEY, DOWNLOAD_SONG,
+                VIDEO_SWIPE, LIGHT_EFFECT_KEY, DOWNLOAD_SONG, COIN_STRATEGY, COIN_PUSH,
             ),
         )
     }
@@ -92,6 +97,18 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
                 belongsTo("ui.minibar.navigation.") && signature("void") &&
                     declaredClass?.methods?.any { it.name == "setSelectedItem" && it.signature("void", "int") } == true
             })
+        }
+        locateGroup("金币签到弹窗") {
+            val strategy = anchor(COIN_STRATEGY) {
+                belongsTo("business.ad.vipearningmode.") && signature("boolean", "long", "int", STRING)
+            }
+            val push = anchor(COIN_PUSH) {
+                declaredClassName == strategy?.declaredClassName && returnTypeName == "void" && paramCount == 1
+            }
+            if (strategy != null && push != null) {
+                info.record(COIN_POPUP_STRATEGY, strategy)
+                info.record(COIN_POPUP_PUSH, push)
+            }
         }
         locateGroup("会员推广") { info.resolveVip() }
         locateGroup("搜索") { info.resolveSearch() }
@@ -134,6 +151,12 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
     }
 
     private fun HookInfo.resolveAds() {
+        for ((key, marker) in listOf(COMMENT_AD_VIEW_LOADED to COMMENT_VIEW_EMPTY, COMMENT_AD_MANAGER_LOADED to COMMENT_MANAGER_EMPTY)) {
+            record(key, anchor(marker) {
+                belongsTo("business.ad.comment.") && name == "onAdLoaded" && signature("void", LIST) &&
+                    (key != COMMENT_AD_VIEW_LOADED || declaredClassName.endsWith(".CommentAdView"))
+            })
+        }
         record(HOME_AD_LOADED, anchor(HOME_AD_LOAD) { signature("void", LIST) })
         record(MINE_AD_INSERT, anchor(MINE_AD) { signature("void", ARRAY_LIST, "int") })
         record(MINE_AD_BANNER, anchor(MINE_BANNER) { signature(CARD) })
@@ -169,6 +192,10 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
     }
 
     private fun HookInfo.resolveGreenTrial() {
+        record(UNIVERSAL_TRIAL_RESPONSE, anchor("popup_query_on_parsed") {
+            belongsTo("dialog.universal.") && returnTypeName == "void" &&
+                paramTypeNames.firstOrNull()?.startsWith(QQ + "dialog.universal.response.") == true
+        })
         val abort = anchor(GREEN_RESET) {
             belongsTo("business.ad.freemode.") && signature("kotlin.Unit", "int") && Modifier.isStatic(modifiers)
         } ?: return
@@ -229,10 +256,10 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
         val dismiss = show.invokes.unique {
             declaredClassName == show.declaredClassName && signature("void", "int", "boolean")
         }
-        if (content != null && dismiss != null) {
+        if (dismiss != null) {
             record(MINIBAR_SHOW, show)
             record(MINIBAR_DISMISS, dismiss)
-            record(MINIBAR_TEXT, content)
+            if (content != null) record(MINIBAR_TEXT, content)
         }
     }
 
@@ -304,6 +331,9 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
     }
 
     private fun HookInfo.resolvePlayer() {
+        record(PLAYER_SHARE_GUIDE, anchor(SHARE_GUIDE) {
+            belongsTo("business.playernew.view.") && signature("void", "int")
+        })
         record(PLAYER_EARNING, anchor(EARNING) { signature("boolean", "int") })
         val update = anchor(SKIN_UPDATE) { signature("void") && belongsTo("business.playernew.view.") }
         if (update != null) {
