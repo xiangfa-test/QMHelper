@@ -94,8 +94,8 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
     }
 
     fun resolve(info: HookInfo) {
-        locateGroup("音乐宠物") { info.resolvePet() }
-        locateGroup("广告推广") {
+        locateHookGroup("音乐宠物") { info.resolvePet() }
+        locateHookGroup("广告推广") {
             info.resolveAds()
             val readInteractiveAds = anchor(INTERACTIVE_AD_KEY) {
                 declaredClassName == "com.qq.e.tg.TangramUtil" && signature("boolean")
@@ -104,14 +104,14 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
                 declaredClassName.startsWith("com.qq.e.") && signature("int", STRING, "int")
             })
         }
-        locateGroup("免费听歌入口") { info.resolveDesktopFreeEntry() }
-        locateGroup("底部导航") {
+        locateHookGroup("免费听歌入口") { info.resolveDesktopFreeEntry() }
+        locateHookGroup("底部导航") {
             info.record(BOTTOM_NAV_REFRESH, anchor(BOTTOM_NAV_REFRESH_LOG) {
                 belongsTo("ui.minibar.navigation.") && signature("void") &&
                     declaredClass?.methods?.any { it.name == "setSelectedItem" && it.signature("void", "int") } == true
             })
         }
-        locateGroup("金币签到弹窗") {
+        locateHookGroup("金币签到弹窗") {
             val strategy = anchor(COIN_STRATEGY) {
                 belongsTo("business.ad.vipearningmode.") && signature("boolean", "long", "int", STRING)
             }
@@ -123,27 +123,23 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
                 info.record(COIN_POPUP_PUSH, push)
             }
         }
-        locateGroup("会员推广") { info.resolveVip() }
-        locateGroup("搜索") { info.resolveSearch() }
-        locateGroup("首页刷新") { info.resolveHomeRefresh() }
-        locateGroup("通知与预加载") { info.resolveNotificationsAndPreload() }
-        locateGroup("播放页") { info.resolvePlayer() }
-        locateGroup("运势牌") { info.resolveFortune() }
-        locateGroup("红点") { info.resolveBadges() }
-        locateGroup("开屏") { info.resolveSplash() }
-        locateGroup("歌曲预取") { info.resolveAudio() }
-        locateGroup("首页标签") { info.resolveHomeTabs() }
-        locateGroup("播放页上滑") { info.resolveVideoSwipe() }
-        locateGroup("律动光效") { info.resolveLightEffect() }
-        locateGroup("下载文件名") { info.resolveDownloadFilename() }
+        locateHookGroup("会员推广") { info.resolveVip() }
+        locateHookGroup("搜索") { info.resolveSearch() }
+        locateHookGroup("首页刷新") { info.resolveHomeRefresh() }
+        locateHookGroup("通知与预加载") { info.resolveNotificationsAndPreload() }
+        locateHookGroup("播放页") { info.resolvePlayer() }
+        locateHookGroup("运势牌") { info.resolveFortune() }
+        locateHookGroup("红点") { info.resolveBadges() }
+        locateHookGroup("开屏") { info.resolveSplash() }
+        locateHookGroup("歌曲预取") { info.resolveAudio() }
+        locateHookGroup("首页标签") { info.resolveHomeTabs() }
+        locateHookGroup("播放页上滑") { info.resolveVideoSwipe() }
+        locateHookGroup("律动光效") { info.resolveLightEffect() }
+        locateHookGroup("下载文件名") { info.resolveDownloadFilename() }
         Log.i("DexKit 功能定位：${info.featureMethods.size} 个方法已确认")
         if (Log.level >= Log.LEVEL_FULL) {
             Log.step("DexKit 未命中：${FeatureMethod.entries.filterNot(info.featureMethods::containsKey).joinToString()}")
         }
-    }
-
-    private inline fun locateGroup(name: String, locate: () -> Unit) {
-        runCatching(locate).onFailure { Log.w("DexKit ${name}定位失败：${it.message}") }
     }
 
     private fun HookInfo.resolvePet() {

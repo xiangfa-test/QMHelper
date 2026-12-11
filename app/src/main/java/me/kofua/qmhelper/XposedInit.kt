@@ -14,6 +14,7 @@ import io.github.libxposed.api.XposedModuleInterface.PackageReadyParam
 import me.kofua.qmhelper.hook.*
 import me.kofua.qmhelper.hook.HookStatus
 import me.kofua.qmhelper.utils.*
+import java.util.concurrent.atomic.AtomicBoolean
 
 const val TARGET_PACKAGE = "com.tencent.qqmusic"
 
@@ -23,6 +24,7 @@ val classLoader get() = XposedInit.classLoader
 class XposedInit : XposedModule() {
 
     private var tinkerApplicationClass: Class<*>? = null
+    private val initialized = AtomicBoolean()
 
     override fun onModuleLoaded(param: ModuleLoadedParam) {
         HookEnv.attach(this, param.processName)
@@ -50,6 +52,9 @@ class XposedInit : XposedModule() {
             Application::class.java,
         ) { param ->
             val application = param.args.getOrNull(0) as? Application ?: return@hookBeforeMethod
+            if (application.packageName != packageName || !initialized.compareAndSet(false, true)) {
+                return@hookBeforeMethod
+            }
             val moduleStart = SystemClock.elapsedRealtime()
             HookEnv.appContext = application
             val isMainProcess = !HookEnv.processName.contains(":")
@@ -124,8 +129,10 @@ class XposedInit : XposedModule() {
             .getDeclaredMethod("onResume")
             .apply { isAccessible = true }
             .hookAfter { param ->
-                (param.thisObject as? android.app.Activity)?.let(HookEnv::recordActivity)
-                if (!HookEnv.processName.contains(":")) CoverSweeper.onHostResumed()
+                val activity = param.thisObject as? android.app.Activity ?: return@hookAfter
+                if (activity.packageName != TARGET_PACKAGE) return@hookAfter
+                HookEnv.recordActivity(activity)
+                if (HookEnv.appContext != null && !HookEnv.processName.contains(":")) CoverSweeper.onHostResumed()
             }
         Log.step("已挂 Activity#onResume（用于定位模块设置面板的宿主窗口）")
     }.onFailure { Log.w("挂 Activity#onResume 失败：${it.message}") }

@@ -12,6 +12,7 @@ import me.kofua.qmhelper.data.LocatedHostMethod
 import me.kofua.qmhelper.hook.VipStationSignIn
 import me.kofua.qmhelper.host.HookInfoCache
 import me.kofua.qmhelper.host.HookInfoDiscovery
+import me.kofua.qmhelper.host.OnDemandHookDiscovery
 import me.kofua.qmhelper.host.apkDexFingerprint
 import me.kofua.qmhelper.utils.*
 import org.json.JSONObject
@@ -115,7 +116,7 @@ class QMPackage private constructor() {
     private fun discover(startup: Boolean, reusedDex: DexHelper?): Discovery {
         val classLoader = currentContext.classLoader
         if (reusedDex != null) {
-            val info = HookInfoDiscovery(classLoader, reusedDex).buildOnDemand()
+            val info = OnDemandHookDiscovery(reusedDex).build()
             return Discovery(info, reusedDex.isReady)
         }
         val dexClassLoader = classLoader.findDexClassLoader { delegator: BaseDexClassLoader ->
@@ -127,8 +128,8 @@ class QMPackage private constructor() {
         val dex = DexHelper(dexClassLoader)
         var handedOff = false
         try {
-            val discovery = HookInfoDiscovery(classLoader, dex)
-            val info = if (startup) discovery.build() else discovery.buildOnDemand()
+            val info = if (startup) HookInfoDiscovery(classLoader, dex).build()
+            else OnDemandHookDiscovery(dex).build()
             val cacheable = dex.isReady
             if (startup && cacheable && needsSignInLocators()) {
                 // Both sign-in jobs run after startup. Give them the existing native index.
