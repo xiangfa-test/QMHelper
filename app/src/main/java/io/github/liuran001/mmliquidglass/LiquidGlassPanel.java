@@ -347,6 +347,10 @@ final class LiquidGlassPanel extends View {
         drawPanel(canvas, w, h, cornerRadius(w, h), mEmbeddedNode, mSelf, 1f);
     }
 
+    float getCornerRadius() {
+        return cornerRadius(getWidth(), getHeight());
+    }
+
     private float cornerRadius(int w, int h) {
         return Math.min(mMaxCornerRadius, Math.min(w, h) * 0.5f);
     }

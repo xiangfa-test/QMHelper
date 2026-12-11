@@ -531,9 +531,13 @@ final class DropletPanel extends View {
             return;
         }
         int save = canvas.save();
-        canvas.translate(mSrc[0] - mSelf[0], mSrc[1] - mSelf[1]);
-        tab.draw(canvas);
-        canvas.restoreToCount(save);
+        try {
+            canvas.clipPath(mClip);
+            canvas.translate(mSrc[0] - mSelf[0], mSrc[1] - mSelf[1]);
+            tab.draw(canvas);
+        } finally {
+            canvas.restoreToCount(save);
+        }
     }
 
     /** Records the whole droplet-sized page capture before any tabs are added. */
@@ -606,12 +610,11 @@ final class DropletPanel extends View {
         // enlarged once the lens bends it.
         if (tabRow != null && ViewGeom.unscaledScreenPos(tabRow, src)) {
             int save = c.save();
-            // Keep app content in fixed screen space while the droplet itself
-            // grows around it.
-            if (Math.abs(viewScale - 1f) > 0.001f) {
-                c.scale(1f / viewScale, 1f / viewScale,
-                        nw * 0.5f, nh * 0.5f);
-            }
+            // Tabs share the host's scale. Cancel only the lens's own stretch
+            // so the copied labels stay on the same baseline as the native row.
+            float lensScaleX = Math.max(0.01f, getScaleX());
+            float lensScaleY = Math.max(0.01f, getScaleY());
+            c.scale(1f / lensScaleX, 1f / lensScaleY, nw * 0.5f, nh * 0.5f);
             c.translate(mPad - (self[0] - src[0]), mPad - (self[1] - src[1]));
             // Each tab scales about its OWN centre, exactly as KernelSU does
             // (graphicsLayer on each tab Column). Scaling the whole row about
@@ -625,10 +628,11 @@ final class DropletPanel extends View {
                     continue;
                 }
                 int ts = c.save();
+                float tabX = tab.getLeft() + tab.getTranslationX();
+                float tabY = tab.getTop() + tab.getTranslationY();
                 c.scale(scale, scale,
-                        tab.getLeft() + tab.getWidth() * 0.5f,
-                        tab.getTop() + tab.getHeight() * 0.5f);
-                c.translate(tab.getLeft(), tab.getTop());
+                        tabX + tab.getWidth() * 0.5f, tabY + tab.getHeight() * 0.5f);
+                c.translate(tabX, tabY);
                 // KernelSU renders this whole layer with LocalContentColor =
                 // accentColor, so whichever tab the droplet passes over shows
                 // in the selected colour immediately, without waiting for the

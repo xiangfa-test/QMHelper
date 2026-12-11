@@ -46,6 +46,7 @@ final class LiquidGlassHostLayout extends FrameLayout {
     interface GlassTuner {
         void onSize(int w, int h, float cornerRadius);
         void onTheme(boolean dark);
+        void onPreDraw();
         boolean isCompanionVisible();
     }
 
@@ -413,6 +414,9 @@ final class LiquidGlassHostLayout extends FrameLayout {
         mPreDrawListener = () -> {
             if (!isAttachedToWindow() || getWindowVisibility() != VISIBLE) return true;
             boolean navigationShown = isShown();
+            if (navigationShown && mTuner != null) {
+                mTuner.onPreDraw();
+            }
             if (navigationShown || (mTuner != null && mTuner.isCompanionVisible())) {
                 mThemeProbe.request();
             }

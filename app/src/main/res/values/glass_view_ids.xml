@@ -1,6 +1,6 @@
 <resources>
     <item type="id" name="qm_glass_dock_inset" />
     <item name="qm_glass_minibar_inset" type="id" />
-    <item name="qm_glass_navigation_binding" type="id" />
-    <item name="qm_glass_tab_selection_reader" type="id" />
+    <item name="qm_glass_minibar_alignment" type="id" />
+    <item name="qm_glass_artwork_radius" type="id" />
 </resources>
