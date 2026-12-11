@@ -222,4 +222,5 @@ dependencies {
     // 单元测试里要能加载 utils/HookInterceptors.kt（它的签名引用了 libxposed 的接口）
     testImplementation(libs.xposed.api)
     testImplementation(libs.kxml2)
+    testImplementation("org.json:json:20240303")
 }

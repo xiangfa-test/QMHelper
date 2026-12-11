@@ -88,6 +88,8 @@ object CommonAdsHook : HostFeatureHook("CommonAdsHook") {
         }
         installed += hookGreenVipTrialAd(host)
         if (hookUniversalTrialOffer(host)) installed++
+        if (hookNativeTrialOffer(host)) installed++
+        if (hookGreenTrialRewardPopup(host)) installed++
         val reportedHomeAd = AtomicBoolean(false)
         if (host.hookBefore(host.featureMethod(FeatureMethod.HOME_AD_LOADED)) { param ->
                 val ads = param.args.firstOrNull() as? List<*> ?: return@hookBefore
@@ -126,22 +128,52 @@ object CommonAdsHook : HostFeatureHook("CommonAdsHook") {
         val enable = field("enable", Integer.TYPE) ?: return false
         return host.hookBefore(parse) { call ->
             val response = call.args.firstOrNull() ?: return@hookBefore
-            if (enable.getInt(response) != 1) return@hookBefore
+            if (enable.getInt(response) == 0) return@hookBefore
             val raw = params.get(response) as? String ?: return@hookBefore
-            if ("is_reward_one_day_vip" !in raw) return@hookBefore
-            val offer = runCatching {
-                when (val value = JSONObject(raw).opt("exp_ext")) {
-                    is JSONObject -> value
-                    is String -> JSONObject(value)
-                    else -> null
-                }
-            }.getOrNull() ?: return@hookBefore
-            if (offer.optString("is_reward_one_day_vip") != "1") return@hookBefore
-            val title = offer.optString("title_text").filterNot(Char::isWhitespace).replace('１', '1')
-            if (title != "恭喜获得1天豪华绿钻体验卡" && title != "送你1天豪华绿钻体验卡") return@hookBefore
+            if (!GreenTrialOffer.matches(raw)) return@hookBefore
             // Preserve queue completion by letting the host process a disabled offer.
             enable.setInt(response, 0)
             Log.i("推广：已过滤通用弹窗中的一天绿钻广告体验卡")
+        }
+    }
+
+    private fun hookNativeTrialOffer(host: HostApi): Boolean {
+        val show = host.featureMethod(FeatureMethod.GREEN_TRIAL_NATIVE_RESPONSE) ?: return false
+        if (show.returnType != Void.TYPE) return false
+        return host.hookBefore(show) { call ->
+            val payload = call.args.firstOrNull()?.toString() ?: return@hookBefore
+            if (!GreenTrialOffer.matches(payload)) return@hookBefore
+            // This path has not submitted its HybridViewEntry to the popup queue yet.
+            call.result = null
+            Log.i("推广：已屏蔽原生弹窗数据中的一天绿钻体验卡")
+        }
+    }
+
+    private fun hookGreenTrialRewardPopup(host: HostApi): Boolean {
+        val callback = host.featureMethod(FeatureMethod.GREEN_TRIAL_REWARD_CALLBACK) ?: return false
+        val payload = host.featureMethod(FeatureMethod.GREEN_TRIAL_REWARD_PAYLOAD) ?: return false
+        val getPager = host.featureMethod(FeatureMethod.GREEN_TRIAL_REWARD_PAGER) ?: return false
+        val close = host.featureMethod(FeatureMethod.GREEN_TRIAL_CLOSE_PAGER) ?: return false
+        val banner = host.locator.field(callback.declaringClass, hookInfo.greenTrialBannerOwner) ?: return false
+        if (callback.returnType != Void.TYPE || !getPager.declaringClass.isAssignableFrom(banner.type)) {
+            return false
+        }
+        return host.hookBefore(callback) { call ->
+            val reply = call.args.firstOrNull() ?: return@hookBefore
+            val raw = payload.invoke(reply)?.toString() ?: return@hookBefore
+            if (!GreenTrialOffer.matchesRewardTask(raw)) return@hookBefore
+            val component = banner.get(call.thisObject) ?: return@hookBefore
+            val pager = getPager.invoke(component) ?: return@hookBefore
+            if (pager.javaClass.simpleName != "DialogSongPopupPage" || !close.declaringClass.isInstance(pager)) {
+                return@hookBefore
+            }
+            // Dismiss the instance that received this reward without simulating a click or back gesture.
+            runCatching { close.invoke(pager) }
+                .onSuccess {
+                    call.result = null
+                    Log.i("推广：已关闭异步出现的一天绿钻体验卡")
+                }
+                .onFailure { Log.w("推广：关闭绿钻体验卡失败（${it.javaClass.simpleName}）") }
         }
     }
 

@@ -247,6 +247,8 @@ enum class FeatureMethod {
     AUDIO_MAX_PRELOAD, AUDIO_NEXT_NEXT,
     VIDEO_SWIPE_UPDATE, LIGHT_EFFECT_STORE, LIGHT_EFFECT_READ, LIGHT_EFFECT_WRITE,
     DOWNLOAD_SONG_NAME, DOWNLOAD_FILENAME_FORMAT, INTERACTIVE_AD_DEFAULT_READ,
+    GREEN_TRIAL_NATIVE_RESPONSE, SPLASH_COLD_ELIGIBILITY,
+    GREEN_TRIAL_REWARD_CALLBACK, GREEN_TRIAL_REWARD_PAYLOAD, GREEN_TRIAL_REWARD_PAGER, GREEN_TRIAL_CLOSE_PAGER,
 }
 
 class LocatedHostMethod(val owner: String, val name: String, val parameters: List<String>) : Serializable
@@ -255,6 +257,7 @@ class HookInfo : Serializable {
     val featureMethods = HashMap<FeatureMethod, LocatedHostMethod>()
     val settingsBadgeFields = HashMap<FeatureMethod, List<String>>()
     var greenTrialQueueId: String = ""
+    var greenTrialBannerOwner: String = ""
     var searchYuanbaoView: String = ""
     var homeRadioRefreshPending: String = ""
     var baseFragment: BaseFragment = BaseFragment()

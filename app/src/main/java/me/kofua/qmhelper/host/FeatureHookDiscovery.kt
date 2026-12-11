@@ -39,6 +39,11 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
         const val FREE_MODE_VIEW = QQ + "business.ad.freemode.view.FreeModeTimeView"
         const val FREE_DIALOG = "[showAdVipBlockDialog]scene:"
         const val GREEN_DIALOG = "[showAdGreenVipOpenDialog] set needStopPlayingBlockDialog = true"
+        const val GREEN_NATIVE_RESPONSE = "popupData"
+        const val GREEN_REWARD_TITLE = "送你1天豪华绿钻体验卡"
+        const val CLOSE_POPUP_PAGER = "[closePageWithoutAnimate] page: "
+        const val SONG_POPUP = "com.tme.qqmusic.qmkuikly.pages.feat.songpopup."
+        const val KUIKLY_BASE_PAGER = "com.tme.qqmusic.qmkuikly.base.BasePager"
         const val GREEN_RESET = "[showAdGreenVipOpenDialog] onError, reset needStopPlayingBlockDialog = false"
         const val ROUTE = "goFragmentOrScheme jumpUrl:"
         const val VIP_PLACE = "findInsertVipBannerPos start at:"
@@ -65,6 +70,7 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
         const val SPLASH_SELECT_LOG = "handleSplashWeightSort 最终结果"
         const val SPLASH_PUBLISH_LOG = "postSplashResult ad_fetch"
         const val SPLASH_COLD_BOOT_LOG = "initSplash mSplashShowTime = "
+        const val SPLASH_COLD_GATE = "skip splashAD,bootloader test"
         const val SPLASH_WARM_START_LOG = "startHotLaunchSplash activity="
         const val SPLASH_WARM_OVERLAY_LOG = "DialogShowHotLaunchSplashManager"
         const val INTERACTIVE_AD_KEY = "isAllowShowSplashInteractiveAd"
@@ -82,12 +88,13 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
         dex.findStringAnchors(
             listOf(
                 PET_UPDATE, HOME_AD_LOAD, COMMENT_VIEW_EMPTY, COMMENT_MANAGER_EMPTY, MINE_AD, MINE_BANNER, MINE_PROFILE, FREE_MODE_HEADER, FREE_DIALOG, BOTTOM_NAV_REFRESH_LOG,
-                GREEN_DIALOG, GREEN_RESET, "popup_query_on_parsed", ROUTE, VIP_PLACE, VIP_INSERT, VIP_DIALOG,
+                GREEN_DIALOG, GREEN_RESET, GREEN_NATIVE_RESPONSE, GREEN_REWARD_TITLE, CLOSE_POPUP_PAGER,
+                "popup_query_on_parsed", ROUTE, VIP_PLACE, VIP_INSERT, VIP_DIALOG,
                 LONG_AUDIO, LONG_AUDIO_BANNER_UPDATE, MINIBAR, MINIBAR_MANAGER,
                 SEARCH_AI, DESKTOP_AI, HOME_REFRESH_AD, HOME_REFRESH_ON_SHOW, HOME_REFRESH_EVENT,
                 PUSH_ALL, PUSH_FREE, PUSH_CAR, VIDEO, WEBVIEW, EARNING, SKIN_UPDATE, SHARE_GUIDE,
                 CARD_LIST_MARKER, SPLASH_SELECT_LOG, SPLASH_PUBLISH_LOG, SPLASH_COLD_BOOT_LOG,
-                SPLASH_WARM_START_LOG, SPLASH_WARM_OVERLAY_LOG, INTERACTIVE_AD_KEY, AUDIO_COUNT, AUDIO_NEXT, TAB_MODEL,
+                SPLASH_COLD_GATE, SPLASH_WARM_START_LOG, SPLASH_WARM_OVERLAY_LOG, INTERACTIVE_AD_KEY, AUDIO_COUNT, AUDIO_NEXT, TAB_MODEL,
                 VIDEO_SWIPE, LIGHT_EFFECT_KEY, DOWNLOAD_SONG, COIN_STRATEGY, COIN_PUSH,
             ),
         )
@@ -205,6 +212,14 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
             belongsTo("dialog.universal.") && returnTypeName == "void" &&
                 paramTypeNames.firstOrNull()?.startsWith(QQ + "dialog.universal.response.") == true
         })
+        record(GREEN_TRIAL_NATIVE_RESPONSE, anchor(GREEN_NATIVE_RESPONSE) {
+            belongsTo("business.ad.freemode.") && returnTypeName == "void" &&
+                "FreeModeDialog" in usingStrings && "convertGsonJsonObjectToBundle(...)" in usingStrings &&
+                paramTypeNames.take(3) == listOf("com.google.gson.JsonObject", "java.lang.Long", STRING) &&
+                paramTypeNames.getOrNull(3)?.startsWith(QQ + "dialog.universal.response.") == true &&
+                paramCount == 4
+        })
+        resolveGreenRewardPopup()
         val abort = anchor(GREEN_RESET) {
             belongsTo("business.ad.freemode.") && signature("kotlin.Unit", "int") && Modifier.isStatic(modifiers)
         } ?: return
@@ -228,6 +243,36 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
         greenTrialQueueId = queueId.name
         record(GREEN_TRIAL_RENDER, render)
         record(GREEN_TRIAL_ABORT, abort)
+    }
+
+    private fun HookInfo.resolveGreenRewardPopup() {
+        val callback = anchor(GREEN_REWARD_TITLE) {
+            declaredClassName.startsWith(SONG_POPUP) && signature("void", "com.tencent.kuiklyx.bridge.ext.a") &&
+                "is_reward_one_day_vip" in usingStrings && "vip_blocking_popup" in usingStrings
+        } ?: return
+        val data = callback.invokes.distinctBy { it.descriptor }.unique {
+            declaredClassName == callback.paramTypeNames.single() && paramCount == 0 &&
+                returnTypeName.startsWith("com.tencent.kuikly.core.nvi.serialization.json.")
+        } ?: return
+        val banner = callback.usingFields.map { it.field }.distinctBy { it.descriptor }.singleOrNull {
+            it.declaredClassName == callback.declaredClassName && it.typeName.startsWith(SONG_POPUP) &&
+                it.typeName.endsWith(".MultiAdBannerView") && !Modifier.isStatic(it.modifiers)
+        } ?: return
+        val pager = dex.classData(banner.typeName)?.methods.orEmpty().flatMap { it.invokes }
+            .distinctBy { it.descriptor }.unique {
+                declaredClassName == "com.tencent.kuikly.core.base.ComposeView" && paramCount == 0 &&
+                    returnTypeName.startsWith("com.tencent.kuikly.core.pager.")
+            } ?: return
+        val close = anchor(CLOSE_POPUP_PAGER) {
+            declaredClassName == KUIKLY_BASE_PAGER && signature("void") &&
+                invokes.any { it.declaredClassName.endsWith(".UIPlugin") }
+        } ?: return
+
+        greenTrialBannerOwner = banner.name
+        record(GREEN_TRIAL_REWARD_CALLBACK, callback)
+        record(GREEN_TRIAL_REWARD_PAYLOAD, data)
+        record(GREEN_TRIAL_REWARD_PAGER, pager)
+        record(GREEN_TRIAL_CLOSE_PAGER, close)
     }
 
     private fun HookInfo.resolveVip() {
@@ -448,6 +493,18 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
         val boot = anchor(SPLASH_COLD_BOOT_LOG) {
             belongsTo("boot.task.") && signature("void") &&
                 "gotoDynamicView" in usingStrings && "call splashView = " in usingStrings
+        }
+        val gate = anchor(SPLASH_COLD_GATE) {
+            declaredClassName == boot?.declaredClassName && signature("int") && "splashnoad" in usingStrings
+        }
+        if (gate != null && gate.declaredClass?.methods?.any { task ->
+                task.name == "run" && task.signature("void") && "init_splash" in task.usingStrings &&
+                    task.invokes.any { it.descriptor == gate.descriptor } &&
+                    task.invokes.any { it.declaredClassName == QQ + "activity.AppStarterActivity" &&
+                        it.name == "startFromThirdOrRecognize" && it.signature("void", "int") }
+            } == true
+        ) {
+            record(SPLASH_COLD_ELIGIBILITY, gate)
         }
         val view = boot?.invokes?.distinctBy { it.descriptor }?.unique {
             belongsTo("start.") && signature("android.view.View")

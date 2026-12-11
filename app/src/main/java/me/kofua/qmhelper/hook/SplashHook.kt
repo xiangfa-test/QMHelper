@@ -10,14 +10,16 @@ import me.kofua.qmhelper.host.MethodLocator
 import me.kofua.qmhelper.host.RobustReflection
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.sPrefs
+import java.util.concurrent.atomic.AtomicBoolean
 
 object SplashHook : HostFeatureHook("SplashHook") {
 
     private const val KEY = "purify_splash"
     private const val NO_AD_CODE = 300005
-    private const val COLD_CUSTOM_VIEW = 1
-    private const val COLD_NO_AD = 2
-    private const val COLD_DYNAMIC_VIEW = 3
+    private const val COLD_ELIGIBLE = 0
+    private const val COLD_SKIP_REASON = 7
+    private const val COLD_NO_AD_STAGE = 2
+    private val coldAdStages = setOf(1, 3, 4, 5, 6, 7)
 
     private fun selectionTarget(host: HostApi) =
         (host.featureMethod(FeatureMethod.SPLASH_SELECT)
@@ -31,6 +33,9 @@ object SplashHook : HostFeatureHook("SplashHook") {
                 host.method(MethodLocator(it, "postSplashResult", listOf("boolean", "boolean")))
             })?.takeIf { it.returnType.name == "com.tencentmusic.ad.core.constant.SplashShowType" }
 
+    private fun coldEligibility(host: HostApi) = host.featureMethod(FeatureMethod.SPLASH_COLD_ELIGIBILITY)
+        ?.takeIf { it.returnType == Int::class.javaPrimitiveType && it.parameterCount == 0 }
+
     private fun coldStage(host: HostApi) = host.featureMethod(FeatureMethod.SPLASH_COLD_STAGE)
         ?.takeIf { it.returnType == Int::class.javaPrimitiveType && it.parameterCount == 0 }
 
@@ -42,6 +47,7 @@ object SplashHook : HostFeatureHook("SplashHook") {
 
     internal fun isSupported(host: HostApi): Boolean =
         (selectionTarget(host) != null && publishTarget(host) != null) ||
+            coldEligibility(host) != null ||
             (coldStage(host) != null && coldView(host) != null) ||
             warmGate(host, FeatureMethod.SPLASH_WARM_ACTIVITY) != null ||
             warmGate(host, FeatureMethod.SPLASH_WARM_OVERLAY) != null
@@ -52,15 +58,23 @@ object SplashHook : HostFeatureHook("SplashHook") {
         val adapter = installAdapter(host)
         var installed = adapter.installed
         val notes = adapter.notes.toMutableList()
+        val gate = coldEligibility(host)
+        if (gate != null) {
+            val reported = AtomicBoolean(false)
+            if (host.hookAfter(gate) {
+                    if (it.result != COLD_ELIGIBLE) return@hookAfter
+                    // The host's existing skip reason takes the normal no-ad Activity branch.
+                    it.result = COLD_SKIP_REASON
+                    if (reported.compareAndSet(false, true)) Log.i("净化开屏：已走无广告启动分支")
+                }) installed++ else notes += "开屏展示资格 Hook 安装失败"
+        }
         val stage = coldStage(host)
         val view = coldView(host)
         if (stage != null && view != null) {
             // Startup consumes state 2 with a null view and runs its own no-ad completion.
             // Keep pending states so the host can finish its asynchronous initialisation.
             if (host.hookAfter(stage) {
-                    if (it.result == COLD_CUSTOM_VIEW || it.result == COLD_DYNAMIC_VIEW) {
-                        it.result = COLD_NO_AD
-                    }
+                    if ((it.result as? Int) in coldAdStages) it.result = COLD_NO_AD_STAGE
                 }) {
                 installed++
                 if (host.replace(view) { null }) installed++ else notes += "启动开屏视图 Hook 安装失败"
