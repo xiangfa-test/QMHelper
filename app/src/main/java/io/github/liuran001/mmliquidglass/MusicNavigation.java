@@ -17,6 +17,11 @@ import androidx.annotation.RequiresApi;
 @RequiresApi(Build.VERSION_CODES.S)
 public final class MusicNavigation {
     private MusicNavigation() {}
+
+    static int bottomNavigationClearance(int floatingBottom, int windowBottom, int systemInset, int gap) {
+        return systemInset > 0 ? Math.max(0, floatingBottom - (windowBottom - systemInset - gap)) : 0;
+    }
+
     public static void refresh(ViewGroup bar) {
         if (!bar.isAttachedToWindow() || bar.getWidth()==0) return;
         if (bar.getParent() instanceof LiquidGlassHostLayout) {
@@ -50,6 +55,7 @@ public final class MusicNavigation {
         private static final float NAVIGATION_TAB_WIDTH_DP = 86f;
         private static final float NAVIGATION_HORIZONTAL_INSET_DP = 24f;
         private static final float NAVIGATION_SCREEN_GUTTER_DP = 20f;
+        private static final float SYSTEM_NAVIGATION_GAP_DP = 8f;
         private final View desktopPage;
         private final View navigationContainer;
         private final FrameLayout dockSlot;
@@ -161,6 +167,13 @@ public final class MusicNavigation {
                 sync();
             });
             bar.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> sync());
+            if (outerDock != null) {
+                host.setOnApplyWindowInsetsListener((view, insets) -> {
+                    updateSystemBottomClearance(insets);
+                    return insets;
+                });
+                host.requestApplyInsets();
+            }
             host.attach();
             bar.post(this::sync);
         }
@@ -172,6 +185,9 @@ public final class MusicNavigation {
         private int baseDockPadding;
         private int navigationClearance;
         private int baseNavigationMargin;
+        private int systemBottomClearance;
+        private final int[] dockPosition = new int[2];
+        private final int[] windowPosition = new int[2];
         private LiquidGlassPanel miniPlate;
         private final int[] platePos = new int[2];
         private final int[] groupPos = new int[2];
@@ -426,16 +442,44 @@ public final class MusicNavigation {
                     : View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         }
 
+        private void updateSystemBottomClearance(WindowInsets insets) {
+            if (!navigationVisible || outerDock == null || insets == null || outerDock.getHeight() <= 0) {
+                return;
+            }
+            int bottomInset = insets.getInsets(
+                    WindowInsets.Type.navigationBars() | WindowInsets.Type.mandatorySystemGestures()).bottom;
+            View window = outerDock.getRootView();
+            window.getLocationInWindow(windowPosition);
+            outerDock.getLocationInWindow(dockPosition);
+
+            // Measure against the unadjusted anchor so repeated layout passes keep the same clearance.
+            int floatingBottom = dockPosition[1] + outerDock.getHeight()
+                    - baseDockPadding - baseNavigationMargin - navigationBleed;
+            int windowBottom = windowPosition[1] + window.getHeight();
+            int clearance = bottomNavigationClearance(
+                    floatingBottom, windowBottom, bottomInset, Math.round(SYSTEM_NAVIGATION_GAP_DP * density));
+            if (systemBottomClearance != clearance) {
+                systemBottomClearance = clearance;
+                updateDockClearance(true);
+            }
+        }
+
         private void updateDockClearance(boolean show) {
             if (outerDock != null) {
                 int clearance = show ? navigationClearance : 0;
-                // Reserve space for the taller pill above its original bottom anchor.
-                outerDock.setPadding(outerDock.getPaddingLeft(), outerDock.getPaddingTop(),
-                        outerDock.getPaddingRight(), baseDockPadding + clearance);
+                // Taller tabs reserve layout space. System navigation clearance lifts the entire dock.
+                int bottomPadding = baseDockPadding + clearance + (show ? systemBottomClearance : 0);
+                if (outerDock.getPaddingBottom() != bottomPadding) {
+                    outerDock.setPadding(outerDock.getPaddingLeft(), outerDock.getPaddingTop(),
+                            outerDock.getPaddingRight(), bottomPadding);
+                }
                 FrameLayout.LayoutParams params =
                         (FrameLayout.LayoutParams) navigationContainer.getLayoutParams();
-                params.bottomMargin = baseNavigationMargin - clearance;
-                navigationContainer.setLayoutParams(params);
+                int bottomMargin = baseNavigationMargin - clearance;
+                if (params.bottomMargin != bottomMargin) {
+                    params.bottomMargin = bottomMargin;
+                    navigationContainer.setLayoutParams(params);
+                }
                 return;
             }
             ViewGroup.LayoutParams slotParams = dockSlot.getLayoutParams();
@@ -540,7 +584,9 @@ public final class MusicNavigation {
             boolean show = isDesktopOnTop();
             int width = updateNavigationWidth();
             animateNavigation(show);
-            if (!show || host.getWidth() != width || host.getHeight() <= 0) return;
+            if (!show) return;
+            updateSystemBottomClearance(host.getRootWindowInsets());
+            if (host.getWidth() != width || host.getHeight() <= 0) return;
 
             int selected = TabBarBridge.selectedIndex(row);
             if (selected < 0) {
