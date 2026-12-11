@@ -4,8 +4,10 @@ import android.media.MediaScannerConnection
 import android.os.Environment
 import android.os.SystemClock
 import android.provider.MediaStore
+import android.util.AtomicFile
 import me.kofua.qmhelper.classLoader
 import java.io.File
+import java.io.FileNotFoundException
 import java.lang.reflect.Method
 import java.nio.file.Files
 import java.util.concurrent.ScheduledThreadPoolExecutor
@@ -256,23 +258,32 @@ object CoverSweeper {
 
     private fun loadDone() {
         val file = storeFile() ?: return
-        if (!file.isFile) return
         runCatching {
-            file.forEachLine { line ->
-                if (line.isNotBlank() && !line.startsWith("#")) {
+            AtomicFile(file).openRead().bufferedReader().useLines { lines ->
+                lines.filter { it.isNotBlank() && !it.startsWith("#") }.forEach { line ->
                     done.add(line)
                     if (done.size > MAX_DONE) done.remove(done.first())
                 }
             }
-        }.onFailure { Log.w("补封面：读取处理记录失败 ${it.message}") }
+        }.onFailure {
+            if (it !is FileNotFoundException) Log.w("补封面：读取处理记录失败 " + it.message)
+        }
     }
 
     private fun saveDone() {
         val file = storeFile() ?: return
         runCatching {
-            file.bufferedWriter().use { writer ->
+            val atomic = AtomicFile(file)
+            val output = atomic.startWrite()
+            try {
+                val writer = output.bufferedWriter()
                 writer.write("# path|size|mtime\n")
                 done.forEach { writer.write("$it\n") }
+                writer.flush()
+                atomic.finishWrite(output)
+            } catch (failure: Throwable) {
+                atomic.failWrite(output)
+                throw failure
             }
             dirty = false
         }.onFailure { Log.w("补封面：保存处理记录失败 ${it.message}") }
