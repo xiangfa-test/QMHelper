@@ -373,6 +373,15 @@ class SettingPack {
 
     private fun MutableList<Setting>.addDiagnosticSettings() {
         add(Setting.category(R.string.prefs_category_dev))
+        add(Setting.switch(
+            string(R.string.prefs_startup_diagnostics_title),
+            string(R.string.prefs_startup_diagnostics_summary),
+            isSwitchOn = { sPrefs.getBoolean(StartupDiagnostics.KEY, false) },
+            onSwitchChanged = { enabled -> sPrefs.edit { putBoolean(StartupDiagnostics.KEY, enabled) } },
+        ))
+        add(Setting.button(string(R.string.prefs_share_startup_diagnostics_title)) {
+            diagnostics.shareStartupDiagnostics()
+        })
         add(Setting.button(
             string(R.string.prefs_log_level_title),
             string(R.string.prefs_log_level_summary),

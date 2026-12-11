@@ -80,25 +80,36 @@ class QMPackage private constructor() {
         val name = if (startup) "qmhelper_hookinfo.dat" else "qmhelper_hookinfo_on_demand.dat"
         val label = if (startup) "启动定位" else "按需定位"
         val cache = HookInfoCache(File(currentContext.noBackupFilesDir, name))
-        val (key, keyTime) = measureTimedValue { cacheKey }
+        val (key, keyTime) = measureTimedValue {
+            StartupDiagnostics.measure("读取", "$label APK Dex 指纹") { cacheKey }
+        }
         val (cached, readTime) = measureTimedValue {
             key?.let {
-                runCatching { cache.read(it)?.takeIf { info -> !startup || hasNativeSettingsIfAvailable(info) } }
+                runCatching {
+                    StartupDiagnostics.measure("读取", name) {
+                        cache.read(it)?.takeIf { info -> !startup || hasNativeSettingsIfAvailable(info) }
+                    }
+                }
                     .onFailure { error -> Log.w("读取定位缓存失败：${error.message}") }
                     .getOrNull()
             }
+        }
+        if (StartupDiagnostics.isRecording) {
+            StartupDiagnostics.event("缓存", "$label ${if (cached != null) "命中" else "未命中"}")
         }
         if (cached != null) {
             Log.i("${label}：Dex 缓存命中，指纹 ${keyTime.inWholeMilliseconds} ms，读取 ${readTime.inWholeMilliseconds} ms")
             return cached
         }
 
-        val (fresh, scanTime) = measureTimedValue { discover(startup, reusedDex) }
+        val (fresh, scanTime) = measureTimedValue {
+            StartupDiagnostics.measure("定位", "$label Dex 分析", logcat = true) { discover(startup, reusedDex) }
+        }
         val source = if (reusedDex == null) "Dex 重新分析" else "复用启动 Dex 索引"
         Log.i("${label}：$source ${scanTime.inWholeMilliseconds} ms，指纹 ${keyTime.inWholeMilliseconds} ms")
         if (key != null && fresh.cacheable && (!startup || hasNativeSettingsIfAvailable(fresh.info))) {
             mainScope.launch(Dispatchers.IO) {
-                runCatching { cache.write(key, fresh.info) }
+                runCatching { StartupDiagnostics.measure("写入", name) { cache.write(key, fresh.info) } }
                     .onFailure { Log.w("保存定位缓存失败：${it.message}") }
             }
         }

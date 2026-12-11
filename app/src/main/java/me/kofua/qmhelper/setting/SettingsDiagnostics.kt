@@ -10,6 +10,7 @@ import me.kofua.qmhelper.utils.WebTraffic
 import me.kofua.qmhelper.utils.BannerTips
 import me.kofua.qmhelper.utils.FileLog
 import me.kofua.qmhelper.utils.Log
+import me.kofua.qmhelper.utils.StartupDiagnostics
 import me.kofua.qmhelper.utils.edit
 import me.kofua.qmhelper.utils.sPrefs
 import me.kofua.qmhelper.utils.string
@@ -66,6 +67,19 @@ internal class SettingsDiagnostics(private val currentActivity: () -> Activity?)
         shareDiagnosticFile(
             host, file, "web_traffic.txt", "text/plain",
             R.string.prefs_share_web_traffic_title, R.string.web_traffic_share_failed,
+        )
+    }
+
+    fun shareStartupDiagnostics() {
+        val host = activity ?: return
+        val file = StartupDiagnostics.file(host)
+        if (!file.isFile || file.length() == 0L) {
+            BannerTips.failed(R.string.startup_diagnostics_not_found)
+            return
+        }
+        shareDiagnosticFile(
+            host, file, file.name, "text/plain",
+            R.string.prefs_share_startup_diagnostics_title, R.string.log_share_failed,
         )
     }
 

@@ -33,6 +33,10 @@
     <string name="prefs_hook_status_title">功能加载状态</string>
     <string name="prefs_hook_status_summary">查看功能的加载结果和失败原因。</string>
     <string name="prefs_category_settings">设置</string>
+    <string name="prefs_startup_diagnostics_title">记录启动诊断</string>
+    <string name="prefs_startup_diagnostics_summary">重启 QQ 音乐后，记录启动时的关键读取、加载、调用和首帧耗时，持续 25 秒。只保留最近一次记录。</string>
+    <string name="prefs_share_startup_diagnostics_title">分享启动诊断日志</string>
+    <string name="startup_diagnostics_not_found">还没有启动诊断日志，请开启记录后重启 QQ 音乐</string>
     <string name="prefs_save_log_title">保存日志到文件</string>
     <string name="prefs_save_log_summary">日志保存至 %1$s。</string>
     <string name="prefs_share_log_title">分享日志</string>

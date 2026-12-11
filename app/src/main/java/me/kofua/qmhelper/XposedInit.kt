@@ -25,8 +25,14 @@ class XposedInit : XposedModule() {
 
     private var tinkerApplicationClass: Class<*>? = null
     private val initialized = AtomicBoolean()
+    private var moduleLoadedAt = 0L
+    private var packageLoadedAt = 0L
+    private var packageLoadedDuration = 0L
+    private var packageReadyAt = 0L
+    private var packageReadyDuration = 0L
 
     override fun onModuleLoaded(param: ModuleLoadedParam) {
+        moduleLoadedAt = SystemClock.elapsedRealtime()
         HookEnv.attach(this, param.processName)
         Log.done("模块已加载：process=${param.processName} api=$apiVersion framework=$frameworkName $frameworkVersion")
         Log.step("模块路径：${HookEnv.moduleApkPath}")
@@ -34,88 +40,115 @@ class XposedInit : XposedModule() {
 
     @RequiresApi(Build.VERSION_CODES.Q)
     override fun onPackageLoaded(param: PackageLoadedParam) {
-        if (param.packageName == TARGET_PACKAGE) disableTinker(param.defaultClassLoader)
+        if (param.packageName != TARGET_PACKAGE) return
+        packageLoadedAt = SystemClock.elapsedRealtime()
+        disableTinker(param.defaultClassLoader)
+        packageLoadedDuration = SystemClock.elapsedRealtime() - packageLoadedAt
     }
 
     override fun onPackageReady(param: PackageReadyParam) {
         if (param.packageName != TARGET_PACKAGE) return
+        packageReadyAt = SystemClock.elapsedRealtime()
         HookEnv.classLoader = param.classLoader
         disableTinker(param.classLoader)
         installActivityTracker()
         installApplicationHook(param.packageName)
+        packageReadyDuration = SystemClock.elapsedRealtime() - packageReadyAt
     }
 
     /** 在宿主 Application.onCreate 前获取 Context 并安装对应进程的 Hook。 */
     private fun installApplicationHook(packageName: String) = try {
-        Instrumentation::class.java.hookBeforeMethod(
-            "callApplicationOnCreate",
-            Application::class.java,
-        ) { param ->
-            val application = param.args.getOrNull(0) as? Application ?: return@hookBeforeMethod
-            if (application.packageName != packageName || !initialized.compareAndSet(false, true)) {
-                return@hookBeforeMethod
+        Instrumentation::class.java.getDeclaredMethod("callApplicationOnCreate", Application::class.java)
+            .hookAround { chain ->
+                val application = chain.args.getOrNull(0) as? Application
+                if (application?.packageName != packageName || !initialized.compareAndSet(false, true)) {
+                    return@hookAround chain.proceed()
+                }
+                initializeApplication(application, packageName)
+                StartupDiagnostics.measure("调用宿主", "Application.onCreate", logcat = true) { chain.proceed() }
             }
-            val moduleStart = SystemClock.elapsedRealtime()
-            HookEnv.appContext = application
-            val isMainProcess = !HookEnv.processName.contains(":")
-            if (isMainProcess && FileLog.isEnabled) FileLog.setEnabled(true)
-            Log.refresh()
-            HookEnv.loadModuleResources(application)?.let { HookEnv.moduleResources = it }
-
-            if (isMainProcess) {
-                // 广告 CGI 记录只在主进程开一份会话文件，子进程不重复建
-                AdCgiDump.startIfEnabled()
-                // 网页抓包同理
-                WebTraffic.startIfEnabled()
-
-                @Suppress("DEPRECATION")
-                val hostInfo = runCatching { application.packageManager.getPackageInfo(packageName, 0) }.getOrNull()
-                @Suppress("DEPRECATION")
-                val hostVersionCode = hostInfo?.versionCode ?: -1
-                val hostVersionName = hostInfo?.versionName ?: "(unknown)"
-                HostProfile.hostVersionCode = hostVersionCode
-                HostProfile.hostVersionName = hostVersionName
-
-                Log.step("QQMusic process launched ...")
-                Log.done("QMHelper version: ${BuildConfig.VERSION_NAME}(${BuildConfig.VERSION_CODE}) from ${HookEnv.moduleApkPath}")
-                if (Log.level >= Log.LEVEL_FULL) {
-                    runCatching {
-                        val apk = java.io.File(HookEnv.moduleApkPath)
-                        Log.step("模块 APK：${apk.length()} 字节，mtime=${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date(apk.lastModified()))}")
-                    }
-                    Log.step("QQMusic version: $packageName@$hostVersionName($hostVersionCode) (${if (is64) "64" else "32"}bit)")
-                    Log.step("SDK: ${Build.VERSION.RELEASE}(${Build.VERSION.SDK_INT}); Phone: ${Build.BRAND} ${Build.MODEL}")
-                    Log.step("Config: ${sPrefs.all}")
-                }
-
-                val hookStart = SystemClock.elapsedRealtime()
-                startHook(allHooks())
-                val hookTime = SystemClock.elapsedRealtime() - hookStart
-                Log.i("模块启动：准备 ${hookStart - moduleStart} ms，定位和安装 Hook $hookTime ms")
-                if (sPrefs.getBoolean("daily_sign_in", false)) {
-                    handler.post(8000L) { mainScope.launch(Dispatchers.IO) { CoinCenterSignIn.run() } }
-                }
-            } else {
-                // 子进程：锁屏、eKey 和播放队列各自在宿主对应进程处理。
-                if (HookEnv.processName == "$TARGET_PACKAGE:QQPlayerService") {
-                    AudioPreloadHook.hook()
-                }
-                try {
-                    LockScreenHook.hookInChildProcess()
-                } catch (t: Throwable) {
-                    Log.w("子进程装锁屏 hook 失败：${t.message}")
-                }
-                try {
-                    EKeyHook.install()
-                } catch (t: Throwable) {
-                    Log.w("子进程装 eKey 采集失败：${t.message}")
-                }
-            }
-        }
         Log.step("已挂 Instrumentation#callApplicationOnCreate")
     } catch (t: Throwable) {
         Log.e("挂 callApplicationOnCreate 失败")
         Log.e(t)
+    }
+
+    private fun initializeApplication(application: Application, packageName: String) {
+        val moduleStart = SystemClock.elapsedRealtime()
+        HookEnv.appContext = application
+        val isMainProcess = !HookEnv.processName.contains(":")
+        if (isMainProcess) {
+            startDiagnostics(application, moduleStart)
+            if (FileLog.isEnabled) FileLog.setEnabled(true)
+        }
+        StartupDiagnostics.measure("读取", "模块日志设置") { Log.refresh() }
+        StartupDiagnostics.measure("加载", "QMHelper APK 资源") {
+            HookEnv.loadModuleResources(application)?.let { HookEnv.moduleResources = it }
+        }
+
+        if (isMainProcess) {
+            // 广告 CGI 记录只在主进程开一份会话文件，子进程不重复建
+            AdCgiDump.startIfEnabled()
+            // 网页抓包同理
+            WebTraffic.startIfEnabled()
+
+            @Suppress("DEPRECATION")
+            val hostInfo = StartupDiagnostics.measure("读取", "QQ 音乐版本信息") {
+                runCatching { application.packageManager.getPackageInfo(packageName, 0) }.getOrNull()
+            }
+            @Suppress("DEPRECATION")
+            val hostVersionCode = hostInfo?.versionCode ?: -1
+            val hostVersionName = hostInfo?.versionName ?: "(unknown)"
+            HostProfile.hostVersionCode = hostVersionCode
+            HostProfile.hostVersionName = hostVersionName
+
+            Log.step("QQMusic process launched ...")
+            Log.done("QMHelper version: ${BuildConfig.VERSION_NAME}(${BuildConfig.VERSION_CODE}) from ${HookEnv.moduleApkPath}")
+            if (Log.level >= Log.LEVEL_FULL) {
+                runCatching {
+                    val apk = java.io.File(HookEnv.moduleApkPath)
+                    Log.step("模块 APK：${apk.length()} 字节，mtime=${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date(apk.lastModified()))}")
+                }
+                Log.step("QQMusic version: $packageName@$hostVersionName($hostVersionCode) (${if (is64) "64" else "32"}bit)")
+                Log.step("SDK: ${Build.VERSION.RELEASE}(${Build.VERSION.SDK_INT}); Phone: ${Build.BRAND} ${Build.MODEL}")
+                Log.step("Config: ${sPrefs.all}")
+            }
+
+            val hookStart = SystemClock.elapsedRealtime()
+            StartupDiagnostics.measure("初始化", "定位和安装 Hook", logcat = true) { startHook(allHooks()) }
+            val hookTime = SystemClock.elapsedRealtime() - hookStart
+            Log.i("模块启动：准备 ${hookStart - moduleStart} ms，定位和安装 Hook $hookTime ms")
+            if (sPrefs.getBoolean("daily_sign_in", false)) {
+                handler.post(8000L) { mainScope.launch(Dispatchers.IO) { CoinCenterSignIn.run() } }
+            }
+        } else {
+            // 子进程：锁屏、eKey 和播放队列各自在宿主对应进程处理。
+            if (HookEnv.processName == "$TARGET_PACKAGE:QQPlayerService") {
+                AudioPreloadHook.hook()
+            }
+            try {
+                LockScreenHook.hookInChildProcess()
+            } catch (t: Throwable) {
+                Log.w("子进程装锁屏 hook 失败：${t.message}")
+            }
+            try {
+                EKeyHook.install()
+            } catch (t: Throwable) {
+                Log.w("子进程装 eKey 采集失败：${t.message}")
+            }
+        }
+    }
+
+    private fun startDiagnostics(application: Application, preferencesStarted: Long) {
+        if (!sPrefs.getBoolean(StartupDiagnostics.KEY, false)) return
+        val preferencesDuration = SystemClock.elapsedRealtime() - preferencesStarted
+        StartupDiagnostics.start(application)
+        StartupDiagnostics.event("生命周期", "LSPosed 加载模块", moduleLoadedAt)
+        if (packageLoadedAt != 0L) {
+            StartupDiagnostics.event("初始化", "LSPosed onPackageLoaded", packageLoadedAt, packageLoadedDuration)
+        }
+        StartupDiagnostics.event("初始化", "LSPosed onPackageReady", packageReadyAt, packageReadyDuration)
+        StartupDiagnostics.event("读取", "QMHelper 启动偏好", preferencesStarted, preferencesDuration)
     }
 
     /**
@@ -132,6 +165,7 @@ class XposedInit : XposedModule() {
                 val activity = param.thisObject as? android.app.Activity ?: return@hookAfter
                 if (activity.packageName != TARGET_PACKAGE) return@hookAfter
                 HookEnv.recordActivity(activity)
+                StartupDiagnostics.activityResumed(activity)
                 if (HookEnv.appContext != null && !HookEnv.processName.contains(":")) CoverSweeper.onHostResumed()
             }
         Log.step("已挂 Activity#onResume（用于定位模块设置面板的宿主窗口）")
@@ -186,7 +220,9 @@ class XposedInit : XposedModule() {
      * ```
      */
     private fun startHook(hooks: List<BaseHook>) {
-        val results = hooks.map { it.hook() }
+        val results = hooks.map { hook ->
+            StartupDiagnostics.measure("安装功能", hook.feature) { hook.hook() }
+        }
         HookReporter.remember(results)
 
         val ok = results.count { it.status == HookStatus.SUCCESS }

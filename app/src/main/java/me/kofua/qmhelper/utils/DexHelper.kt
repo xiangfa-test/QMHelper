@@ -49,9 +49,12 @@ import java.lang.reflect.Method
 class DexHelper(private val classLoader: ClassLoader) : AutoCloseable {
 
     private val bridge: DexKitBridge? = run {
-        if (!NativeLib.ensureLoaded()) return@run null
+        val loaded = StartupDiagnostics.measure("加载", "DexKit 原生库") { NativeLib.ensureLoaded() }
+        if (!loaded) return@run null
         try {
-            DexKitBridge.create(classLoader, true).also {
+            StartupDiagnostics.measure("加载", "DexKit 索引") {
+                DexKitBridge.create(classLoader, true)
+            }.also {
                 Log.d("DexKit 索引就绪（classloader=${classLoader.javaClass.name}）")
             }
         } catch (t: Throwable) {

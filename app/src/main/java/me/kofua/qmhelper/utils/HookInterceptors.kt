@@ -45,7 +45,7 @@ private fun Executable.installInterceptor(interceptor: XposedInterface.Hooker): 
     return runCatching {
         module.hook(this)
             .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-            .intercept(interceptor)
+            .intercept(StartupDiagnostics.wrapHook(this, interceptor))
             .also { HookReporter.noteInstalled() }
     }.onFailure {
         Log.e("安装 Hook 失败：${declaringClass.name}#$name")
