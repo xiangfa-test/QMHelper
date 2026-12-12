@@ -10,6 +10,8 @@
 
 正式版 1.5.0 在 QQ 音乐 Android 21.0.6.3 Beta（7803）上测试。模块包名为 `io.github.xiangfa_test.qmhelper`。升级旧包 `me.kofua.qmhelper` 时，请先关闭旧模块。
 
+[1.5.1 预览版](https://github.com/xiangfa-test/QMHelper/releases/tag/v1.5.1-preview) 使用正式包名和签名，可覆盖安装 1.5.0。新增播放页菜单逐项隐藏、搜索框提示文字清空和桌面小组件推荐弹窗过滤；「屏蔽第三方推广」参考 [Hookit](https://github.com/DreamFlyi/Hookit) 补充了 8 处广告入口。完整改动见[更新日志](docs/RELEASE-1.5.1-preview.zh-CN.md)。
+
 ## CI 测试包
 
 在 [GitHub Actions](https://github.com/xiangfa-test/QMHelper/actions/workflows/android.yml) 的 **Artifacts** 下载测试包（保留 14 天），解压后安装 APK。LSPosed 中只启用一个版本。
@@ -31,9 +33,7 @@
 
 ## 待办
 
-- [ ] 复测开屏运营推广、绿钻体验卡、金币签到和有声书购买提醒再次投放时的拦截。
-- [ ] 在 Android 12 和 arm64 真机上补测液态玻璃。
-- [ ] 补测 3D 播放样式中的音乐宠物场景。
+- [ ] 待添加「自动领取会员成长值」
 
 ## 反馈
 
