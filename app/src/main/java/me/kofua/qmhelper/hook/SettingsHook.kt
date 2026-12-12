@@ -20,7 +20,6 @@ import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.ClassLocator
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.host.HostFeatureHook
-import me.kofua.qmhelper.host.RobustReflection
 import me.kofua.qmhelper.utils.*
 
 /**
@@ -208,22 +207,30 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
             return 0
         }
 
-        fun injectDrawerEntry(target: Any?) {
+        val settingsField = host.locator.field(drawerClass, "settings") ?: return 0
+        fun injectDrawerEntry(target: Any?, notify: Boolean) {
             if (target == null || target.javaClass != drawerClass) return
-            runCatching { injectEntry(target) }
-                .onFailure { Log.e("设置入口：注入失败 ${it.message}"); Log.e(it) }
+            @Suppress("UNCHECKED_CAST")
+            try {
+                val settings = settingsField.get(target) as? MutableList<Any?> ?: return
+                if (injectEntry(settings) && notify) notifyDrawerChanged(target)
+            } catch (error: Exception) {
+                Log.e("设置入口：注入失败 ${error.message}")
+                Log.e(error)
+            }
         }
 
         var count = 0
-        if (drawerPack.refresh.name.isNotEmpty()) {
-            val drawerOwner = drawerClass
-            val refresh = host.methodOf(drawerOwner, drawerPack.refresh)
-            if (host.hookAfter(refresh) { param -> param.thisObject?.let(::injectDrawerEntry) }) count++
+        // The recycler reads this same list before rendering. It already knows when to refresh.
+        val updatesOnRead = host.hookAfter(drawerListTarget()) { call ->
+            injectDrawerEntry(call.thisObject, notify = false)
         }
-
-        // 首次读取有时早于刷新。共用方法的兜底也只处理「更多」包。
-        drawerListTarget()?.let { getSettings ->
-            if (host.hookAfter(getSettings) { param -> param.thisObject?.let(::injectDrawerEntry) }) count++
+        if (updatesOnRead) count++
+        if (drawerPack.refresh.name.isNotEmpty()) {
+            val refresh = host.methodOf(drawerClass, drawerPack.refresh)
+            if (host.hookAfter(refresh) { call ->
+                    injectDrawerEntry(call.thisObject, notify = !updatesOnRead)
+                }) count++
         }
         return count
     }
@@ -244,9 +251,9 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
 
     private fun drawerListTarget() = hookInfo.setting.baseSettingPack.clazz.name.ifEmpty {
         "com.tencent.qqmusic.fragment.morefeatures.settings.base.BaseSettingPackage"
-    }.from(classLoader)?.declaredMethods?.firstOrNull {
-        it.parameterTypes.isEmpty() && List::class.java.isAssignableFrom(it.returnType)
-    }
+    }.from(classLoader)?.declaredMethods?.filter {
+        it.parameterCount == 0 && List::class.java.isAssignableFrom(it.returnType)
+    }?.let { getters -> getters.firstOrNull { it.name == "getSettings" } ?: getters.singleOrNull() }
 
     private fun hideDrawerShortcuts(host: HostApi): Int {
         val hiddenTitles = purifyMoreItems.filter { it.startsWith("top:") }
@@ -272,17 +279,7 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
         ) 1 else 0
     }
 
-    private fun injectEntry(target: Any) {
-        // settings 字段通常声明在 BaseSettingPackage 上，必须沿继承链找（declaredFields 只看本类）
-        val settingsField = RobustReflection.fieldOrNull(target, "settings")
-            ?: run {
-                Log.step("设置入口：宿主包里没有 settings 字段")
-                return
-            }
-        @Suppress("UNCHECKED_CAST")
-        val settings = runCatching { settingsField.get(target) as? MutableList<Any?> }.getOrNull()
-            ?: return
-
+    private fun injectEntry(settings: MutableList<Any?>): Boolean {
         val entryTitle = string(R.string.app_name)
         val changed = settings.removeAll { entry ->
             val title = entry?.getObjectFieldOrNull("titleText") as? String
@@ -293,10 +290,7 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
             }
         }
         val exists = settings.any { it?.getObjectFieldOrNull("titleText") == entryTitle }
-        if (exists) {
-            if (changed) notifyDrawerChanged(target)
-            return
-        }
+        if (exists) return changed
 
         val entry = Setting.button(
             title = entryTitle,
@@ -304,13 +298,12 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
             rightDesc = null,
         ) { openModuleSettings() }.toHostSetting() ?: run {
             Log.w("设置入口：构造宿主 Setting 失败（builder 方法不可用）")
-            return
+            return changed
         }
 
-        val index = if (settings.isEmpty()) 0 else 1.coerceAtMost(settings.size)
-        settings.add(index, entry)
+        settings.add(minOf(1, settings.size), entry)
         Log.done("设置入口：已插入「$entryTitle」（当前 ${settings.size} 条）")
-        notifyDrawerChanged(target)
+        return true
     }
 
     private fun notifyDrawerChanged(target: Any) {
