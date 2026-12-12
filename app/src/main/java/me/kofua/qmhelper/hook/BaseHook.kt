@@ -8,7 +8,6 @@ interface BaseHook {
 
     /** 状态汇总里用的功能名。 */
     val feature: String
-        get() = this::class.java.simpleName
 
     /** 实际安装逻辑（定位宿主类/方法、装 hook）。 */
     fun install()
