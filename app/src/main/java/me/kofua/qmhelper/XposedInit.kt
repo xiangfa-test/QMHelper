@@ -6,8 +6,6 @@ import android.os.Build
 import android.os.SystemClock
 import androidx.annotation.RequiresApi
 import io.github.libxposed.api.XposedModule
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import io.github.libxposed.api.XposedModuleInterface.ModuleLoadedParam
 import io.github.libxposed.api.XposedModuleInterface.PackageLoadedParam
 import io.github.libxposed.api.XposedModuleInterface.PackageReadyParam
@@ -123,9 +121,7 @@ class XposedInit : XposedModule() {
             StartupDiagnostics.measure("初始化", "定位和安装 Hook", logcat = true) { startHook(allHooks()) }
             val hookTime = SystemClock.elapsedRealtime() - hookStart
             Log.i("模块启动：准备 ${hookStart - moduleStart} ms，定位和安装 Hook $hookTime ms")
-            if (sPrefs.getBoolean("daily_sign_in", false)) {
-                handler.post(8000L) { mainScope.launch(Dispatchers.IO) { CoinCenterSignIn.run() } }
-            }
+            DailySignIn.schedule()
         } else {
             // 子进程：锁屏、eKey 和播放队列各自在宿主对应进程处理。
             if (HookEnv.processName == "$TARGET_PACKAGE:QQPlayerService") {
@@ -171,7 +167,10 @@ class XposedInit : XposedModule() {
                 if (activity.packageName != TARGET_PACKAGE) return@hookAfter
                 HookEnv.recordActivity(activity)
                 StartupDiagnostics.activityResumed(activity)
-                if (HookEnv.appContext != null && !HookEnv.processName.contains(":")) CoverSweeper.onHostResumed()
+                if (HookEnv.appContext != null && !HookEnv.processName.contains(":")) {
+                    CoverSweeper.onHostResumed()
+                    DailySignIn.schedule()
+                }
             }
         Log.step("已挂 Activity#onResume（用于定位模块设置面板的宿主窗口）")
     }.onFailure { Log.w("挂 Activity#onResume 失败：${it.message}") }

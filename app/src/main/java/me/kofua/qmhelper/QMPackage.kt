@@ -9,6 +9,7 @@ import me.kofua.qmhelper.data.Class
 import me.kofua.qmhelper.data.HookInfo
 import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.data.LocatedHostMethod
+import me.kofua.qmhelper.hook.CoinCenterSignIn
 import me.kofua.qmhelper.hook.VipStationSignIn
 import me.kofua.qmhelper.host.HookInfoCache
 import me.kofua.qmhelper.host.HookInfoDiscovery
@@ -160,7 +161,7 @@ class QMPackage private constructor() {
 
     private fun needsSignInLocators(): Boolean {
         val prefs = sPrefs
-        return prefs.getBoolean("daily_sign_in", false) ||
+        return prefs.getBoolean(CoinCenterSignIn.PREF_ENABLED, false) ||
             prefs.getBoolean(VipStationSignIn.PREF_ENABLED, false)
     }
 

@@ -8,6 +8,7 @@ import me.kofua.qmhelper.BuildConfig
 import me.kofua.qmhelper.R
 import me.kofua.qmhelper.hook.AdPageHook
 import me.kofua.qmhelper.hook.AudioPreloadHook
+import me.kofua.qmhelper.hook.CoinCenterSignIn
 import me.kofua.qmhelper.hook.CoinSignInPopupHook
 import me.kofua.qmhelper.hook.CommonAdsHook
 import me.kofua.qmhelper.hook.FeatureAvailability
@@ -226,7 +227,7 @@ class SettingPack {
 
         add(Setting.category(R.string.prefs_category_main))
         add(restartSwitch("copy_enhance", R.string.prefs_copy_enhance_title, R.string.prefs_copy_enhance_summary))
-        add(Setting.switch("daily_sign_in", R.string.prefs_daily_sign_in_title, R.string.prefs_daily_sign_in_summary))
+        add(Setting.switch(CoinCenterSignIn.PREF_ENABLED, R.string.prefs_daily_sign_in_title, R.string.prefs_daily_sign_in_summary))
         add(switchWithNotice(
             VipStationSignIn.PREF_ENABLED,
             R.string.prefs_vip_station_sign_in_title,

@@ -85,8 +85,6 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
     // ------------------------------------------------------------------ 启动与签到
 
     private fun hookAppStarter(host: HostApi): Int {
-        VipStationSignIn.scheduleIfEnabled()
-
         var count = 0
         val appStarter = hookInfo.appStarterActivity.clazz.from(classLoader)
         val doOnCreate = host.methodOf(appStarter, hookInfo.appStarterActivity.doOnCreate)
