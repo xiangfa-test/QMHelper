@@ -404,7 +404,9 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
             belongsTo("business.playernew.view.") && signature("void", "int")
         })
         record(PLAYER_EARNING, anchor(EARNING) { signature("boolean", "int") })
-        val update = anchor(SKIN_UPDATE) { signature("void") && belongsTo("business.playernew.view.") }
+        val update = anchor(SKIN_UPDATE) {
+            belongsTo("business.playernew.view.") && (signature("void") || signature("void", "boolean"))
+        }
         if (update != null) {
             val bind = update.declaredClass?.methods?.unique { signature("void") && "onBind" in usingStrings }
             val shared = bind?.invokes.orEmpty().mapTo(mutableSetOf()) { it.descriptor }
