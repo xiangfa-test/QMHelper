@@ -63,7 +63,13 @@ final class Backdrop {
         boolean sawPage = false;
         if (drawChild != null) {
             try {
-                sawPage = drawRecorded(c, pager, drawChild, left, top, width, height);
+                if (pager.getClass().getName().endsWith(".StackLayout")
+                        && pager.getParent() instanceof ViewGroup && pager.getAnimation() == null) {
+                    drawRecordedStack(c, (ViewGroup) pager.getParent(), pager, drawChild, left, top, width, height);
+                    sawPage = true;
+                } else {
+                    sawPage = drawRecorded(c, pager, drawChild, left, top, width, height);
+                }
                 recorded = true;
             } catch (Throwable t) {
                 // Not retried: a reflective call that fails once will again.
@@ -76,6 +82,31 @@ final class Backdrop {
         }
         if (!sawPage) {
             drawPager(c, pager, left, top);
+        }
+    }
+
+    /**
+     * QQ Music's stack is a sibling of the dock. Replay its display list as a unit so
+     * its background, clipping and the current page transition come with the content.
+     */
+    private static void drawRecordedStack(Canvas canvas, ViewGroup containingView, ViewGroup stack,
+                                          Method drawChild, int left, int top, int width, int height)
+            throws ReflectiveOperationException {
+        ViewGeom.unscaledScreenPos(containingView, sPos);
+        int saved = canvas.save();
+        try {
+            canvas.clipRect(0, 0, width, height);
+            canvas.translate(sPos[0] - containingView.getScrollX() - left,
+                    sPos[1] - containingView.getScrollY() - top);
+            sArgs[0] = canvas;
+            sArgs[1] = stack;
+            sArgs[2] = containingView.getDrawingTime();
+            drawChild.invoke(containingView, sArgs);
+        } finally {
+            canvas.restoreToCount(saved);
+            sArgs[0] = null;
+            sArgs[1] = null;
+            sArgs[2] = null;
         }
     }
 

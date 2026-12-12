@@ -1,5 +1,9 @@
 package io.github.liuran001.mmliquidglass;
 
+import android.app.Activity;
+import android.content.Context;
+import android.content.ContextWrapper;
+import android.graphics.Color;
 import android.util.Log;
 import android.os.Build;
 import android.view.*;
@@ -20,6 +24,16 @@ public final class MusicNavigation {
 
     static int bottomNavigationClearance(int floatingBottom, int windowBottom, int systemInset, int gap) {
         return systemInset > 0 ? Math.max(0, floatingBottom - (windowBottom - systemInset - gap)) : 0;
+    }
+
+    private static Window activityWindow(Context context) {
+        while (context instanceof ContextWrapper) {
+            if (context instanceof Activity) return ((Activity) context).getWindow();
+            Context base = ((ContextWrapper) context).getBaseContext();
+            if (base == context) break;
+            context = base;
+        }
+        return null;
     }
 
     public static void refresh(ViewGroup bar) {
@@ -47,6 +61,7 @@ public final class MusicNavigation {
     private static final class Binding {
         final ViewGroup row; final LiquidGlassHostLayout host; final DropletPanel drop;
         private final ViewGroup pageStack;
+        private final Window window;
         private final Method topPage;
         private static final long PAGE_TRANSITION_MS = 200L;
         private static final PathInterpolator PAGE_TRANSITION =
@@ -68,6 +83,7 @@ public final class MusicNavigation {
         Binding(ViewGroup bar,ViewGroup dock,ViewGroup page) {
             row=bar; density=bar.getResources().getDisplayMetrics().density;
             pageStack=page;
+            window = activityWindow(bar.getContext());
             topPage=findStackTop(page);
             desktopPage=topPage == null ? null : findDesktopPage(page);
             host=new LiquidGlassHostLayout(bar.getContext(),page,bar);
@@ -82,6 +98,7 @@ public final class MusicNavigation {
                 }
 
                 @Override public void onTheme(boolean darkMode) {
+                    blendGestureArea(host.getRootWindowInsets());
                     glass.setTheme(darkMode);
                     drop.setTheme(darkMode);
                     if (miniPlate != null) miniPlate.setTheme(darkMode);
@@ -139,7 +156,26 @@ public final class MusicNavigation {
                     // measured height even when its parent has room below that edge.
                     FrameLayout outer=(FrameLayout)frame;
                     slot.removeView(host);
-                    FrameLayout pillSlot=new FrameLayout(bar.getContext());
+                    FrameLayout pillSlot=new FrameLayout(bar.getContext()) {
+                        final android.graphics.Paint shade = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                        final android.graphics.Path cutout = new android.graphics.Path();
+                        { shade.setColor(android.graphics.Color.BLACK);
+                          shade.setShadowLayer(8f*density, 0f, 1.5f*density, 0x16000000); }
+                        @Override protected void dispatchDraw(android.graphics.Canvas canvas) {
+                            if (!host.isDarkMode() && host.getVisibility()==View.VISIBLE && host.getHeight()>0) {
+                                int save=canvas.save();
+                                canvas.translate(host.getLeft(),host.getTop());
+                                canvas.concat(host.getMatrix());
+                                float w=host.getWidth(), h=host.getHeight(), r=h*.5f;
+                                cutout.rewind();
+                                cutout.addRoundRect(0,0,w,h,r,r,android.graphics.Path.Direction.CW);
+                                canvas.clipOutPath(cutout); // shadow outside only; keep the glass transparent
+                                canvas.drawRoundRect(0,0,w,h,r,r,shade);
+                                canvas.restoreToCount(save);
+                            }
+                            super.dispatchDraw(canvas);
+                        }
+                    };
                     pillSlot.setTag(this); pillSlot.setClipChildren(false); pillSlot.setClipToPadding(false);
                     // The pressed lens scales to 78/56 and the spring can overshoot.
                     // Give it a real drawing gutter; keep the native row at its resting size.
@@ -167,18 +203,18 @@ public final class MusicNavigation {
                 sync();
             });
             bar.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> sync());
-            if (outerDock != null) {
-                host.setOnApplyWindowInsetsListener((view, insets) -> {
-                    updateSystemBottomClearance(insets);
-                    return insets;
-                });
-                host.requestApplyInsets();
-            }
+            host.setOnApplyWindowInsetsListener((view, insets) -> {
+                blendGestureArea(insets);
+                updateSystemBottomClearance(insets);
+                return insets;
+            });
+            host.requestApplyInsets();
             host.attach();
             bar.post(this::sync);
         }
         private static final float MINI_CORNER_RADIUS_DP = 24f;
         private static final float MAX_COMPACT_HEIGHT_DP = 76f;
+        private static final float EXPANDED_ARTWORK_HEIGHT_DP = 112f;
         private static final float ARTWORK_SCALE = 0.86f;
 
         private FrameLayout outerDock;
@@ -189,12 +225,33 @@ public final class MusicNavigation {
         private final int[] dockPosition = new int[2];
         private final int[] windowPosition = new int[2];
         private LiquidGlassPanel miniPlate;
+        private MiniPlayerGlassTransition miniGlassTransition;
+        private ViewGroup activeMini;
+        private FrameLayout activeContainer;
+        private int activeSide, activeBottom;
+        private void updateAnimatedArtwork() {
+            if (activeMini != null && activeMini.isAttachedToWindow())
+                alignArtwork(activeMini, activeContainer, activeSide, activeBottom);
+        }
         private final int[] platePos = new int[2];
         private final int[] groupPos = new int[2];
-        private void alignArtwork(ViewGroup mini, boolean compact) {
-            miniPlate.getLocationInWindow(platePos);
-            float radius = miniPlate.getHeight() * 0.5f;
-            roundArtwork(mini, platePos[0] + radius, platePos[1] + radius, compact);
+        private void alignArtwork(ViewGroup mini, FrameLayout container, int sideInset, int bottomInset) {
+            container.getLocationInWindow(platePos);
+            platePos[0] += sideInset;
+            float height = container.getHeight() - bottomInset;
+            if (miniGlassTransition != null && miniGlassTransition.drawnHeight() > 0) {
+                float drawn = miniGlassTransition.drawnHeight();
+                platePos[1] += Math.round(height - drawn); // both rectangles share the bottom edge
+                height = drawn;
+            }
+            if (height <= 0f) return;
+            float compactHeight = Math.min(height, MAX_COMPACT_HEIGHT_DP * density);
+            float fraction = (EXPANDED_ARTWORK_HEIGHT_DP * density - height)
+                    / ((EXPANDED_ARTWORK_HEIGHT_DP - MAX_COMPACT_HEIGHT_DP) * density);
+            fraction = Math.max(0f, Math.min(1f, fraction));
+            float compactWeight = fraction * fraction * (3f - 2f * fraction);
+            roundArtwork(mini, mini, platePos[0] + compactHeight * 0.5f,
+                    platePos[1] + height * 0.5f, compactHeight, compactWeight);
         }
         private void separateMiniPlayer(ViewGroup dock, ViewGroup page){
             if (!dock.getClass().getName().endsWith(".ClipBottomConstraintLayout")) return;
@@ -215,9 +272,17 @@ public final class MusicNavigation {
             }
             if(mini==null)return;
             if(decoration!=null && decoration.getAlpha()!=0f)decoration.setAlpha(0f);
-            for(int j=0;j<container.getChildCount();j++){
-                View child=container.getChildAt(j);
-                if(child instanceof ViewGroup && !child.isClickable() && ((ViewGroup)child).getChildAt(0) instanceof android.widget.ImageView && ((ViewGroup)child).getChildAt(0).getClass().getName().endsWith(".MiniBarContentChangeImageView"))child.setAlpha(0f);
+            for (int index = 0; index < container.getChildCount(); index++) {
+                View child = container.getChildAt(index);
+                if (!(child instanceof ViewGroup)) continue;
+                View image = ((ViewGroup) child).getChildAt(0);
+                if (image instanceof ImageView
+                        && image.getClass().getName().endsWith(".MiniBarContentChangeImageView")) {
+                    // The expanded card's solid backing and the copied controls
+                    // share this wrapper. Keep both out of the glass rendering.
+                    if (child.getTransitionAlpha() != 0f) child.setTransitionAlpha(0f);
+                    break;
+                }
             }
             if (dock.getBackground() != null) dock.setBackground(null);
             if (container.getBackground() != null) container.setBackground(null);
@@ -228,44 +293,40 @@ public final class MusicNavigation {
                 bg.setAlpha(0f);
             }
             int side = Math.round(12 * density);
+            int bottom = Math.round(6 * density);
             FrameLayout.LayoutParams controls = mini.getLayoutParams() instanceof FrameLayout.LayoutParams
                     ? (FrameLayout.LayoutParams) mini.getLayoutParams() : null;
-            Object savedInset = mini.getTag(R.id.qm_glass_minibar_inset);
-            Integer expandedLeft = savedInset instanceof Integer ? (Integer) savedInset : null;
-            if (controls != null && expandedLeft == null) {
-                expandedLeft = controls.leftMargin + side;
-                controls.leftMargin = expandedLeft;
+            if (controls != null && mini.getTag(R.id.qm_glass_minibar_inset) == null) {
+                controls.leftMargin += side;
                 controls.rightMargin += side;
                 controls.bottomMargin += Math.round(3 * density);
-                mini.setTag(R.id.qm_glass_minibar_inset, expandedLeft);
+                mini.setTag(R.id.qm_glass_minibar_inset, Boolean.TRUE);
                 mini.setLayoutParams(controls);
             }
+            activeMini = mini; activeContainer = container; activeSide = side; activeBottom = bottom;
             if (miniPlate == null) {
                 miniPlate = new LiquidGlassPanel(mini.getContext(), page, density, host.isDarkMode(),
                         MINI_CORNER_RADIUS_DP);
                 miniPlate.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-                miniPlate.setTranslationZ(-density);
+                if (page.getParent() instanceof FrameLayout) {
+                    FrameLayout root = (FrameLayout) page.getParent();
+                    if (ViewGeom.positionIn(container, root, platePos)) {
+                        miniGlassTransition = new MiniPlayerGlassTransition(root, page, miniPlate, density, this::updateAnimatedArtwork);
+                    }
+                }
+                if (miniGlassTransition == null) miniPlate.setTranslationZ(-density);
             }
-            if (miniPlate.getParent() != container) {
+            if (miniGlassTransition != null) {
+                miniGlassTransition.bind(container, side, bottom);
+            } else if (miniPlate.getParent() != container) {
                 if (miniPlate.getParent() instanceof ViewGroup) {
                     ((ViewGroup) miniPlate.getParent()).removeView(miniPlate);
                 }
                 FrameLayout.LayoutParams plate = new FrameLayout.LayoutParams(-1, -1, Gravity.TOP);
-                plate.setMargins(side, 0, side, Math.round(6 * density));
+                plate.setMargins(side, 0, side, bottom);
                 container.addView(miniPlate, plate);
             }
-            if (miniPlate.getHeight() == 0) return;
-            boolean compact = miniPlate.getHeight() <= MAX_COMPACT_HEIGHT_DP * density;
-            if (controls != null && expandedLeft != null) {
-                // The native left inset clips the cover when it moves toward the glass edge.
-                int left = compact ? side : expandedLeft;
-                if (controls.leftMargin != left) {
-                    controls.leftMargin = left;
-                    mini.setLayoutParams(controls);
-                    return;
-                }
-            }
-            alignArtwork(mini, compact);
+            alignArtwork(mini, container, side, bottom);
         }
 
         private View roundedProgress;
@@ -295,20 +356,26 @@ public final class MusicNavigation {
                 int left = (view.getWidth() - size) / 2;
                 int top = (view.getHeight() - size) / 2;
                 Object tag = view.getTag(R.id.qm_glass_artwork_radius);
-                float radius = tag instanceof Float ? Math.min(size * 0.5f, (Float) tag) : size * 0.5f;
+                float radius = tag instanceof Float ? Math.min(size * 0.5f, (Float) tag) : 0f;
                 outline.setRoundRect(left, top, left + size, top + size, radius);
             }
         };
 
-        private float artworkRadius(int size, boolean compact) {
-            if (!compact) return size * 0.5f;
+        private float artworkRadius(int size, float compactHeight, float compactWeight) {
+            // Start with the expanded artwork's square silhouette; a half-size
+            // radius here introduces a circular intermediate before the compact card.
+            float expandedRadius = 0f;
+            if (compactWeight == 0f) return expandedRadius;
             // Use concentric corners: the inner radius is the panel's radius
             // less the physical inset, converted back to the artwork's scale.
-            float inset = Math.max(0f, (miniPlate.getHeight() - size * ARTWORK_SCALE) * 0.5f);
-            float radius = (miniPlate.getCornerRadius() - inset) / ARTWORK_SCALE;
-            return Math.max(0f, Math.min(size * 0.5f, radius));
+            float inset = Math.max(0f, (compactHeight - size * ARTWORK_SCALE) * 0.5f);
+            float compactRadius = (Math.min(MINI_CORNER_RADIUS_DP * density, compactHeight * 0.5f) - inset)
+                    / ARTWORK_SCALE;
+            compactRadius = Math.max(0f, Math.min(size * 0.5f, compactRadius));
+            return expandedRadius + (compactRadius - expandedRadius) * compactWeight;
         }
-        private void roundArtwork(ViewGroup group, float centerX, float centerY, boolean compact) {
+        private void roundArtwork(ViewGroup mini, ViewGroup group, float centerX, float centerY,
+                                  float compactHeight, float compactWeight) {
             // The native circular progress view identifies the cover stack.
             for (int index = 0; index < group.getChildCount(); index++) {
                 View progress = group.getChildAt(index);
@@ -316,7 +383,7 @@ public final class MusicNavigation {
                         || progress.getWidth() <= 0) continue;
                 group.getLocationInWindow(groupPos);
                 int progressSize = Math.min(progress.getWidth(), progress.getHeight());
-                roundProgress(progress, progressSize, artworkRadius(progressSize, compact));
+                roundProgress(progress, progressSize, artworkRadius(progressSize, compactHeight, compactWeight));
                 float nativeX = progress.getLeft() + progress.getWidth() * 0.5f;
                 float nativeY = progress.getTop() + progress.getHeight() * 0.5f;
                 float targetX = centerX - groupPos[0] + group.getScrollX();
@@ -329,16 +396,22 @@ public final class MusicNavigation {
                             && Math.abs(middleX - nativeX) <= 7 * density
                             && Math.abs(middleY - nativeY) <= 12 * density);
                     if (artwork) {
-                        layer.setTranslationY(targetY - middleY);
-                        applyCompactOffset(layer, compact ? targetX - middleX : 0f, 0f);
+                        applyCompactOffset(layer, (targetX - middleX) * compactWeight,
+                                (targetY - middleY) * compactWeight);
                         int size = Math.min(layer.getWidth(), layer.getHeight());
-                        float radius = artworkRadius(size, compact);
+                        float radius = artworkRadius(size, compactHeight, compactWeight);
                         Object oldRadius = layer.getTag(R.id.qm_glass_artwork_radius);
                         if (!(oldRadius instanceof Float) || ((Float) oldRadius).floatValue() != radius) {
                             layer.setTag(R.id.qm_glass_artwork_radius, radius);
                             layer.invalidateOutline();
                         }
                         if (layer.getOutlineProvider() != COVER_OUTLINE) {
+                            // The compact cover can extend left of the expanded layout's content inset.
+                            for (ViewGroup ancestor = group; ; ancestor = (ViewGroup) ancestor.getParent()) {
+                                ancestor.setClipChildren(false);
+                                ancestor.setClipToPadding(false);
+                                if (ancestor == mini) break;
+                            }
                             layer.setOutlineProvider(COVER_OUTLINE);
                             layer.setClipToOutline(true);
                             layer.setScaleX(ARTWORK_SCALE);
@@ -350,8 +423,8 @@ public final class MusicNavigation {
                                 && Math.abs(middleY - nativeY) <= 6 * density
                                 && layer.getHeight() <= 36 * density;
                         if (title || action) {
-                            applyCompactOffset(layer, compact && title ? targetX - nativeX : 0f,
-                                    compact ? targetY - middleY : 0f);
+                            applyCompactOffset(layer, title ? (targetX - nativeX) * compactWeight : 0f,
+                                    (targetY - middleY) * compactWeight);
                         }
                     }
                 }
@@ -360,7 +433,7 @@ public final class MusicNavigation {
             for (int index = 0; index < group.getChildCount(); index++) {
                 View child = group.getChildAt(index);
                 if (child instanceof ViewGroup) {
-                    roundArtwork((ViewGroup) child, centerX, centerY, compact);
+                    roundArtwork(mini, (ViewGroup) child, centerX, centerY, compactHeight, compactWeight);
                 }
             }
         }
@@ -440,6 +513,18 @@ public final class MusicNavigation {
             navigationContainer.setImportantForAccessibility(enabled
                     ? View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
                     : View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        }
+
+        @SuppressWarnings("deprecation")
+        private void blendGestureArea(WindowInsets insets) {
+            if (window == null || insets == null || insets.isVisible(WindowInsets.Type.ime())) return;
+            boolean gestureBar = insets.getInsets(WindowInsets.Type.navigationBars()).bottom > 0
+                    && insets.getInsets(WindowInsets.Type.tappableElement()).bottom == 0;
+            // The host's page stack already fills the window. Let it show through
+            // the gesture bar while keeping the host's status bar and button navigation.
+            if (gestureBar && window.getNavigationBarColor() != Color.TRANSPARENT) {
+                window.setNavigationBarColor(Color.TRANSPARENT);
+            }
         }
 
         private void updateSystemBottomClearance(WindowInsets insets) {
@@ -584,6 +669,7 @@ public final class MusicNavigation {
             boolean show = isDesktopOnTop();
             int width = updateNavigationWidth();
             animateNavigation(show);
+            blendGestureArea(host.getRootWindowInsets());
             if (!show) return;
             updateSystemBottomClearance(host.getRootWindowInsets());
             if (host.getWidth() != width || host.getHeight() <= 0) return;

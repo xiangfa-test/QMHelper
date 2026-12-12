@@ -241,6 +241,10 @@ final class LiquidGlassPanel extends View {
         invalidate();
     }
 
+    boolean usesLightTheme() { return !mNight; }
+
+    float surfaceCornerRadius() { return cornerRadius(getWidth(), getHeight()); }
+
     boolean hasLens() {
         return mLens != null;
     }
@@ -345,10 +349,6 @@ final class LiquidGlassPanel extends View {
         }
         ViewGeom.unscaledScreenPos(this, mSelf);
         drawPanel(canvas, w, h, cornerRadius(w, h), mEmbeddedNode, mSelf, 1f);
-    }
-
-    float getCornerRadius() {
-        return cornerRadius(getWidth(), getHeight());
     }
 
     private float cornerRadius(int w, int h) {
