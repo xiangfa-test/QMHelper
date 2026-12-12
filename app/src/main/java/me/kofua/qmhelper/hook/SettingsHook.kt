@@ -53,9 +53,10 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
     private const val CLS_TOP_ENTRANCE = "com.tencent.qqmusic.fragment.morefeatures.ui.TopEntranceView"
 
     private val purifyRedDots by lazy { sPrefs.getBoolean("purify_red_dots", false) }
-    private val purifyMoreItems by lazy {
-        sPrefs.getStringSet("purify_more_items", null) ?: MORE_PAGE_DEFAULT_HIDDEN
-    }
+    internal const val PREF_MORE_ITEMS = "purify_more_items"
+    private val drawerPreferences by lazy { sPrefs }
+    private val purifyMoreItems: Set<String>
+        get() = drawerPreferences.getStringSet(PREF_MORE_ITEMS, null) ?: MORE_PAGE_DEFAULT_HIDDEN
     private val settingPack = SettingPack()
 
     private val settingViewTextFields by lazy {
@@ -64,7 +65,9 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
             .onEach { it.isAccessible = true }
     }
 
-    private val drawerTitleField by lazy { qmPackage.settingClass?.findFieldOrNull("titleText") }
+    private val drawerTitleField by lazy {
+        qmPackage.settingClass?.findFieldOrNull(hookInfo.setting.title.name.ifEmpty { "titleText" })
+    }
 
     override fun install(host: HostApi): AdapterResult {
         var installed = 0
@@ -224,6 +227,17 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
         }
 
         val settingsField = host.locator.field(drawerClass, "settings") ?: return 0
+        val entryTitle = string(R.string.app_name)
+        val cache = MoreDrawerCache(entryTitle, ::drawerTitleOf) {
+            Setting.button(
+                title = entryTitle,
+                summary = string(R.string.module_entry_summary),
+                rightDesc = null,
+            ) { openModuleSettings() }.toHostSetting().also {
+                if (it == null) Log.w("设置入口：构造宿主 Setting 失败（builder 方法不可用）")
+            }
+        }
+
         fun injectDrawerEntry(target: Any?, notify: Boolean) {
             if (target == null || target.javaClass != drawerClass) return
             @Suppress("UNCHECKED_CAST")
@@ -231,11 +245,13 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
                 val settings = settingsField.get(target) as? MutableList<Any?> ?: return
                 val recording = ModuleDiagnostics.isRecording()
                 val started = if (recording) SystemClock.elapsedRealtimeNanos() else 0L
-                val changed = injectEntry(settings)
-                if (changed && notify) notifyDrawerChanged(target)
+                val update = cache.apply(settings, purifyMoreItems)
+                if (update.addedEntry) Log.done("设置入口：已插入「$entryTitle」（当前 ${settings.size} 条）")
+                if (update.changed && notify) notifyDrawerChanged(target)
                 if (recording) {
                     val elapsedUs = (SystemClock.elapsedRealtimeNanos() - started) / 1_000L
-                    ModuleDiagnostics.event("moreSettings", "rows=${settings.size} changed=$changed durationUs=$elapsedUs")
+                    ModuleDiagnostics.event("moreSettings", "rows=${settings.size} changed=${update.changed}" +
+                        " cacheHit=${update.cacheHit} durationUs=$elapsedUs")
                 }
             } catch (error: Exception) {
                 Log.e("设置入口：注入失败 ${error.message}")
@@ -279,17 +295,15 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
     }?.let { getters -> getters.firstOrNull { it.name == "getSettings" } ?: getters.singleOrNull() }
 
     private fun hideDrawerShortcuts(host: HostApi): Int {
-        val hiddenTitles = purifyMoreItems.filter { it.startsWith("top:") }
-            .map { it.removePrefix("top:") }.toSet()
-        if (hiddenTitles.isEmpty()) return 0
-
         val hiddenViews = java.util.WeakHashMap<View, Int>()
         val setData = drawerShortcutTarget(host) ?: return 0
         return if (host.hookBefore(setData) { param ->
                 val view = param.thisObject as? View ?: return@hookBefore
                 val entries = param.args.getOrNull(0) as? List<*> ?: return@hookBefore
+                val hidden = purifyMoreItems
                 val visible = entries.filterNot { entry ->
-                    entry?.getObjectFieldOrNull("title") as? String in hiddenTitles
+                    val title = entry?.getObjectFieldOrNull("title") as? String
+                    title != null && "top:$title" in hidden
                 }
                 if (visible.size != entries.size) param.args[0] = visible
                 if (entries.isNotEmpty() && visible.isEmpty()) {
@@ -302,40 +316,13 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
         ) 1 else 0
     }
 
-    private fun injectEntry(settings: MutableList<Any?>): Boolean {
-        val entryTitle = string(R.string.app_name)
+    private fun drawerTitleOf(entry: Any?): String? {
         val titleField = drawerTitleField
-        var exists = false
-        val changed = settings.removeAll { entry ->
-            val title = if (entry != null && titleField?.declaringClass?.isInstance(entry) == true) {
-                titleField.get(entry) as? String
-            } else {
-                entry?.getObjectFieldOrNull("titleText") as? String
-            }
-            when (title) {
-                entryTitle -> {
-                    exists = true
-                    false
-                }
-                "未成年模式", "未成年人模式" -> "青少年模式" in purifyMoreItems
-                "铃声专区" -> "百变彩铃" in purifyMoreItems
-                else -> title in purifyMoreItems
-            }
+        return if (entry != null && titleField?.declaringClass?.isInstance(entry) == true) {
+            titleField.get(entry) as? String
+        } else {
+            entry?.getObjectFieldOrNull("titleText") as? String
         }
-        if (exists) return changed
-
-        val entry = Setting.button(
-            title = entryTitle,
-            summary = string(R.string.module_entry_summary),
-            rightDesc = null,
-        ) { openModuleSettings() }.toHostSetting() ?: run {
-            Log.w("设置入口：构造宿主 Setting 失败（builder 方法不可用）")
-            return changed
-        }
-
-        settings.add(minOf(1, settings.size), entry)
-        Log.done("设置入口：已插入「$entryTitle」（当前 ${settings.size} 条）")
-        return true
     }
 
     private fun notifyDrawerChanged(target: Any) {
@@ -346,11 +333,12 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
     }
 
     private fun hookKolEntry(host: HostApi): Int {
-        if (!purifyMoreItems.contains("创作者中心")) return 0
         val pack = hookInfo.setting.drawerSettingPack
         if (pack.initKolEnter.name.isEmpty()) return 0
         val owner = pack.clazz.from(classLoader)
-        return if (host.replace(host.methodOf(owner, pack.initKolEnter)) { null }) 1 else 0
+        return if (host.hookBefore(host.methodOf(owner, pack.initKolEnter)) { call ->
+                if ("创作者中心" in purifyMoreItems) call.result = null
+            }) 1 else 0
     }
 
     // ------------------------------------------------------------------ 红点

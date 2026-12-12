@@ -103,6 +103,7 @@
     <string name="prefs_category_search_comments">搜索与评论</string>
     <string name="prefs_category_player">播放页</string>
     <string name="prefs_restart_required">已保存，重启 QQ 音乐后生效</string>
+    <string name="prefs_more_reopen_required">已保存，重新打开「更多」后生效</string>
     <string name="prefs_purify_search_timing">重新打开搜索页后生效。「首页」和「我的」页的元宝入口需要重启 QQ 音乐。</string>
     <string name="prefs_category_about">关于</string>
     <string name="prefs_version_title">版本</string>

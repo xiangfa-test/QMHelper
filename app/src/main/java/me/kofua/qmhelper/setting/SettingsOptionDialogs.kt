@@ -34,12 +34,12 @@ internal class SettingsOptionDialogs(private val activityProvider: () -> Activit
 
     fun onPurifyMorePageClicked() {
         val checkedItemIds =
-            sPrefs.getStringSet("purify_more_items", null) ?: SettingsHook.MORE_PAGE_DEFAULT_HIDDEN
+            sPrefs.getStringSet(SettingsHook.PREF_MORE_ITEMS, null) ?: SettingsHook.MORE_PAGE_DEFAULT_HIDDEN
         val items = stringArray(R.array.more_items_entries)
         val itemIds = stringArray(R.array.more_items_values)
         showMultiChoiceDialog(items, itemIds, checkedItemIds, SettingCompatibility::more) {
-            sPrefs.edit { putStringSet("purify_more_items", it) }
-            BannerTips.success(R.string.prefs_restart_required)
+            sPrefs.edit { putStringSet(SettingsHook.PREF_MORE_ITEMS, it) }
+            BannerTips.success(R.string.prefs_more_reopen_required)
         }
     }
 
