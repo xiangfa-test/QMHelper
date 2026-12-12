@@ -86,6 +86,7 @@ public final class MusicNavigation {
         private final View desktopPage;
         private final View navigationContainer;
         private final FrameLayout dockSlot;
+        private final LiquidGlassPanel navigationGlass;
         private final int nativeSlotHeight;
         private final int paddedSlotHeight;
         private boolean navigationVisible;
@@ -108,19 +109,19 @@ public final class MusicNavigation {
                 inspector = new BottomNavigationInspector();
                 inspector.tabs(bar, "nativeTabs");
             }
-            LiquidGlassPanel glass=new LiquidGlassPanel(bar.getContext(),page,density,dark);
+            navigationGlass = new LiquidGlassPanel(bar.getContext(), page, density, dark);
             drop=new DropletPanel(bar.getContext(),page,bar,density,dark);
-            drag=new DropletDragController(drop,bar,density,dark); drag.setPill(glass); drag.setHost(host); drop.setPill(glass);
+            drag=new DropletDragController(drop,bar,density,dark); drag.setPill(navigationGlass); drag.setHost(host); drop.setPill(navigationGlass);
             host.setDragHandler(drag); host.setClipChildren(false); host.setClipToPadding(false);
             host.setGlassTuner(new LiquidGlassHostLayout.GlassTuner() {
                 @Override public void onSize(int w, int h, float radius) {
-                    glass.invalidate();
+                    navigationGlass.invalidate();
                 }
 
                 @Override public void onTheme(boolean darkMode) {
                     ModuleDiagnostics.changed("theme", darkMode ? "dark" : "light");
                     blendGestureArea(host.getRootWindowInsets());
-                    glass.setTheme(darkMode);
+                    navigationGlass.setTheme(darkMode);
                     drop.setTheme(darkMode);
                     if (miniPlate != null) miniPlate.setTheme(darkMode);
                 }
@@ -131,7 +132,7 @@ public final class MusicNavigation {
                         if (ModuleDiagnostics.isRecording()) {
                             if (inspector == null) inspector = new BottomNavigationInspector();
                             inspector.sample(row, host, dock, outerDock, navigationContainer, drop,
-                                    index, host.isDarkMode(), glass.hasLens());
+                                    index, host.isDarkMode(), navigationGlass.hasLens());
                         }
                     }
                 }
@@ -162,7 +163,7 @@ public final class MusicNavigation {
             // Fill the native row rather than extending below the clipped dock.
             FrameLayout.LayoutParams pillParams=new FrameLayout.LayoutParams(Math.max(1,width),Math.max(1,height),Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
             slot.addView(host,pillParams);
-            host.addView(glass,new FrameLayout.LayoutParams(-1,-1));
+            host.addView(navigationGlass,new FrameLayout.LayoutParams(-1,-1));
             bar.setBackground(null); host.addView(bar,new FrameLayout.LayoutParams(-1,-1));
             host.addView(drop,new FrameLayout.LayoutParams(1,1,Gravity.TOP|Gravity.LEFT)); drop.setVisibility(View.INVISIBLE);
             View container = slot;
@@ -620,6 +621,8 @@ public final class MusicNavigation {
             navigationVisible = show;
             ModuleDiagnostics.event("page", show ? "show navigation" : "hide navigation");
             setNavigationInteractive(show);
+            // The outgoing tabs can slide with the previous backdrop while the new page lays out.
+            navigationGlass.setBackdropUpdatesPaused(!show);
             updateDockClearance(show);
 
             float offset = 24f * density;

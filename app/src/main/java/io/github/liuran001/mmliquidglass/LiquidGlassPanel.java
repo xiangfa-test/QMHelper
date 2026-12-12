@@ -129,6 +129,7 @@ final class LiquidGlassPanel extends View {
     private float mCapturedScale;
     private boolean mCaptured;
     private boolean mRecapturedLastFrame;
+    private boolean mBackdropUpdatesPaused;
     private RuntimeShader mLens;
     private RenderEffect mChain;
     private int mChainW;
@@ -241,6 +242,15 @@ final class LiquidGlassPanel extends View {
         invalidate();
     }
 
+    void setBackdropUpdatesPaused(boolean paused) {
+        if (mBackdropUpdatesPaused == paused) return;
+        mBackdropUpdatesPaused = paused;
+        if (!paused) {
+            mCaptured = false;
+            invalidate();
+        }
+    }
+
     boolean usesLightTheme() { return !mNight; }
 
     float surfaceCornerRadius() { return cornerRadius(getWidth(), getHeight()); }
@@ -322,6 +332,7 @@ final class LiquidGlassPanel extends View {
      * changing on every frame.
      */
     private boolean backdropStale() {
+        if (mBackdropUpdatesPaused) return false;
         ViewGroup pager = mBackdropRef.get();
         if (!mSupported || pager == null || getWidth() <= 0 || getHeight() <= 0
                 || !isShown() || getAlpha() == 0f || !pager.isShown()) {
@@ -421,20 +432,23 @@ final class LiquidGlassPanel extends View {
 
         int nw = w + mPad * 2;
         int nh = h + mPad * 2;
-        node.setPosition(0, 0, nw, nh);
+        if (!mBackdropUpdatesPaused || !node.hasDisplayList()
+                || node.getWidth() != nw || node.getHeight() != nh) {
+            node.setPosition(0, 0, nw, nh);
 
-        RecordingCanvas rc = node.beginRecording(nw, nh);
-        try {
-            // Undo the scale this view is drawn at — its own and every ancestor's
-            // — or the sampled backdrop comes out stretched instead of revealing
-            // more of what sits behind.
-            if (Math.abs(captureScale - 1f) > 0.001f) {
-                rc.scale(1f / captureScale, 1f / captureScale,
-                        nw * 0.5f, nh * 0.5f);
+            RecordingCanvas rc = node.beginRecording(nw, nh);
+            try {
+                // Undo the scale this view is drawn at — its own and every ancestor's
+                // — or the sampled backdrop comes out stretched instead of revealing
+                // more of what sits behind.
+                if (Math.abs(captureScale - 1f) > 0.001f) {
+                    rc.scale(1f / captureScale, 1f / captureScale,
+                            nw * 0.5f, nh * 0.5f);
+                }
+                Backdrop.draw(rc, pager, mNight, self[0] - mPad, self[1] - mPad, nw, nh);
+            } finally {
+                node.endRecording();
             }
-            Backdrop.draw(rc, pager, mNight, self[0] - mPad, self[1] - mPad, nw, nh);
-        } finally {
-            node.endRecording();
         }
 
         // Every uniform here is a function of the pill's size, so the whole

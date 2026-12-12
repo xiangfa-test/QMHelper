@@ -2,6 +2,8 @@ package me.kofua.qmhelper.hook
 
 import android.app.Activity
 import android.content.Intent
+import android.os.Build
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.widget.RelativeLayout
@@ -56,12 +58,13 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
     }
     private val settingPack = SettingPack()
 
-    /** 面板里要用的开关，缓存一下避免每次渲染都读盘。 */
     private val settingViewTextFields by lazy {
         hookInfo.settingView.clazz.from(classLoader)
-            ?.declaredFields?.filter { it.type == TextView::class.java }
-            ?.map { it.name } ?: listOf()
+            ?.declaredFields.orEmpty().filter { it.type == TextView::class.java }
+            .onEach { it.isAccessible = true }
     }
+
+    private val drawerTitleField by lazy { qmPackage.settingClass?.findFieldOrNull("titleText") }
 
     override fun install(host: HostApi): AdapterResult {
         var installed = 0
@@ -184,17 +187,30 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
 
     private fun decorateSettingRow(viewGroup: ViewGroup?) {
         if (viewGroup == null) return
-        settingViewTextFields.forEach { name ->
-            (viewGroup.getObjectFieldOrNull(name) as? TextView)?.isSingleLine = false
+        settingViewTextFields.forEach { field ->
+            val text = runCatchingOrNull { field.get(viewGroup) as? TextView } ?: return@forEach
+            if (Build.VERSION.SDK_INT < 29 || text.isSingleLine || text.maxLines != Int.MAX_VALUE ||
+                text.isHorizontallyScrollable || text.transformationMethod != null
+            ) {
+                text.isSingleLine = false
+            }
         }
         val typeField = hookInfo.setting.type
         if (typeField.name.isEmpty()) return
         runCatchingOrNull {
             if (viewGroup.getIntField(typeField.name) == Setting.Type.DIVIDER.key) return
-            (viewGroup.layoutParams as? RelativeLayout.LayoutParams)?.apply {
-                height = RelativeLayout.LayoutParams.WRAP_CONTENT
-            }?.let { viewGroup.layoutParams = it }
-            if (viewGroup.minimumHeight == 50.dp) viewGroup.setPadding(0, 6.dp, 0, 6.dp)
+            val params = viewGroup.layoutParams as? RelativeLayout.LayoutParams
+            if (params != null && params.height != RelativeLayout.LayoutParams.WRAP_CONTENT) {
+                params.height = RelativeLayout.LayoutParams.WRAP_CONTENT
+                viewGroup.layoutParams = params
+            }
+            val padding = 6.dp
+            if (viewGroup.minimumHeight == 50.dp && (viewGroup.paddingLeft != 0 ||
+                    viewGroup.paddingTop != padding || viewGroup.paddingRight != 0 ||
+                    viewGroup.paddingBottom != padding)
+            ) {
+                viewGroup.setPadding(0, padding, 0, padding)
+            }
         }
     }
 
@@ -213,7 +229,14 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
             @Suppress("UNCHECKED_CAST")
             try {
                 val settings = settingsField.get(target) as? MutableList<Any?> ?: return
-                if (injectEntry(settings) && notify) notifyDrawerChanged(target)
+                val recording = ModuleDiagnostics.isRecording()
+                val started = if (recording) SystemClock.elapsedRealtimeNanos() else 0L
+                val changed = injectEntry(settings)
+                if (changed && notify) notifyDrawerChanged(target)
+                if (recording) {
+                    val elapsedUs = (SystemClock.elapsedRealtimeNanos() - started) / 1_000L
+                    ModuleDiagnostics.event("moreSettings", "rows=${settings.size} changed=$changed durationUs=$elapsedUs")
+                }
             } catch (error: Exception) {
                 Log.e("设置入口：注入失败 ${error.message}")
                 Log.e(error)
@@ -281,15 +304,24 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
 
     private fun injectEntry(settings: MutableList<Any?>): Boolean {
         val entryTitle = string(R.string.app_name)
+        val titleField = drawerTitleField
+        var exists = false
         val changed = settings.removeAll { entry ->
-            val title = entry?.getObjectFieldOrNull("titleText") as? String
-            title != entryTitle && when (title) {
+            val title = if (entry != null && titleField?.declaringClass?.isInstance(entry) == true) {
+                titleField.get(entry) as? String
+            } else {
+                entry?.getObjectFieldOrNull("titleText") as? String
+            }
+            when (title) {
+                entryTitle -> {
+                    exists = true
+                    false
+                }
                 "未成年模式", "未成年人模式" -> "青少年模式" in purifyMoreItems
                 "铃声专区" -> "百变彩铃" in purifyMoreItems
                 else -> title in purifyMoreItems
             }
         }
-        val exists = settings.any { it?.getObjectFieldOrNull("titleText") == entryTitle }
         if (exists) return changed
 
         val entry = Setting.button(
