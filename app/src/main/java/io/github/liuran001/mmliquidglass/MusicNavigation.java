@@ -652,19 +652,26 @@ public final class MusicNavigation {
                 if (!(view instanceof ViewGroup) || view.getVisibility() != View.VISIBLE) continue;
                 ViewGroup tab = (ViewGroup) view;
                 View icon = null;
+                View themedIcon = null;
                 View label = null;
                 for (int index = 0; index < tab.getChildCount(); index++) {
                     View child = tab.getChildAt(index);
-                    if (child.getVisibility() == View.GONE || child.getHeight() <= 0) continue;
+                    if (child.getVisibility() != View.VISIBLE || child.getHeight() <= 0) continue;
+                    if (child.getClass().getName().endsWith(".BottomNavigateBackView")) themedIcon = child;
                     if (icon == null && child instanceof ImageView) icon = child;
                     if (label == null && child instanceof TextView) label = child;
+                }
+                float tabTop = rowTop + tab.getTop() + tab.getTranslationY();
+                if (themedIcon == null && icon != null && icon.getWidth() > 44 * density) themedIcon = icon;
+                if (themedIcon != null) {
+                    fitThemedIcon(tab, themedIcon, label, tabTop);
+                    continue;
                 }
                 if (icon == null || label == null) continue;
 
                 float gap = Math.round(4 * density);
                 float contentHeight = icon.getHeight() + gap + label.getHeight();
                 if (contentHeight > host.getHeight()) continue;
-                float tabTop = rowTop + tab.getTop() + tab.getTranslationY();
                 float iconTop = (host.getHeight() - contentHeight) * 0.5f - tabTop;
                 // Keep the two slots independent: the host can re-lay out only
                 // the selected label before its selection animation has ended.
@@ -679,6 +686,23 @@ public final class MusicNavigation {
                     }
                 }
             }
+        }
+
+        private void fitThemedIcon(ViewGroup tab, View icon, View label, float tabTop) {
+            float inset = Math.round(4 * density);
+            float labelSpace = label == null ? 0f : label.getHeight() + inset;
+            float height = host.getHeight() - 2 * inset - labelSpace;
+            float width = tab.getWidth() - 2 * inset;
+            if (height <= 0 || width <= 0 || icon.getWidth() <= 0) return;
+            float scale = Math.min(1f, Math.min(width / icon.getWidth(), height / icon.getHeight()));
+            float iconHeight = scale * icon.getHeight();
+            float iconTop = (host.getHeight() - iconHeight - labelSpace) * 0.5f - tabTop;
+            icon.setPivotX(icon.getWidth() * 0.5f);
+            icon.setPivotY(0f);
+            icon.setScaleX(scale);
+            icon.setScaleY(scale);
+            icon.setTranslationY(iconTop - icon.getTop());
+            if (label != null) label.setTranslationY(iconTop + iconHeight + inset - label.getTop());
         }
 
         private int navigationWidth(int available) {

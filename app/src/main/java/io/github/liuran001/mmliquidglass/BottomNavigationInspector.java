@@ -15,7 +15,7 @@ import me.kofua.qmhelper.utils.ModuleDiagnostics;
 final class BottomNavigationInspector {
     private static final long SAMPLE_INTERVAL_MS = 250;
     private static final int MAX_TAB_CHILDREN = 12;
-    private static final int MAX_NESTED_CHILDREN = 7;
+    private static final int MAX_NESTED_CHILDREN = 16;
     private long session;
     private long nextSample;
     private final int[] position = new int[2];
