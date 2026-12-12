@@ -6,7 +6,7 @@
 - 搜索净化新增「清空搜索框提示文字」。
 - 「屏蔽第三方推广」新增桌面小组件推荐弹窗过滤，仍可手动添加组件。
 
-## Hookit 适配
+## 合并 Hookit
 
 「屏蔽第三方推广」参考 [Hookit](https://github.com/DreamFlyi/Hookit) 新适配 8 处：
 
