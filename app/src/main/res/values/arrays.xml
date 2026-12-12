@@ -72,6 +72,7 @@
 
     <array name="purify_search_entries">
         <item>滚动热词</item>
+        <item>清空搜索框提示文字</item>
         <item>搜索页推广</item>
         <item>搜索页推荐热词</item>
         <item>搜索页热词分类列表</item>
@@ -80,6 +81,7 @@
     </array>
     <array name="purify_search_values" translatable="false">
         <item>scroll</item>
+        <item>blank_hint</item>
         <item>ads</item>
         <item>rcmd</item>
         <item>rcmd-list</item>

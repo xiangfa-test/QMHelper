@@ -107,12 +107,14 @@ internal object SettingCompatibility {
     fun search(value: String) = when (value) {
         "scroll" -> cgi() || any(SEARCH_HINT) || host.method(QmLocators.searchAnimatedHint) != null ||
             host.method(QmLocators.searchInitialData) != null
+        "blank_hint" -> any(SEARCH_HINT) || host.method(QmLocators.searchAnimatedHint) != null
         "shortcuts" -> host.method(QmLocators.searchShortcuts) != null
         "yuanbao" -> any(DESKTOP_YUANBAO) || (any(SEARCH_YUANBAO) && hookInfo.searchYuanbaoView.isNotEmpty())
         else -> cgi()
     }
 
     fun player(value: String) = when (value) {
+        "hidden_player_menu_actions" -> has(PLAYER_MENU_BUILD)
         "block_bottom_tips" -> hookInfo.bottomTipController.run { has(updateBottomTips) }
         "block_user_guide" -> hookInfo.userGuideViewDelegate.run { has(showUserGuide) }
         "purify_share_guide" -> has(PLAYER_SHARE_GUIDE) || hookInfo.topAreaDelegate.run { has(showShareGuide) }

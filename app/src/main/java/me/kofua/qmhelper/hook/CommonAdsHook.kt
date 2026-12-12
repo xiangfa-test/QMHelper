@@ -86,6 +86,13 @@ object CommonAdsHook : HostFeatureHook("CommonAdsHook") {
                     }
                 }) installed++
         }
+        for (spec in me.kofua.qmhelper.host.PromotionPlacements.entries) {
+            val target = host.featureMethod(spec.key) ?: continue
+            if (host.hookBefore(target) { call ->
+                    if (prefs.getBoolean(PREF_BLOCK_COMMON_ADS, false))
+                        call.result = if (spec.returns == "boolean") false else null
+                }) installed++
+        }
         installed += hookGreenVipTrialAd(host)
         if (hookUniversalTrialOffer(host)) installed++
         if (hookNativeTrialOffer(host)) installed++

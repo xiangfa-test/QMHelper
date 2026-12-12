@@ -34,6 +34,7 @@ val locatorRevision = MessageDigest.getInstance("SHA-256").apply {
         "src/main/java/me/kofua/qmhelper/host/NativeSettingsDiscovery.kt",
         "src/main/java/me/kofua/qmhelper/host/OnDemandHookDiscovery.kt",
         "src/main/java/me/kofua/qmhelper/host/FeatureHookDiscovery.kt",
+        "src/main/java/me/kofua/qmhelper/host/PromotionPlacements.kt",
         "src/main/java/me/kofua/qmhelper/data/hookinfo.kt",
         "src/main/java/me/kofua/qmhelper/utils/DexHelper.kt",
         "src/main/java/me/kofua/qmhelper/utils/HookInterceptors.kt",

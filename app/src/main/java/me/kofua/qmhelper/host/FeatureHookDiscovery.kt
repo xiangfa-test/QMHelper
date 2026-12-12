@@ -87,7 +87,7 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
     private val anchors by lazy {
         dex.findStringAnchors(
             listOf(
-                PET_UPDATE, HOME_AD_LOAD, COMMENT_VIEW_EMPTY, COMMENT_MANAGER_EMPTY, MINE_AD, MINE_BANNER, MINE_PROFILE, FREE_MODE_HEADER, FREE_DIALOG, BOTTOM_NAV_REFRESH_LOG,
+                "show menulist but song is null", PET_UPDATE, HOME_AD_LOAD, COMMENT_VIEW_EMPTY, COMMENT_MANAGER_EMPTY, MINE_AD, MINE_BANNER, MINE_PROFILE, FREE_MODE_HEADER, FREE_DIALOG, BOTTOM_NAV_REFRESH_LOG,
                 GREEN_DIALOG, GREEN_RESET, GREEN_NATIVE_RESPONSE, GREEN_REWARD_TITLE, CLOSE_POPUP_PAGER,
                 "popup_query_on_parsed", ROUTE, VIP_PLACE, VIP_INSERT, VIP_DIALOG,
                 LONG_AUDIO, LONG_AUDIO_BANNER_UPDATE, MINIBAR, MINIBAR_MANAGER,
@@ -96,11 +96,26 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
                 CARD_LIST_MARKER, SPLASH_SELECT_LOG, SPLASH_PUBLISH_LOG, SPLASH_COLD_BOOT_LOG,
                 SPLASH_COLD_GATE, SPLASH_WARM_START_LOG, SPLASH_WARM_OVERLAY_LOG, INTERACTIVE_AD_KEY, AUDIO_COUNT, AUDIO_NEXT, TAB_MODEL,
                 VIDEO_SWIPE, LIGHT_EFFECT_KEY, DOWNLOAD_SONG, COIN_STRATEGY, COIN_PUSH,
-            ),
+            ) + PromotionPlacements.entries.map { it.marker }.distinct(),
         )
     }
 
     fun resolve(info: HookInfo) {
+        for (spec in PromotionPlacements.entries) locateHookGroup(spec.key.name) {
+            info.record(spec.key, anchor(spec.marker) {
+                PromotionPlacements.matches(spec, declaredClassName, returnTypeName, paramTypeNames)
+            })
+        }
+        locateHookGroup("播放页封面菜单") {
+            val build = anchor("show menulist but song is null") {
+                belongsTo("business.playernew.actionsheet.") && returnTypeName == "void" &&
+                    paramTypeNames.firstOrNull()?.endsWith(".ActionSheetConfig") == true
+            }
+            info.record(PLAYER_MENU_BUILD, build)
+            info.record(PLAYER_MENU_OVERRIDE, build?.invokes?.unique {
+                belongsTo("business.playernew.actionsheet.") && signature(LIST)
+            })
+        }
         locateHookGroup("音乐宠物") { info.resolvePet() }
         locateHookGroup("广告推广") {
             info.resolveAds()

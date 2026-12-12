@@ -137,6 +137,14 @@ internal class SettingsOptionDialogs(private val activityProvider: () -> Activit
         }
     }
 
+    fun onPlayerMenuClicked() {
+        val menu = me.kofua.qmhelper.hook.PlayerMenuFilter
+        showMultiChoiceDialog(menu.choices.values.toTypedArray(), menu.choices.keys.toTypedArray(),
+            sPrefs.getStringSet(menu.PREF, null).orEmpty()) { selected ->
+            sPrefs.edit { putStringSet(menu.PREF, selected) }
+        }
+    }
+
     fun onBlockCoverAdsClicked() {
         val entries = stringArray(R.array.block_cover_ads_entries)
         val values = stringArray(R.array.block_cover_ads_values)

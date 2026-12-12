@@ -135,6 +135,7 @@ object HomePageHook : HostFeatureHook("HomePageHook") {
         installed += hookAdBar(host)
         installed += hookBottomTips(host)
         installed += hookCoverAds(host)
+        installed += PlayerMenuFilter.install(host)
         installed += hookUserGuide(host)
 
         if (installed > 0) Log.done("首页净化：已接管 $installed 处")

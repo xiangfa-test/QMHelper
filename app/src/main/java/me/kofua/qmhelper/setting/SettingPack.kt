@@ -250,6 +250,9 @@ class SettingPack {
 
     private fun MutableList<Setting>.addPlayerSettings() {
         add(Setting.category(R.string.prefs_category_player))
+        add(Setting.button(R.string.prefs_player_cover_menu_title) {
+            optionDialogs.onPlayerMenuClicked()
+        }.requiresHost(SettingCompatibility.player("hidden_player_menu_actions")))
         add(restartSwitch(
             "purify_live_guide",
             R.string.prefs_purify_live_guide_title,
