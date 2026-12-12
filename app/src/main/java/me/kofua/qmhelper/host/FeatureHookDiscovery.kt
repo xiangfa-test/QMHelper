@@ -41,6 +41,11 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
         const val GREEN_DIALOG = "[showAdGreenVipOpenDialog] set needStopPlayingBlockDialog = true"
         const val GREEN_NATIVE_RESPONSE = "popupData"
         const val GREEN_REWARD_TITLE = "送你1天豪华绿钻体验卡"
+        const val HYBRID_VIEW = "com.tencent.qqmusiccommon.hybrid.HybridView"
+        const val HYBRID_ENTRY = "com.tencent.qqmusiccommon.hybrid.HybridViewEntry"
+        const val HYBRID_VIEW_ERROR = "[onViewError] hasShow == false. code: "
+        const val HYBRID_LAUNCH = "[runHippyActivity] ignore landScape"
+        const val HYBRID_ACTIVITY_ENTRY = "HYBRID_VIEW_ENTRY"
         const val CLOSE_POPUP_PAGER = "[closePageWithoutAnimate] page: "
         const val SONG_POPUP = "com.tme.qqmusic.qmkuikly.pages.feat.songpopup."
         const val KUIKLY_BASE_PAGER = "com.tme.qqmusic.qmkuikly.base.BasePager"
@@ -88,7 +93,8 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
         dex.findStringAnchors(
             listOf(
                 "show menulist but song is null", PET_UPDATE, HOME_AD_LOAD, COMMENT_VIEW_EMPTY, COMMENT_MANAGER_EMPTY, MINE_AD, MINE_BANNER, MINE_PROFILE, FREE_MODE_HEADER, FREE_DIALOG, BOTTOM_NAV_REFRESH_LOG,
-                GREEN_DIALOG, GREEN_RESET, GREEN_NATIVE_RESPONSE, GREEN_REWARD_TITLE, CLOSE_POPUP_PAGER,
+                GREEN_DIALOG, GREEN_RESET, GREEN_NATIVE_RESPONSE, GREEN_REWARD_TITLE, CLOSE_POPUP_PAGER, HYBRID_VIEW_ERROR,
+                HYBRID_LAUNCH, HYBRID_ACTIVITY_ENTRY,
                 "popup_query_on_parsed", ROUTE, VIP_PLACE, VIP_INSERT, VIP_DIALOG,
                 LONG_AUDIO, LONG_AUDIO_BANNER_UPDATE, MINIBAR, MINIBAR_MANAGER,
                 SEARCH_AI, DESKTOP_AI, HOME_REFRESH_AD, HOME_REFRESH_ON_SHOW, HOME_REFRESH_EVENT,
@@ -235,6 +241,7 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
                 paramCount == 4
         })
         resolveGreenRewardPopup()
+        resolveGreenHybridPopup()
         val abort = anchor(GREEN_RESET) {
             belongsTo("business.ad.freemode.") && signature("kotlin.Unit", "int") && Modifier.isStatic(modifiers)
         } ?: return
@@ -258,6 +265,46 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
         greenTrialQueueId = queueId.name
         record(GREEN_TRIAL_RENDER, render)
         record(GREEN_TRIAL_ABORT, abort)
+    }
+
+    private fun HookInfo.resolveGreenHybridPopup() {
+        val bundle = dex.classData(HYBRID_ENTRY)?.methods?.unique {
+            signature("android.os.Bundle") && !Modifier.isStatic(modifiers)
+        } ?: return
+        record(GREEN_TRIAL_HYBRID_BUNDLE, bundle)
+        record(GREEN_TRIAL_HYBRID_LAUNCH, anchor(HYBRID_LAUNCH) {
+            declaredClassName.startsWith("com.tencent.qqmusiccommon.hippy.") &&
+                signature("void", CONTEXT, HYBRID_ENTRY, "boolean", "boolean", "android.os.Bundle") &&
+                invokes.any { it.name == "startActivity" && it.signature("void", "android.content.Intent") }
+        })
+        val activity = anchor(HYBRID_ACTIVITY_ENTRY) {
+            declaredClassName == "com.tencent.qqmusiccommon.hybrid.HybridViewActivity" &&
+                signature("void", "android.os.Bundle")
+        }
+        record(GREEN_TRIAL_HYBRID_ACTIVITY, activity)
+        record(GREEN_TRIAL_HYBRID_LOAD, activity?.invokes?.unique {
+            declaredClassName == HYBRID_VIEW && returnTypeName == "void" &&
+                paramTypeNames.firstOrNull() == HYBRID_ENTRY &&
+                paramTypeNames.lastOrNull()?.startsWith("com.tencent.qqmusiccommon.hybrid.") == true
+        })
+
+        val errorHandler = anchor(HYBRID_VIEW_ERROR) {
+            declaredClassName.startsWith("com.tencent.qqmusiccommon.hybrid.") &&
+                signature("void", "int", "boolean")
+        } ?: return
+        val errorCallback = errorHandler.invokes.distinctBy { it.descriptor }.unique {
+            declaredClassName.startsWith("com.tencent.qqmusiccommon.hybrid.") &&
+                signature("kotlin.jvm.functions.Function0")
+        } ?: return
+        val dialog = dex.classData(errorCallback.declaredClassName) ?: return
+        val show = dialog.methods.unique {
+            signature("void") && invokes.any { it.declaredClassName == HYBRID_VIEW && it.name == "<init>" } &&
+                invokes.any { it.declaredClassName == HYBRID_VIEW && HYBRID_ENTRY in it.paramTypeNames }
+        } ?: return
+        val entry = dialog.methods.unique { signature(HYBRID_ENTRY) && !Modifier.isStatic(modifiers) } ?: return
+        record(GREEN_TRIAL_HYBRID_SHOW, show)
+        record(GREEN_TRIAL_HYBRID_ENTRY, entry)
+        record(GREEN_TRIAL_HYBRID_ERROR, errorCallback)
     }
 
     private fun HookInfo.resolveGreenRewardPopup() {

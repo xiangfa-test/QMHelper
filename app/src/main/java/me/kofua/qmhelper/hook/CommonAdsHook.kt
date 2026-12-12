@@ -1,7 +1,9 @@
 package me.kofua.qmhelper.hook
 
+import android.app.Activity
 import android.content.SharedPreferences
 import android.net.Uri
+import android.os.Bundle
 import me.kofua.qmhelper.from
 import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.data.FeatureMethod
@@ -97,6 +99,7 @@ object CommonAdsHook : HostFeatureHook("CommonAdsHook") {
         if (hookUniversalTrialOffer(host)) installed++
         if (hookNativeTrialOffer(host)) installed++
         if (hookGreenTrialRewardPopup(host)) installed++
+        installed += hookGreenHybridPopup(host)
         val reportedHomeAd = AtomicBoolean(false)
         if (host.hookBefore(host.featureMethod(FeatureMethod.HOME_AD_LOADED)) { param ->
                 val ads = param.args.firstOrNull() as? List<*> ?: return@hookBefore
@@ -154,6 +157,49 @@ object CommonAdsHook : HostFeatureHook("CommonAdsHook") {
             call.result = null
             Log.i("推广：已屏蔽原生弹窗数据中的一天绿钻体验卡")
         }
+    }
+
+    private fun hookGreenHybridPopup(host: HostApi): Int {
+        val bundle = host.featureMethod(FeatureMethod.GREEN_TRIAL_HYBRID_BUNDLE) ?: return 0
+        fun isTrial(entry: Any?, extras: Bundle? = null): Boolean {
+            val args = entry?.let { bundle.invoke(it) as? Bundle }
+            return (args != null && GreenTrialOffer.matches(args)) ||
+                (extras != null && GreenTrialOffer.matches(extras))
+        }
+
+        var installed = 0
+        if (host.hookBefore(host.featureMethod(FeatureMethod.GREEN_TRIAL_HYBRID_LAUNCH)) { call ->
+                if (!isTrial(call.args[1], call.args.lastOrNull() as? Bundle)) return@hookBefore
+                call.result = null
+                Log.i("推广：已在启动混合页面前屏蔽一天绿钻体验卡")
+            }) installed++
+
+        val activityClass = host.featureMethod(FeatureMethod.GREEN_TRIAL_HYBRID_ACTIVITY)?.declaringClass
+        if (activityClass != null && host.hookBefore(host.featureMethod(FeatureMethod.GREEN_TRIAL_HYBRID_LOAD)) { call ->
+                val activity = call.args.lastOrNull() as? Activity ?: return@hookBefore
+                if (!activityClass.isInstance(activity) ||
+                    !isTrial(call.args.firstOrNull(), activity.intent?.extras)
+                ) return@hookBefore
+                call.result = null
+                activity.finish()
+                Log.i("推广：已在混合页面加载前屏蔽一天绿钻体验卡")
+            }) installed++
+
+        val show = host.featureMethod(FeatureMethod.GREEN_TRIAL_HYBRID_SHOW) ?: return installed
+        val entry = host.featureMethod(FeatureMethod.GREEN_TRIAL_HYBRID_ENTRY) ?: return installed
+        val onError = host.featureMethod(FeatureMethod.GREEN_TRIAL_HYBRID_ERROR) ?: return installed
+        val invokeCallback = runCatching { onError.returnType.getMethod("invoke") }.getOrNull() ?: return installed
+        if (host.hookBefore(show) { call ->
+                val dialog = call.thisObject ?: return@hookBefore
+                if (!isTrial(entry.invoke(dialog))) return@hookBefore
+                // Release the caller's queue through the normal hybrid load error callback.
+                call.result = null
+                runCatching { onError.invoke(dialog)?.let { invokeCallback.invoke(it) } }
+                    .onFailure { Log.w("推广：绿钻体验卡队列取消失败（${it.javaClass.simpleName}）") }
+                Log.i("推广：已在混合弹窗创建视图前屏蔽一天绿钻体验卡")
+            }) installed++
+        Log.i("推广：已安装 $installed 处绿钻体验卡混合页面拦截")
+        return installed
     }
 
     private fun hookGreenTrialRewardPopup(host: HostApi): Boolean {

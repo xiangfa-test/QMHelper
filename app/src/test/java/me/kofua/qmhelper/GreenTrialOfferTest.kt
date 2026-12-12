@@ -10,6 +10,7 @@ class GreenTrialOfferTest {
     @Test
     fun acceptsRewardMarkerWithoutOneSpecificTitle() {
         assertTrue(GreenTrialOffer.matches("""{"exp_ext":{"is_reward_one_day_vip":1}}"""))
+        assertTrue(GreenTrialOffer.matches("""{"exp_ext":{"is_reward_one_day_vip":1.0}}"""))
         val nested = JSONObject().put("exp_ext", JSONObject().put("is_reward_one_day_vip", true).toString())
         assertTrue(GreenTrialOffer.matches(JSONObject().put("popupData", nested).toString()))
     }
