@@ -108,6 +108,7 @@ object Log {
 
     @JvmStatic
     private fun doLog(priority: Int, obj: Any?) {
+        ModuleDiagnostics.moduleLog(priority, obj)
         if (ready && !allowed(priority)) return
         val str = if (obj is Throwable) ALog.getStackTraceString(obj) else obj.toString()
         if (!ready && !tryRefresh()) {

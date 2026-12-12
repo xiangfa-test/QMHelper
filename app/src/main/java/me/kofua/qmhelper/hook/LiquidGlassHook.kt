@@ -9,6 +9,7 @@ import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.host.HostFeatureHook
 import io.github.liuran001.mmliquidglass.MusicNavigation
 import me.kofua.qmhelper.utils.Log
+import me.kofua.qmhelper.utils.ModuleDiagnostics
 import me.kofua.qmhelper.utils.StartupDiagnostics
 import me.kofua.qmhelper.utils.sPrefs
 
@@ -26,6 +27,7 @@ object LiquidGlassHook : HostFeatureHook("LiquidGlassHook") {
 
     override fun install(host: HostApi): AdapterResult {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !sPrefs.getBoolean(PREF_ENABLED, false)) {
+            ModuleDiagnostics.event("binding", "glass hook skipped: deviceReady=${isDeviceSupported()}")
             return AdapterResult.skipped()
         }
         return installNavigationHook(host)
@@ -33,7 +35,10 @@ object LiquidGlassHook : HostFeatureHook("LiquidGlassHook") {
 
     @RequiresApi(Build.VERSION_CODES.S)
     private fun installNavigationHook(host: HostApi): AdapterResult {
-        val refresh = target(host) ?: return AdapterResult.failed("未定位到底部导航")
+        val refresh = target(host) ?: run {
+            ModuleDiagnostics.event("binding", "host bottom navigation target unresolved")
+            return AdapterResult.failed("未定位到底部导航")
+        }
         // DexKit verifies this setter on the refresh method's declaring class.
         val setter = refresh.declaringClass.declaredMethods.singleOrNull {
             it.name == "setSelectedItem" && it.returnType == Void.TYPE &&
@@ -60,6 +65,9 @@ object LiquidGlassHook : HostFeatureHook("LiquidGlassHook") {
         }
         if (!host.hookAfter(refresh, onRefresh)) return AdapterResult.failed("底部导航 Hook 安装失败")
         val tracksSelection = setter != null && host.hookAfter(setter, onRefresh)
+        if (ModuleDiagnostics.isRecording()) {
+            ModuleDiagnostics.event("binding", "target=${ModuleDiagnostics.target(refresh)} selectionHook=$tracksSelection")
+        }
         return AdapterResult.ok(if (tracksSelection) 2 else 1)
     }
 }

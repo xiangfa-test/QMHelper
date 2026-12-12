@@ -68,7 +68,12 @@ class Setting {
             title,
             summary,
             { prefs.getBoolean(key, defValue) },
-        ) { prefs.edit { putBoolean(key, it) } }
+        ) {
+            prefs.edit { putBoolean(key, it) }
+            if (me.kofua.qmhelper.utils.ModuleDiagnostics.isRecording()) {
+                me.kofua.qmhelper.utils.ModuleDiagnostics.event("setting", "$key=$it")
+            }
+        }
 
         fun switch(
             key: String,

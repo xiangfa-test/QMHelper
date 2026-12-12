@@ -77,6 +77,11 @@ class XposedInit : XposedModule() {
         val moduleStart = SystemClock.elapsedRealtime()
         HookEnv.appContext = application
         val isMainProcess = !HookEnv.processName.contains(":")
+        if (sPrefs.getBoolean(ModuleDiagnostics.KEY, false)) {
+            ModuleDiagnostics.setEnabled(application, true)
+            ModuleDiagnostics.event("startup", "process=${HookEnv.processName} moduleLoadedAt=$moduleLoadedAt " +
+                "packageLoadedMs=$packageLoadedDuration packageReadyMs=$packageReadyDuration")
+        }
         if (isMainProcess) {
             startDiagnostics(application, moduleStart)
             if (FileLog.isEnabled) FileLog.setEnabled(true)
@@ -234,6 +239,9 @@ class XposedInit : XposedModule() {
         )
         for (r in results) {
             val line = r.toLogLine(HostProfile.hostVersionCode, HostProfile.targetVersionCode)
+            if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.event(
+                "hookPlan", "feature=${r.feature} status=${r.status} installed=${r.installed} host=${HostProfile.hostVersionCode}",
+            )
             when {
                 r.status == HookStatus.SUCCESS -> Log.step(line)
                 r.status == HookStatus.SKIPPED -> Log.step(line)

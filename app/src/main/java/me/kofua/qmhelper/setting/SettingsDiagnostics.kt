@@ -3,6 +3,9 @@ package me.kofua.qmhelper.setting
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import kotlinx.coroutines.launch
+import me.kofua.qmhelper.utils.ModuleDiagnostics
+import me.kofua.qmhelper.utils.mainScope
 import me.kofua.qmhelper.R
 import me.kofua.qmhelper.hook.HookReporter
 import me.kofua.qmhelper.utils.AdCgiDump
@@ -81,6 +84,26 @@ internal class SettingsDiagnostics(private val currentActivity: () -> Activity?)
             host, file, file.name, "text/plain",
             R.string.prefs_share_startup_diagnostics_title, R.string.log_share_failed,
         )
+    }
+
+    fun shareModuleDiagnostics() {
+        val host = activity ?: return
+        mainScope.launch {
+            runCatching {
+                val file = ModuleDiagnostics.fileForSharing(host)
+                if (file == null) {
+                    BannerTips.failed(R.string.module_diagnostics_not_found)
+                } else {
+                    shareDiagnosticFile(
+                        host, file, ModuleDiagnostics.FILE_NAME, "text/plain",
+                        R.string.prefs_share_module_diagnostics_title, R.string.log_share_failed,
+                    )
+                }
+            }.onFailure {
+                Log.e("读取底栏诊断失败：${it.message}")
+                BannerTips.failed(R.string.log_share_failed)
+            }
+        }
     }
 
     fun shareLog() {

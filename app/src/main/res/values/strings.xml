@@ -37,6 +37,10 @@
     <string name="prefs_startup_diagnostics_summary">重启 QQ 音乐后，记录启动时的关键读取、加载、调用和首帧耗时，持续 25 秒。只保留最近一次记录。</string>
     <string name="prefs_share_startup_diagnostics_title">分享启动诊断日志</string>
     <string name="startup_diagnostics_not_found">还没有启动诊断日志，请开启记录后重启 QQ 音乐</string>
+    <string name="prefs_module_diagnostics_title">记录模块详细日志</string>
+    <string name="prefs_module_diagnostics_summary">开启后重启 QQ 音乐，复现问题后分享日志。记录模块加载、Hook 执行及底栏布局。</string>
+    <string name="prefs_share_module_diagnostics_title">分享模块详细日志</string>
+    <string name="module_diagnostics_not_found">还没有模块详细日志，请先开启记录并复现问题</string>
     <string name="prefs_save_log_title">保存日志到文件</string>
     <string name="prefs_save_log_summary">日志保存至 %1$s。</string>
     <string name="prefs_share_log_title">分享日志</string>

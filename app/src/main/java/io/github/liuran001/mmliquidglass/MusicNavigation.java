@@ -14,6 +14,7 @@ import android.widget.ImageView;
 import android.widget.TextView;
 import java.lang.reflect.Method;
 import me.kofua.qmhelper.R;
+import me.kofua.qmhelper.utils.ModuleDiagnostics;
 
 import androidx.annotation.RequiresApi;
 
@@ -37,7 +38,13 @@ public final class MusicNavigation {
     }
 
     public static void refresh(ViewGroup bar) {
-        if (!bar.isAttachedToWindow() || bar.getWidth()==0) return;
+        if (!bar.isAttachedToWindow() || bar.getWidth()==0) {
+            if (ModuleDiagnostics.isRecording()) {
+                ModuleDiagnostics.changed("binding", "waiting for host row: attached="
+                        + bar.isAttachedToWindow() + " width=" + bar.getWidth());
+            }
+            return;
+        }
         if (bar.getParent() instanceof LiquidGlassHostLayout) {
             ViewParent slot=bar.getParent().getParent();
             Object state=slot instanceof View ? ((View)slot).getTag() : null;
@@ -55,12 +62,16 @@ public final class MusicNavigation {
             }
             branch=parent;
         }
-        if(page==null) return;
+        if (page == null) {
+            ModuleDiagnostics.changed("binding", "page backdrop not found");
+            return;
+        }
         new Binding(bar,dock,page);
     }
     private static final class Binding {
         final ViewGroup row; final LiquidGlassHostLayout host; final DropletPanel drop;
         private final ViewGroup pageStack;
+        private BottomNavigationInspector inspector;
         private final Window window;
         private final Method topPage;
         private static final long PAGE_TRANSITION_MS = 200L;
@@ -88,6 +99,13 @@ public final class MusicNavigation {
             desktopPage=topPage == null ? null : findDesktopPage(page);
             host=new LiquidGlassHostLayout(bar.getContext(),page,bar);
             boolean dark = host.isDarkMode();
+            if (ModuleDiagnostics.isRecording()) {
+                ModuleDiagnostics.event("binding", "native row=" + bar.getClass().getName()
+                        + " width=" + bar.getWidth() + " height=" + bar.getHeight()
+                        + " dock=" + dock.getClass().getName() + " backdrop=" + page.getClass().getName());
+                inspector = new BottomNavigationInspector();
+                inspector.tabs(bar, "nativeTabs");
+            }
             LiquidGlassPanel glass=new LiquidGlassPanel(bar.getContext(),page,density,dark);
             drop=new DropletPanel(bar.getContext(),page,bar,density,dark);
             drag=new DropletDragController(drop,bar,density,dark); drag.setPill(glass); drag.setHost(host); drop.setPill(glass);
@@ -98,6 +116,7 @@ public final class MusicNavigation {
                 }
 
                 @Override public void onTheme(boolean darkMode) {
+                    ModuleDiagnostics.changed("theme", darkMode ? "dark" : "light");
                     blendGestureArea(host.getRootWindowInsets());
                     glass.setTheme(darkMode);
                     drop.setTheme(darkMode);
@@ -107,6 +126,11 @@ public final class MusicNavigation {
                 @Override public void onPreDraw() {
                     if (navigationVisible && row.isShown() && host.getHeight() > 0 && row.getHeight() > 0) {
                         centerTabContents();
+                        if (ModuleDiagnostics.isRecording()) {
+                            if (inspector == null) inspector = new BottomNavigationInspector();
+                            inspector.sample(row, host, dock, outerDock, navigationContainer, drop,
+                                    index, host.isDarkMode(), glass.hasLens());
+                        }
                     }
                 }
 
@@ -193,6 +217,12 @@ public final class MusicNavigation {
             }
             navigationContainer = container;
             navigationVisible = showNavigation;
+            if (ModuleDiagnostics.isRecording()) {
+                ModuleDiagnostics.event("binding", "applied: outer=" + (outerDock != null)
+                        + " visible=" + showNavigation + " slotHeight=" + nativeSlotHeight
+                        + " extraHeight=" + extraHeight + " bleed=" + navigationBleed
+                        + " initialPill=" + width + "x" + height);
+            }
             updateDockClearance(navigationVisible);
             if (!navigationVisible) {
                 setNavigationInteractive(false);
@@ -543,6 +573,14 @@ public final class MusicNavigation {
             int windowBottom = windowPosition[1] + window.getHeight();
             int clearance = bottomNavigationClearance(
                     floatingBottom, windowBottom, bottomInset, Math.round(SYSTEM_NAVIGATION_GAP_DP * density));
+            if (ModuleDiagnostics.isRecording()) {
+                ModuleDiagnostics.changed("insets", "nav="
+                        + insets.getInsets(WindowInsets.Type.navigationBars())
+                        + " mandatory=" + insets.getInsets(WindowInsets.Type.mandatorySystemGestures())
+                        + " tappable=" + insets.getInsets(WindowInsets.Type.tappableElement())
+                        + " anchorBottom=" + floatingBottom + " windowBottom=" + windowBottom
+                        + " dockLift=" + clearance);
+            }
             if (systemBottomClearance != clearance) {
                 systemBottomClearance = clearance;
                 updateDockClearance(true);
@@ -578,6 +616,7 @@ public final class MusicNavigation {
         private void animateNavigation(boolean show) {
             if (navigationVisible == show) return;
             navigationVisible = show;
+            ModuleDiagnostics.event("page", show ? "show navigation" : "hide navigation");
             setNavigationInteractive(show);
             updateDockClearance(show);
 
@@ -642,7 +681,12 @@ public final class MusicNavigation {
             int preferred = Math.round(
                     (tabs * NAVIGATION_TAB_WIDTH_DP + NAVIGATION_HORIZONTAL_INSET_DP) * density);
             int limit = available - Math.round(NAVIGATION_SCREEN_GUTTER_DP * density);
-            return Math.max(1, Math.min(preferred, limit));
+            int width = Math.max(1, Math.min(preferred, limit));
+            if (ModuleDiagnostics.isRecording()) {
+                ModuleDiagnostics.changed("width", "tabs=" + tabs + " availablePx=" + available
+                        + " preferredPx=" + preferred + " limitPx=" + limit + " appliedPx=" + width);
+            }
+            return width;
         }
 
         private int updateNavigationWidth() {
@@ -672,14 +716,27 @@ public final class MusicNavigation {
             blendGestureArea(host.getRootWindowInsets());
             if (!show) return;
             updateSystemBottomClearance(host.getRootWindowInsets());
-            if (host.getWidth() != width || host.getHeight() <= 0) return;
+            if (host.getWidth() != width || host.getHeight() <= 0) {
+                if (ModuleDiagnostics.isRecording()) {
+                    ModuleDiagnostics.changed("selectionReady", "waiting for layout: glass="
+                            + host.getWidth() + "x" + host.getHeight() + " wantedWidth=" + width);
+                }
+                return;
+            }
 
-            int selected = TabBarBridge.selectedIndex(row);
+            int hostIndex = TabBarBridge.selectedIndex(row);
+            int selected = hostIndex;
             if (selected < 0) {
                 selected = Math.max(0, Math.min(index, TabBarBridge.tabCount(row) - 1));
             }
             View tab = TabBarBridge.tabAt(row, selected);
-            if (tab == null || tab.getWidth() <= 0) return;
+            if (tab == null || tab.getWidth() <= 0) {
+                if (ModuleDiagnostics.isRecording()) {
+                    ModuleDiagnostics.changed("selectionReady", "no measured tab: index=" + selected);
+                }
+                return;
+            }
+            ModuleDiagnostics.changed("selectionReady", "ready");
 
             ViewGroup.LayoutParams params = drop.getLayoutParams();
             int inset = Math.round(4 * density);
@@ -694,6 +751,13 @@ public final class MusicNavigation {
             drop.setTranslationY((host.getHeight() - selectionHeight) * 0.5f);
             drop.setVisibility(View.VISIBLE);
             boolean snap = lastSelectionLayoutWidth != width || index < 0 || (resized && selected == index);
+            if (ModuleDiagnostics.isRecording()) {
+                ModuleDiagnostics.changed("selection", "hostIndex=" + hostIndex + " effectiveIndex=" + selected
+                        + " viewId=0x" + Integer.toHexString(tab.getId())
+                        + " tabLeft=" + tab.getLeft() + " tabWidth=" + tab.getWidth()
+                        + " inset=" + inset + " requested=" + selectionWidth + "x" + selectionHeight
+                        + " immediate=" + snap);
+            }
             drag.animateToIndex(selected, snap);
             lastSelectionLayoutWidth = width;
             index = selected;
@@ -719,10 +783,32 @@ final class TabBarBridge {
         }catch(ReflectiveOperationException | SecurityException ignored){}
         return bar->null;
     }
-    static int selectedIndex(ViewGroup row){View active=readers.computeIfAbsent(row.getClass(),TabBarBridge::reader).apply(row);
-        while(active!=null && active.getParent()!=row)active=active.getParent() instanceof View?(View)active.getParent():null;
-        if(active!=null)for(int i=0;i<tabCount(row);i++)if(tabAt(row,i)==active)return i;
-        for(int i=0;i<tabCount(row);i++){View v=tabAt(row,i);if(v.isSelected())return i;}for(int i=0;i<tabCount(row);i++){View v=tabAt(row,i);AccessibilityNodeInfo n=v.createAccessibilityNodeInfo();if(n!=null){boolean s=n.isSelected();n.recycle();if(s)return i;}}return -1;}
+    static int selectedIndex(ViewGroup row) {
+        View active = readers.computeIfAbsent(row.getClass(), TabBarBridge::reader).apply(row);
+        while (active != null && active.getParent() != row) {
+            active = active.getParent() instanceof View ? (View) active.getParent() : null;
+        }
+        int count = tabCount(row);
+        if (active != null) {
+            for (int i = 0; i < count; i++) if (tabAt(row, i) == active) return traceSelection("hostModel", i);
+        }
+        for (int i = 0; i < count; i++) {
+            if (tabAt(row, i).isSelected()) return traceSelection("viewSelected", i);
+        }
+        for (int i = 0; i < count; i++) {
+            AccessibilityNodeInfo node = tabAt(row, i).createAccessibilityNodeInfo();
+            if (node == null) continue;
+            boolean selected = node.isSelected();
+            node.recycle();
+            if (selected) return traceSelection("accessibility", i);
+        }
+        return traceSelection("unresolved", -1);
+    }
+
+    private static int traceSelection(String source, int index) {
+        ModuleDiagnostics.changed("selectionSource", source);
+        return index;
+    }
 }
 enum HostApp { QQ; final boolean preferTextColorProbe=true; boolean isTabIconClass(String n){return n.endsWith("ImageView");} }
 final class LiquidGlassModule {static HostApp app(){return HostApp.QQ;} static void log(int p,String s){Log.println(p,"QMHelperGlass",s);} static void logErr(String s,Throwable t){Log.w("QMHelperGlass",s,t);} }

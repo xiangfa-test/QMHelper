@@ -125,6 +125,9 @@ object HookReporter {
     }
 
     internal fun noteMiss(status: HookStatus, locator: String) {
+        if (me.kofua.qmhelper.utils.ModuleDiagnostics.isRecording()) {
+            me.kofua.qmhelper.utils.ModuleDiagnostics.changed("hookMiss", "status=$status locator=$locator")
+        }
         val trace = current.get() ?: return
         if (trace.misses.size >= MAX_MISSES) return
         if (trace.misses.any { it.locator == locator }) return

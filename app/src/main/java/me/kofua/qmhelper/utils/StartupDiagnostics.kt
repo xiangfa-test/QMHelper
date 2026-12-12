@@ -64,17 +64,20 @@ internal object StartupDiagnostics {
     }
 
     fun <T> measure(operation: String, target: String, logcat: Boolean = false, action: () -> T): T {
-        val session = recording ?: return action()
-        if (!session.isOpen()) return action()
+        val moduleTrace = ModuleDiagnostics.isRecording()
+        val session = recording?.takeIf { it.isOpen() }
+        if (session == null && !moduleTrace) return action()
         val started = SystemClock.elapsedRealtime()
         val cpuStarted = SystemClock.currentThreadTimeMillis()
         var failed = true
         try {
             return action().also { failed = false }
         } finally {
-            session.event(
-                operation, target, started, SystemClock.elapsedRealtime() - started,
-                cpu = SystemClock.currentThreadTimeMillis() - cpuStarted, failed = failed, logcat = logcat,
+            val duration = SystemClock.elapsedRealtime() - started
+            val cpu = SystemClock.currentThreadTimeMillis() - cpuStarted
+            session?.event(operation, target, started, duration, cpu = cpu, failed = failed, logcat = logcat)
+            if (moduleTrace) ModuleDiagnostics.event(
+                "operation", "$operation $target durationMs=$duration cpuMs=$cpu failed=$failed",
             )
         }
     }

@@ -59,6 +59,7 @@ class SettingPack {
             isSwitchOn = { sPrefs.getBoolean(key, defValue) },
             onSwitchChanged = { enabled ->
                 sPrefs.edit { putBoolean(key, enabled) }
+                if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.event("setting", "$key=$enabled")
                 BannerTips.success(notice)
             },
         ).requiresHost(SettingCompatibility.switch(key))
@@ -384,6 +385,18 @@ class SettingPack {
         ))
         add(Setting.button(string(R.string.prefs_share_startup_diagnostics_title)) {
             diagnostics.shareStartupDiagnostics()
+        })
+        add(Setting.switch(
+            R.string.prefs_module_diagnostics_title,
+            R.string.prefs_module_diagnostics_summary,
+            isSwitchOn = { sPrefs.getBoolean(ModuleDiagnostics.KEY, false) },
+            onSwitchChanged = { enabled ->
+                sPrefs.edit { putBoolean(ModuleDiagnostics.KEY, enabled) }
+                ModuleDiagnostics.setEnabled(currentContext, enabled)
+            },
+        ))
+        add(Setting.button(R.string.prefs_share_module_diagnostics_title) {
+            diagnostics.shareModuleDiagnostics()
         })
         add(Setting.button(
             string(R.string.prefs_log_level_title),

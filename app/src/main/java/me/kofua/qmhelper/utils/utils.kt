@@ -101,7 +101,10 @@ fun Handler.post(delayMills: Long = 0L, r: () -> Unit) = postDelayed(r, delayMil
 
 @SuppressLint("ApplySharedPref")
 fun SharedPreferences.edit(commit: Boolean = false, action: SharedPreferences.Editor.() -> Unit) =
-    edit().apply(action).run { if (commit) commit() else apply() }
+    edit().apply(action).run {
+        ModuleDiagnostics.event("preferences", if (commit) "commit" else "apply")
+        if (commit) commit() else apply()
+    }
 
 inline fun <T, R> T.runCatchingOrNull(func: T.() -> R?) = try {
     func()

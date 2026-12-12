@@ -166,7 +166,14 @@ private fun isCompatible(type: Class<*>, value: Any?): Boolean = when {
 // 反射读写与调用
 // ---------------------------------------------------------------------------
 
-fun Any.getObjectField(field: String?): Any? = findFieldInHierarchy(javaClass, field).get(this)
+fun Any.getObjectField(field: String?): Any? {
+    val target = findFieldInHierarchy(javaClass, field)
+    val value = target.get(this)
+    if (ModuleDiagnostics.isRecording()) {
+        ModuleDiagnostics.event("fieldRead", "${target.declaringClass.name}#${target.name}")
+    }
+    return value
+}
 
 fun Any.getObjectFieldOrNull(field: String?): Any? = runCatchingOrNull { getObjectField(field) }
 
@@ -187,19 +194,26 @@ fun Any.getBooleanField(field: String?): Boolean = getObjectField(field) as Bool
 fun Any.getBooleanFieldOrNull(field: String?): Boolean? = runCatchingOrNull { getBooleanField(field) }
 
 fun <T> T.setIntField(field: String?, value: Int): T = apply {
-    findFieldInHierarchy(this!!.javaClass, field).set(this, value)
+    findFieldInHierarchy(this!!.javaClass, field).writeModuleField(this, value)
 }
 
 fun <T> T.setLongField(field: String?, value: Long): T = apply {
-    findFieldInHierarchy(this!!.javaClass, field).set(this, value)
+    findFieldInHierarchy(this!!.javaClass, field).writeModuleField(this, value)
 }
 
 fun <T> T.setObjectField(field: String?, value: Any?): T = apply {
-    findFieldInHierarchy(this!!.javaClass, field).set(this, value)
+    findFieldInHierarchy(this!!.javaClass, field).writeModuleField(this, value)
 }
 
 fun <T> T.setBooleanField(field: String?, value: Boolean): T = apply {
-    findFieldInHierarchy(this!!.javaClass, field).set(this, value)
+    findFieldInHierarchy(this!!.javaClass, field).writeModuleField(this, value)
+}
+
+private fun java.lang.reflect.Field.writeModuleField(target: Any?, value: Any?) {
+    set(target, value)
+    if (ModuleDiagnostics.isRecording()) {
+        ModuleDiagnostics.event("fieldWrite", "${declaringClass.name}#$name type=${value?.javaClass?.name ?: "null"}")
+    }
 }
 
 private fun findCompatibleMethod(clazz: Class<*>, name: String, args: Array<out Any?>, static: Boolean): Method? {
@@ -217,6 +231,7 @@ private fun findCompatibleMethod(clazz: Class<*>, name: String, args: Array<out 
 }
 
 private fun invokeReflectively(receiver: Any?, method: Method, args: Array<out Any?>): Any? = try {
+    if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.event("reflectCall", ModuleDiagnostics.target(method))
     method.invoke(receiver, *args)
 } catch (e: InvocationTargetException) {
     throw e.targetException ?: e
@@ -286,11 +301,11 @@ fun <T> Class<*>.getStaticObjectFieldOrNullAs(field: String?): T? =
     runCatchingOrNull { getStaticObjectField(field) as T }
 
 fun Class<*>.setStaticObjectField(field: String?, obj: Any?) = apply {
-    findFieldInHierarchy(this, field).set(null, obj)
+    findFieldInHierarchy(this, field).writeModuleField(null, obj)
 }
 
 fun Class<*>.setStaticObjectFieldIfExist(field: String?, obj: Any?) = apply {
-    runCatching { findFieldInHierarchy(this, field).set(null, obj) }
+    runCatching { findFieldInHierarchy(this, field).writeModuleField(null, obj) }
 }
 
 fun Any.getFirstFieldByExactType(type: Class<*>): Any? =
