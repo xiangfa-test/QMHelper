@@ -77,7 +77,8 @@ public final class MusicNavigation {
         private static final long PAGE_TRANSITION_MS = 200L;
         private static final PathInterpolator PAGE_TRANSITION =
                 new PathInterpolator(0.4f, 0f, 0.2f, 1f);
-        private static final float NAVIGATION_EXTRA_HEIGHT_DP = 8f;
+        private static final float NAVIGATION_EXTRA_HEIGHT_DP = 4f;
+        private static final float NAVIGATION_SHORT_ROW_TAB_WIDTH_DP = 76f;
         private static final float NAVIGATION_TAB_WIDTH_DP = 86f;
         private static final float NAVIGATION_HORIZONTAL_INSET_DP = 24f;
         private static final float NAVIGATION_SCREEN_GUTTER_DP = 20f;
@@ -90,6 +91,7 @@ public final class MusicNavigation {
         private boolean navigationVisible;
         private int navigationBleed;
         private int lastSelectionLayoutWidth;
+        private int lastSelectedLeft;
         final DropletDragController drag; final float density; int index=-1;
         Binding(ViewGroup bar,ViewGroup dock,ViewGroup page) {
             row=bar; density=bar.getResources().getDisplayMetrics().density;
@@ -678,8 +680,8 @@ public final class MusicNavigation {
 
         private int navigationWidth(int available) {
             int tabs = Math.max(1, TabBarBridge.tabCount(row));
-            int preferred = Math.round(
-                    (tabs * NAVIGATION_TAB_WIDTH_DP + NAVIGATION_HORIZONTAL_INSET_DP) * density);
+            float tabWidth = tabs <= 2 ? NAVIGATION_SHORT_ROW_TAB_WIDTH_DP : NAVIGATION_TAB_WIDTH_DP;
+            int preferred = Math.round((tabs * tabWidth + NAVIGATION_HORIZONTAL_INSET_DP) * density);
             int limit = available - Math.round(NAVIGATION_SCREEN_GUTTER_DP * density);
             int width = Math.max(1, Math.min(preferred, limit));
             if (ModuleDiagnostics.isRecording()) {
@@ -750,7 +752,9 @@ public final class MusicNavigation {
             }
             drop.setTranslationY((host.getHeight() - selectionHeight) * 0.5f);
             drop.setVisibility(View.VISIBLE);
-            boolean snap = lastSelectionLayoutWidth != width || index < 0 || (resized && selected == index);
+            boolean selectedSlotMoved = selected == index && tab.getLeft() != lastSelectedLeft;
+            boolean snap = lastSelectionLayoutWidth != width || index < 0
+                    || selectedSlotMoved || (resized && selected == index);
             if (ModuleDiagnostics.isRecording()) {
                 ModuleDiagnostics.changed("selection", "hostIndex=" + hostIndex + " effectiveIndex=" + selected
                         + " viewId=0x" + Integer.toHexString(tab.getId())
@@ -760,6 +764,7 @@ public final class MusicNavigation {
             }
             drag.animateToIndex(selected, snap);
             lastSelectionLayoutWidth = width;
+            lastSelectedLeft = tab.getLeft();
             index = selected;
         }
     }
