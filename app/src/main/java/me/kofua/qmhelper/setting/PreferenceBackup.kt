@@ -51,6 +51,7 @@ internal object PreferenceBackup {
                 when (value) {
                     is Boolean -> editor.putBoolean(key, value)
                     is Int -> editor.putInt(key, value)
+                    is String -> editor.putString(key, value)
                     is Set<*> -> editor.putStringSet(key, value.filterIsInstance<String>().toSet())
                     else -> error("Unsupported validated preference type")
                 }

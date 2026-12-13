@@ -2,6 +2,7 @@ package me.kofua.qmhelper.setting
 
 import me.kofua.qmhelper.hook.*
 import me.kofua.qmhelper.utils.AdCgiDump
+import me.kofua.qmhelper.utils.GlassTextPreference
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.ModuleDiagnostics
 import me.kofua.qmhelper.utils.StartupDiagnostics
@@ -83,6 +84,7 @@ internal object BackupPreferences {
         is Boolean -> key in booleanKeys
         is Int -> key == "log_level" && value in Log.LEVEL_WARN..Log.LEVEL_FULL
         is Set<*> -> key in stringSetKeys
+        is String -> key == GlassTextPreference.KEY && (value.isEmpty() || GlassTextPreference.normalize(value) != null)
         else -> false
     }
 }

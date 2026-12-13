@@ -2,15 +2,20 @@ package me.kofua.qmhelper.setting
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.view.ContextThemeWrapper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
+import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ListView
 import me.kofua.qmhelper.R
 import me.kofua.qmhelper.hook.HomeTopTabHook
+import me.kofua.qmhelper.hook.LiquidGlassHook
 import me.kofua.qmhelper.hook.MusicPetHook
 import me.kofua.qmhelper.hook.SettingsHook
 import me.kofua.qmhelper.utils.BannerTips
+import me.kofua.qmhelper.utils.GlassTextPreference
 import me.kofua.qmhelper.utils.edit
 import me.kofua.qmhelper.utils.sPrefs
 import me.kofua.qmhelper.utils.string
@@ -18,6 +23,44 @@ import me.kofua.qmhelper.utils.stringArray
 import me.kofua.qmhelper.utils.themeIdForDialog
 
 internal class SettingsOptionDialogs(private val activityProvider: () -> Activity?) {
+    fun onGlassTextColorClicked() {
+        val activity = activityProvider() ?: return
+        if (activity.isFinishing || activity.isDestroyed) return
+        val theme = themeIdForDialog
+        val input = EditText(ContextThemeWrapper(activity, theme)).apply {
+            isSingleLine = true
+            hint = "#RRGGBB"
+            setText(sPrefs.getString(GlassTextPreference.KEY, ""))
+        }
+        val inset = (24 * activity.resources.displayMetrics.density).toInt()
+        val content = FrameLayout(activity).apply {
+            setPadding(inset, 0, inset, 0)
+            addView(input)
+        }
+        fun save(value: String) {
+            sPrefs.edit { putString(GlassTextPreference.KEY, value) }
+            LiquidGlassHook.updateTextColor(value)
+        }
+        val dialog = AlertDialog.Builder(activity, theme)
+            .setTitle(string(R.string.prefs_glass_text_color_title))
+            .setMessage(string(R.string.prefs_glass_text_color_format))
+            .setView(content)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setNeutralButton(string(R.string.prefs_glass_text_color_default)) { _, _ -> save("") }
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val value = input.text.toString().trim()
+            val color = if (value.isEmpty()) "" else GlassTextPreference.normalize(value)
+            if (color == null) {
+                input.error = string(R.string.prefs_glass_text_color_invalid)
+            } else {
+                save(color)
+                dialog.dismiss()
+            }
+        }
+    }
+
     fun onPurifyHomeTopTabClicked() {
         val key = HomeTopTabHook.PREF_HIDDEN_TABS
         val checkedTabIds = sPrefs.getStringSet(key, null).orEmpty()

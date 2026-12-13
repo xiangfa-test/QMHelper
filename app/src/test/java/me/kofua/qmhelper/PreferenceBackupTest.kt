@@ -1,6 +1,7 @@
 package me.kofua.qmhelper
 
 import me.kofua.qmhelper.setting.PreferenceBackup
+import me.kofua.qmhelper.utils.GlassTextPreference
 import me.kofua.qmhelper.utils.SafeModulePreferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -155,6 +156,26 @@ class PreferenceBackupTest {
         assertEquals(setOf("scroll"), guarded.getStringSet("purify_search", mutableSetOf("scroll")))
         assertTrue(guarded.getBoolean("block_live", false))
         assertEquals("true", target.values["copy_enhance"])
+    }
+
+    @Test
+    fun `玻璃文字颜色可以随备份导入并显式恢复默认`() {
+        val key = GlassTextPreference.KEY
+        val source = FakePrefs()
+        source.values[key] = "#F5EAD7"
+        val target = FakePrefs()
+        read(export(source)).applyTo(target)
+        assertEquals("#F5EAD7", target.getString(key, null))
+
+        source.values[key] = "wrong"
+        val invalid = read(export(source))
+        assertEquals(1, invalid.skipped)
+        invalid.applyTo(target)
+        assertEquals("#F5EAD7", target.getString(key, null))
+
+        source.values[key] = ""
+        read(export(source)).applyTo(target)
+        assertEquals("", target.getString(key, null))
     }
 
     @Test(expected = IllegalStateException::class)

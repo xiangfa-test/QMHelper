@@ -215,7 +215,8 @@ final class DropletPanel extends View {
             android.widget.TextView tv = (android.widget.TextView) v;
             if (tv.getBackground() == null && tv.getText() != null
                     && tv.getText().length() > 0) {
-                return tv.getCurrentTextColor() | 0xFF000000;
+                android.content.res.ColorStateList nativeColors = GlassTextColor.nativeColors(tv);
+                return nativeColors.getColorForState(tv.getDrawableState(), nativeColors.getDefaultColor()) | 0xFF000000;
             }
             return 0;
         }
