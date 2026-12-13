@@ -18,6 +18,20 @@ internal object ModuleConsent {
     fun isAccepted(dataDir: String?): Boolean =
         !dataDir.isNullOrBlank() && File(dataDir, MARKER).isFile
 
+    private val legacyStateFiles = listOf(
+        "shared_prefs/qmhelper.xml",
+        "shared_prefs/qmhelper.xml.bak",
+        "shared_prefs/qmhelper_cache.xml",
+        "shared_prefs/qmhelper_cache.xml.bak",
+        "no_backup/qmhelper_hookinfo.dat",
+        "no_backup/qmhelper_hookinfo_on_demand.dat",
+    )
+
+    fun canEnableFeatures(dataDir: String?): Boolean {
+        if (dataDir.isNullOrBlank()) return false
+        return isAccepted(dataDir) || legacyStateFiles.any { File(dataDir, it).isFile }
+    }
+
     fun accept(dataDir: String) {
         val marker = File(dataDir, MARKER)
         if (!marker.isFile) {

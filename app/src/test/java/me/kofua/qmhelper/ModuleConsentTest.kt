@@ -12,16 +12,30 @@ class ModuleConsentTest {
     val folder = TemporaryFolder()
 
     @Test
-    fun preferencesAndOtherInstallationsCannotGrantConsent() {
+    fun newInstallationRequiresItsOwnConfirmation() {
         val host = folder.newFolder("host")
-        val prefs = host.resolve("shared_prefs").apply { mkdir() }.resolve("qmhelper.xml")
-        prefs.writeText("enabled preferences")
+        val prefs = host.resolve("shared_prefs").apply { mkdir() }
+        prefs.resolve("qqmusic.xml").writeText("<map />")
 
-        assertFalse(ModuleConsent.isAccepted(null))
-        assertFalse(ModuleConsent.isAccepted(host.path))
+        assertFalse(ModuleConsent.canEnableFeatures(null))
+        assertFalse(ModuleConsent.canEnableFeatures(host.path))
         ModuleConsent.accept(host.path)
         ModuleConsent.accept(host.path)
         assertTrue(ModuleConsent.isAccepted(host.path))
-        assertFalse(ModuleConsent.isAccepted(folder.newFolder("other-user").path))
+        assertTrue(ModuleConsent.canEnableFeatures(host.path))
+        assertFalse(ModuleConsent.canEnableFeatures(folder.newFolder("other-user").path))
+    }
+
+    @Test
+    fun existingSettingsOrLocatorCacheIdentifyAnUpgradeWithoutRecordingConsent() {
+        val configured = folder.newFolder("configured")
+        configured.resolve("shared_prefs").apply { mkdir() }.resolve("qmhelper.xml").writeText("<map />")
+        val defaultSettings = folder.newFolder("default-settings")
+        defaultSettings.resolve("no_backup").apply { mkdir() }.resolve("qmhelper_hookinfo.dat").createNewFile()
+
+        for (host in listOf(configured, defaultSettings)) {
+            assertTrue(ModuleConsent.canEnableFeatures(host.path))
+            assertFalse(ModuleConsent.isAccepted(host.path))
+        }
     }
 }

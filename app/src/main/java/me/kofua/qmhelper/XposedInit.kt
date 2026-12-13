@@ -62,9 +62,9 @@ class XposedInit : XposedModule() {
     }
 
     private fun featuresEnabled(dataDir: String?): Boolean =
-        consentAtLoad ?: ModuleConsent.isAccepted(dataDir).also { accepted ->
-            Log.consentEntryOnly = !accepted
-            consentAtLoad = accepted
+        consentAtLoad ?: ModuleConsent.canEnableFeatures(dataDir).also { enabled ->
+            Log.consentEntryOnly = !enabled
+            consentAtLoad = enabled
         }
 
     /** 在宿主 Application.onCreate 前获取 Context 并安装对应进程的 Hook。 */
