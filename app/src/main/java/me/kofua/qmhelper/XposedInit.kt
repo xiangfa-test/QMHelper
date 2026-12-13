@@ -62,7 +62,7 @@ class XposedInit : XposedModule() {
     }
 
     private fun featuresEnabled(dataDir: String?): Boolean =
-        consentAtLoad ?: ModuleConsent.canEnableFeatures(dataDir).also { enabled ->
+        consentAtLoad ?: ModuleConsent.isAccepted(dataDir).also { enabled ->
             Log.consentEntryOnly = !enabled
             consentAtLoad = enabled
         }

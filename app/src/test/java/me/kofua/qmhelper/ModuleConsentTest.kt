@@ -1,6 +1,7 @@
 package me.kofua.qmhelper
 
 import me.kofua.qmhelper.setting.ModuleConsent
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -12,30 +13,39 @@ class ModuleConsentTest {
     val folder = TemporaryFolder()
 
     @Test
-    fun newInstallationRequiresItsOwnConfirmation() {
+    fun settingsAndCachesDoNotGrantConsent() {
         val host = folder.newFolder("host")
         val prefs = host.resolve("shared_prefs").apply { mkdir() }
-        prefs.resolve("qqmusic.xml").writeText("<map />")
+        prefs.resolve("qmhelper.xml").writeText("<map />")
+        prefs.resolve("qmhelper_cache.xml").writeText("<map />")
+        host.resolve("no_backup").apply { mkdir() }.resolve("qmhelper_hookinfo.dat").createNewFile()
 
-        assertFalse(ModuleConsent.canEnableFeatures(null))
-        assertFalse(ModuleConsent.canEnableFeatures(host.path))
-        ModuleConsent.accept(host.path)
-        ModuleConsent.accept(host.path)
-        assertTrue(ModuleConsent.isAccepted(host.path))
-        assertTrue(ModuleConsent.canEnableFeatures(host.path))
-        assertFalse(ModuleConsent.canEnableFeatures(folder.newFolder("other-user").path))
+        assertFalse(ModuleConsent.isAccepted(null))
+        assertFalse(ModuleConsent.isAccepted(host.path))
     }
 
     @Test
-    fun existingSettingsOrLocatorCacheIdentifyAnUpgradeWithoutRecordingConsent() {
-        val configured = folder.newFolder("configured")
-        configured.resolve("shared_prefs").apply { mkdir() }.resolve("qmhelper.xml").writeText("<map />")
-        val defaultSettings = folder.newFolder("default-settings")
-        defaultSettings.resolve("no_backup").apply { mkdir() }.resolve("qmhelper_hookinfo.dat").createNewFile()
+    fun consentIsRecordedOnlyForTheInstallationThatAccepted() {
+        val host = folder.newFolder("host")
+        val marker = host.resolve("no_backup/qmhelper_consent_v1")
+        ModuleConsent.accept(host.path)
+        ModuleConsent.accept(host.path)
+        assertEquals("1", marker.readText())
+        assertTrue(ModuleConsent.isAccepted(host.path))
+        assertFalse(ModuleConsent.isAccepted(folder.newFolder("other-user").path))
+    }
 
-        for (host in listOf(configured, defaultSettings)) {
-            assertTrue(ModuleConsent.canEnableFeatures(host.path))
+    @Test
+    fun emptyOrInvalidMarkersRequireConsent() {
+        val host = folder.newFolder("host")
+        val marker = host.resolve("no_backup").apply { mkdir() }.resolve("qmhelper_consent_v1")
+        for (value in listOf("", "0", "11")) {
+            marker.writeText(value)
             assertFalse(ModuleConsent.isAccepted(host.path))
         }
+
+        ModuleConsent.accept(host.path)
+        assertEquals("1", marker.readText())
+        assertTrue(ModuleConsent.isAccepted(host.path))
     }
 }

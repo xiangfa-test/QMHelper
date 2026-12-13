@@ -10,33 +10,39 @@ import me.kofua.qmhelper.R
 import me.kofua.qmhelper.utils.HookEnv
 import me.kofua.qmhelper.utils.string
 import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 
 /** Per-installation confirmation, kept outside preferences and Android backup. */
 internal object ModuleConsent {
     private const val MARKER = "no_backup/qmhelper_consent_v1"
+    private const val ACCEPTED = "1"
 
-    fun isAccepted(dataDir: String?): Boolean =
-        !dataDir.isNullOrBlank() && File(dataDir, MARKER).isFile
-
-    private val legacyStateFiles = listOf(
-        "shared_prefs/qmhelper.xml",
-        "shared_prefs/qmhelper.xml.bak",
-        "shared_prefs/qmhelper_cache.xml",
-        "shared_prefs/qmhelper_cache.xml.bak",
-        "no_backup/qmhelper_hookinfo.dat",
-        "no_backup/qmhelper_hookinfo_on_demand.dat",
-    )
-
-    fun canEnableFeatures(dataDir: String?): Boolean {
+    fun isAccepted(dataDir: String?): Boolean {
         if (dataDir.isNullOrBlank()) return false
-        return isAccepted(dataDir) || legacyStateFiles.any { File(dataDir, it).isFile }
+        val marker = File(dataDir, MARKER)
+        return try {
+            marker.isFile && marker.length() == 1L && marker.readText() == ACCEPTED
+        } catch (_: IOException) {
+            false
+        }
     }
 
     fun accept(dataDir: String) {
+        if (isAccepted(dataDir)) return
         val marker = File(dataDir, MARKER)
-        if (!marker.isFile) {
-            marker.parentFile?.mkdirs()
-            check(marker.createNewFile() || marker.isFile)
+        val directory = Files.createDirectories(marker.toPath().parent)
+        val pending = Files.createTempFile(directory, "qmhelper_consent.", ".tmp")
+        try {
+            pending.toFile().outputStream().use {
+                it.write(ACCEPTED.toByteArray(Charsets.US_ASCII))
+                it.fd.sync()
+            }
+            Files.move(pending, marker.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+        } finally {
+            Files.deleteIfExists(pending)
         }
     }
 
