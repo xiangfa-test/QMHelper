@@ -153,6 +153,8 @@
     <string name="storage_perm_grant_failed">外置存储写入权限获取失败，请打开APP的系统权限设置页面手动开启权限。</string>
     <string name="pls_choose_save_dir">请选择保存解密歌曲的文件夹</string>
     <string name="invalid_storage_path">请选择有效的外置存储文件夹</string>
+    <string name="original_cleanup_result">原文件：已删除 %1$d 个，删除失败 %2$d 个。</string>
+    <string name="decrypt_all_failed">全部处理失败，未删除任何原文件。</string>
     <string name="decrypt_completed_title">解密完成</string>
     <string name="decrypt_completed_summary_none">没有找到需要解密的音乐！</string>
     <string name="decrypt_completed_summary_all">解密完成，共%1$d首加密音乐，全部解密成功。是否删除原文件？</string>

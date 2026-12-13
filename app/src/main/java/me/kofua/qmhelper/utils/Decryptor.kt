@@ -106,8 +106,6 @@ object Decryptor {
         return Triple(total, success, successOrigSongs)
     }
 
-    fun deleteOrigSongs(songs: List<File>) = songs.forEach { it.delete() }
-
     /** 该文件名是否为 QQ 音乐的加密音乐。 */
     fun isEncrypted(file: File): Boolean = parseName(file) != null
 

@@ -241,33 +241,20 @@ internal class SettingsFileActions(
         }
         if (total != 0) delay(3000)
         val failed = total - success
-        if (total == 0)
+        if (successOrigSongs.isEmpty()) {
             activity?.showMessageDialog(
                 R.string.decrypt_completed_title,
-                R.string.decrypt_completed_summary_none,
+                if (total == 0) R.string.decrypt_completed_summary_none else R.string.decrypt_all_failed,
                 android.R.string.ok
             )
-        else if (failed == 0)
-            activity?.showMessageDialogX(
-                string(R.string.decrypt_completed_title),
-                string(R.string.decrypt_completed_summary_all, total),
-                string(R.string.yes),
-                string(R.string.no)
-            )?.let {
-                if (it) withContext(Dispatchers.IO) {
-                    Decryptor.deleteOrigSongs(successOrigSongs)
-                }
-            }
-        else
-            activity?.showMessageDialogX(
-                string(R.string.decrypt_completed_title),
-                string(R.string.decrypt_completed_summary, total, success, failed),
-                string(R.string.yes),
-                string(R.string.no)
-            )?.let {
-                if (it) withContext(Dispatchers.IO) {
-                    Decryptor.deleteOrigSongs(successOrigSongs)
-                }
-            }
+            return@launch
+        }
+        val message = if (failed == 0) string(R.string.decrypt_completed_summary_all, total)
+            else string(R.string.decrypt_completed_summary, total, success, failed)
+        if (activity?.showMessageDialogX(string(R.string.decrypt_completed_title), message,
+                string(R.string.yes), string(R.string.no)) != true) return@launch
+        val result = withContext(Dispatchers.IO) { OriginalFileCleanup.delete(successOrigSongs) }
+        val summary = string(R.string.original_cleanup_result, result.deleted, result.failed)
+        if (result.failed > 0) BannerTips.failed(summary) else BannerTips.success(summary)
     }
 }
