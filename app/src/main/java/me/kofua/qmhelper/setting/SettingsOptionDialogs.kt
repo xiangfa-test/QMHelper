@@ -2,13 +2,12 @@ package me.kofua.qmhelper.setting
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.view.ContextThemeWrapper
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.ArrayAdapter
-import android.widget.EditText
-import android.widget.FrameLayout
 import android.widget.ListView
+import android.widget.ScrollView
 import me.kofua.qmhelper.R
 import me.kofua.qmhelper.hook.HomeTopTabHook
 import me.kofua.qmhelper.hook.LiquidGlassHook
@@ -26,22 +25,15 @@ internal class SettingsOptionDialogs(private val activityProvider: () -> Activit
     fun onGlassTextColorClicked() {
         val activity = activityProvider() ?: return
         if (activity.isFinishing || activity.isDestroyed) return
-        val theme = themeIdForDialog
-        val input = EditText(ContextThemeWrapper(activity, theme)).apply {
-            isSingleLine = true
-            hint = "#RRGGBB"
-            setText(sPrefs.getString(GlassTextPreference.KEY, ""))
-        }
-        val inset = (24 * activity.resources.displayMetrics.density).toInt()
-        val content = FrameLayout(activity).apply {
-            setPadding(inset, 0, inset, 0)
-            addView(input)
-        }
+        val builder = AlertDialog.Builder(activity, themeIdForDialog)
+        val picker = GlassColorPicker(builder.context, sPrefs.getString(GlassTextPreference.KEY, "").orEmpty())
+        val input = picker.input
+        val content = ScrollView(builder.context).apply { addView(picker) }
         fun save(value: String) {
             sPrefs.edit { putString(GlassTextPreference.KEY, value) }
             LiquidGlassHook.updateTextColor(value)
         }
-        val dialog = AlertDialog.Builder(activity, theme)
+        val dialog = builder
             .setTitle(string(R.string.prefs_glass_text_color_title))
             .setMessage(string(R.string.prefs_glass_text_color_format))
             .setView(content)
@@ -49,6 +41,8 @@ internal class SettingsOptionDialogs(private val activityProvider: () -> Activit
             .setNeutralButton(string(R.string.prefs_glass_text_color_default)) { _, _ -> save("") }
             .setPositiveButton(android.R.string.ok, null)
             .show()
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
+        picker.requestFocus()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val value = input.text.toString().trim()
             val color = if (value.isEmpty()) "" else GlassTextPreference.normalize(value)

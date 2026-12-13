@@ -70,7 +70,9 @@
     <string name="prefs_liquid_glass_unsupported">需要 Android 12 及以上版本。</string>
     <string name="prefs_glass_text_color_title">液态玻璃文字颜色</string>
     <string name="prefs_glass_text_color_summary">适用于底栏标签和迷你播放栏标题。</string>
-    <string name="prefs_glass_text_color_format">输入六位十六进制颜色，例如 #F5EAD7。留空时跟随 QQ 音乐主题。</string>
+    <string name="prefs_glass_text_color_format">拖动色盘选色，也可以输入六位色值。</string>
+    <string name="prefs_glass_color_hue">色相</string>
+    <string name="prefs_glass_color_shades">饱和度与亮度，左右调节饱和度，上下调节亮度</string>
     <string name="prefs_glass_text_color_default">跟随主题</string>
     <string name="prefs_glass_text_color_invalid">请输入六位十六进制颜色</string>
     <string name="prefs_hide_free_entry_title">隐藏免费听歌入口</string>
