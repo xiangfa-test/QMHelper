@@ -14,7 +14,7 @@ import me.kofua.qmhelper.hook.LiquidGlassHook
 import me.kofua.qmhelper.hook.MusicPetHook
 import me.kofua.qmhelper.hook.SettingsHook
 import me.kofua.qmhelper.utils.BannerTips
-import me.kofua.qmhelper.utils.GlassTextPreference
+import me.kofua.qmhelper.utils.GlassSelectionColorPreference
 import me.kofua.qmhelper.utils.edit
 import me.kofua.qmhelper.utils.sPrefs
 import me.kofua.qmhelper.utils.string
@@ -22,32 +22,32 @@ import me.kofua.qmhelper.utils.stringArray
 import me.kofua.qmhelper.utils.themeIdForDialog
 
 internal class SettingsOptionDialogs(private val activityProvider: () -> Activity?) {
-    fun onGlassTextColorClicked() {
+    fun onGlassSelectionColorClicked() {
         val activity = activityProvider() ?: return
         if (activity.isFinishing || activity.isDestroyed) return
         val builder = AlertDialog.Builder(activity, themeIdForDialog)
-        val picker = GlassColorPicker(builder.context, sPrefs.getString(GlassTextPreference.KEY, "").orEmpty())
+        val picker = GlassColorPicker(builder.context, sPrefs.getString(GlassSelectionColorPreference.KEY, "").orEmpty())
         val input = picker.input
         val content = ScrollView(builder.context).apply { addView(picker) }
         fun save(value: String) {
-            sPrefs.edit { putString(GlassTextPreference.KEY, value) }
-            LiquidGlassHook.updateTextColor(value)
+            sPrefs.edit { putString(GlassSelectionColorPreference.KEY, value) }
+            LiquidGlassHook.updateSelectionContentColor(value)
         }
         val dialog = builder
-            .setTitle(string(R.string.prefs_glass_text_color_title))
-            .setMessage(string(R.string.prefs_glass_text_color_format))
+            .setTitle(string(R.string.prefs_glass_selection_color_title))
+            .setMessage(string(R.string.prefs_glass_selection_color_format))
             .setView(content)
             .setNegativeButton(android.R.string.cancel, null)
-            .setNeutralButton(string(R.string.prefs_glass_text_color_default)) { _, _ -> save("") }
+            .setNeutralButton(string(R.string.prefs_glass_selection_color_default)) { _, _ -> save("") }
             .setPositiveButton(android.R.string.ok, null)
             .show()
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
         picker.requestFocus()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val value = input.text.toString().trim()
-            val color = if (value.isEmpty()) "" else GlassTextPreference.normalize(value)
+            val color = if (value.isEmpty()) "" else GlassSelectionColorPreference.normalize(value)
             if (color == null) {
-                input.error = string(R.string.prefs_glass_text_color_invalid)
+                input.error = string(R.string.prefs_glass_selection_color_invalid)
             } else {
                 save(color)
                 dialog.dismiss()

@@ -8,7 +8,7 @@ import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.host.HostFeatureHook
 import io.github.liuran001.mmliquidglass.MusicNavigation
-import me.kofua.qmhelper.utils.GlassTextPreference
+import me.kofua.qmhelper.utils.GlassSelectionColorPreference
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.ModuleDiagnostics
 import me.kofua.qmhelper.utils.StartupDiagnostics
@@ -23,9 +23,9 @@ object LiquidGlassHook : HostFeatureHook("LiquidGlassHook") {
     /** Settings gate: below Android 12 the switch refuses the change with a prompt. */
     fun isDeviceSupported(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
-    fun updateTextColor(value: String) {
+    fun updateSelectionContentColor(value: String) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            MusicNavigation.setCustomTextColor(GlassTextPreference.argb(value))
+            MusicNavigation.setSelectionContentColor(GlassSelectionColorPreference.argb(value))
         }
     }
 
@@ -37,7 +37,7 @@ object LiquidGlassHook : HostFeatureHook("LiquidGlassHook") {
             ModuleDiagnostics.event("binding", "glass hook skipped: deviceReady=${isDeviceSupported()}")
             return AdapterResult.skipped()
         }
-        updateTextColor(sPrefs.getString(GlassTextPreference.KEY, "").orEmpty())
+        updateSelectionContentColor(sPrefs.getString(GlassSelectionColorPreference.KEY, "").orEmpty())
         return installNavigationHook(host)
     }
 

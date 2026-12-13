@@ -1,7 +1,7 @@
 package me.kofua.qmhelper
 
 import me.kofua.qmhelper.setting.PreferenceBackup
-import me.kofua.qmhelper.utils.GlassTextPreference
+import me.kofua.qmhelper.utils.GlassSelectionColorPreference
 import me.kofua.qmhelper.utils.SafeModulePreferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -159,8 +159,8 @@ class PreferenceBackupTest {
     }
 
     @Test
-    fun `玻璃文字颜色可以随备份导入并显式恢复默认`() {
-        val key = GlassTextPreference.KEY
+    fun `选中框内容颜色可以随备份导入并显式恢复默认`() {
+        val key = GlassSelectionColorPreference.KEY
         val source = FakePrefs()
         source.values[key] = "#F5EAD7"
         val target = FakePrefs()

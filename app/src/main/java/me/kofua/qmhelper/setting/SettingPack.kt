@@ -162,8 +162,8 @@ class SettingPack {
                 }
             },
         ))
-        add(Setting.button(R.string.prefs_glass_text_color_title, R.string.prefs_glass_text_color_summary) {
-            optionDialogs.onGlassTextColorClicked()
+        add(Setting.button(R.string.prefs_glass_selection_color_title, R.string.prefs_glass_selection_color_summary) {
+            optionDialogs.onGlassSelectionColorClicked()
         }.requiresHost(LiquidGlassHook.isDeviceSupported()))
         add(hostSwitch(
             PushNotificationHook.PREF_BLOCK_PROMOTIONAL_PUSH,

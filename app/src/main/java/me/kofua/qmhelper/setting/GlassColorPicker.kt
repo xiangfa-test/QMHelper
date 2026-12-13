@@ -18,7 +18,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import me.kofua.qmhelper.R
-import me.kofua.qmhelper.utils.GlassTextPreference
+import me.kofua.qmhelper.utils.GlassSelectionColorPreference
 import me.kofua.qmhelper.utils.string
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -85,7 +85,7 @@ internal class GlassColorPicker(context: Context, initialValue: String) : Linear
     }
 
     private fun updateFromInput() {
-        val color = GlassTextPreference.argb(input.text.toString())
+        val color = GlassSelectionColorPreference.argb(input.text.toString())
         swatch.setColor(color ?: Color.TRANSPARENT)
         if (color == null) return
         Color.colorToHSV(color, hsv)

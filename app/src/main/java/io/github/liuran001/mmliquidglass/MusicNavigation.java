@@ -37,10 +37,10 @@ public final class MusicNavigation {
         return null;
     }
 
-    private static Integer customTextColor;
+    private static Integer selectionContentColor;
 
-    public static void setCustomTextColor(Integer color) {
-        customTextColor = color;
+    public static void setSelectionContentColor(Integer color) {
+        selectionContentColor = color;
     }
 
     public static void refresh(ViewGroup bar) {
@@ -77,7 +77,6 @@ public final class MusicNavigation {
     private static final class Binding {
         final ViewGroup row; final LiquidGlassHostLayout host; final DropletPanel drop;
         private final ViewGroup pageStack;
-        private final GlassTextColor textColors = new GlassTextColor();
         private BottomNavigationInspector inspector;
         private final Window window;
         private final Method topPage;
@@ -134,7 +133,7 @@ public final class MusicNavigation {
                 }
 
                 @Override public void onPreDraw() {
-                    textColors.update(customTextColor);
+                    drop.setSelectionContentColor(selectionContentColor);
                     if (navigationVisible && row.isShown() && host.getHeight() > 0 && row.getHeight() > 0) {
                         centerTabContents();
                         if (ModuleDiagnostics.isRecording()) {
@@ -460,7 +459,6 @@ public final class MusicNavigation {
                         }
                     } else {
                         boolean title = layer instanceof ViewGroup && layer.getWidth() > group.getWidth() / 2;
-                        if (title) textColors.applyToTitle(layer);
                         boolean action = layer.getLeft() >= nativeX
                                 && Math.abs(middleY - nativeY) <= 6 * density
                                 && layer.getHeight() <= 36 * density;
@@ -670,7 +668,6 @@ public final class MusicNavigation {
                     if (icon == null && child instanceof ImageView) icon = child;
                     if (label == null && child instanceof TextView) label = (TextView) child;
                 }
-                textColors.apply(label);
                 float tabTop = rowTop + tab.getTop() + tab.getTranslationY();
                 if (themedIcon == null && icon != null && icon.getWidth() > 44 * density) themedIcon = icon;
                 if (themedIcon != null) {

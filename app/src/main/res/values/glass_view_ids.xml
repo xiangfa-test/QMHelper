@@ -3,5 +3,4 @@
     <item name="qm_glass_minibar_inset" type="id" />
     <item name="qm_glass_minibar_alignment" type="id" />
     <item name="qm_glass_artwork_radius" type="id" />
-    <item name="qm_glass_native_text_color" type="id" />
 </resources>

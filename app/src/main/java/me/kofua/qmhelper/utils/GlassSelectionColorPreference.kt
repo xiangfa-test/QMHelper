@@ -2,7 +2,8 @@ package me.kofua.qmhelper.utils
 
 import java.util.Locale
 
-internal object GlassTextPreference {
+internal object GlassSelectionColorPreference {
+    // Keep the saved key for existing previews and configuration backups.
     const val KEY = "desktop_navigation_glass_text_color"
     private val hex = Regex("#?[0-9A-Fa-f]{6}")
 

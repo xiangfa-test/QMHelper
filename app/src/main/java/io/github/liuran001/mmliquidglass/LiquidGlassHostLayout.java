@@ -372,7 +372,7 @@ final class LiquidGlassHostLayout extends FrameLayout {
             // Badges carry a background drawable; plain labels do not.
             if (tv.getBackground() == null && tv.getText() != null
                     && tv.getText().length() > 0) {
-                android.content.res.ColorStateList csl = GlassTextColor.nativeColors(tv);
+                android.content.res.ColorStateList csl = tv.getTextColors();
                 if (csl != null) {
                     int col = csl.getDefaultColor() | 0xFF000000;
                     Integer prev = votes.get(col);

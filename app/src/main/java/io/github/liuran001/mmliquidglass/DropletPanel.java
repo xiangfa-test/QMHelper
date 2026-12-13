@@ -18,6 +18,7 @@ import android.view.ViewGroup;
 import androidx.annotation.RequiresApi;
 
 import java.lang.ref.WeakReference;
+import java.util.Objects;
 
 /**
  * The selection droplet, reproducing KernelSU's:
@@ -175,6 +176,13 @@ final class DropletPanel extends View {
                     android.graphics.PorterDuff.Mode.SRC_ATOP);
     private final Paint mAccent = new Paint(Paint.ANTI_ALIAS_FLAG);
     private int mAccentCache;
+    private Integer mCustomContentColor;
+
+    void setSelectionContentColor(Integer color) {
+        if (Objects.equals(mCustomContentColor, color)) return;
+        mCustomContentColor = color;
+        invalidate();
+    }
 
     /**
      * WeChat's selected-tab colour, read off whichever tab is currently selected
@@ -215,7 +223,7 @@ final class DropletPanel extends View {
             android.widget.TextView tv = (android.widget.TextView) v;
             if (tv.getBackground() == null && tv.getText() != null
                     && tv.getText().length() > 0) {
-                android.content.res.ColorStateList nativeColors = GlassTextColor.nativeColors(tv);
+                android.content.res.ColorStateList nativeColors = tv.getTextColors();
                 return nativeColors.getColorForState(tv.getDrawableState(), nativeColors.getDefaultColor()) | 0xFF000000;
             }
             return 0;
@@ -475,7 +483,18 @@ final class DropletPanel extends View {
         // order by repainting the current tab after the tints.
         if (!drewLens) {
             drawSurfaceTints(canvas, 0f, 0f, w, h, radius, p);
-            drawRestingTab(canvas);
+            if (mCustomContentColor != null && p > 0.01f
+                    && ViewGeom.unscaledScreenPos(this, mSelf)) {
+                int save = canvas.save();
+                try {
+                    canvas.clipPath(mClip);
+                    drawTintedTabs(canvas, mTabRowRef.get(), mSelf, 0, p, mCustomContentColor);
+                } finally {
+                    canvas.restoreToCount(save);
+                }
+            } else {
+                drawRestingTab(canvas);
+            }
         }
         if (p > 0f) {
             mHighlight.setAlpha(Math.round(0x1F * p));
@@ -606,42 +625,44 @@ final class DropletPanel extends View {
         // below the tab copy removes the press-dark / release-light colour jump.
         drawSurfaceTints(c, mPad, mPad, nw - mPad, nh - mPad, radius, p);
 
-        // The scaled tab layer: KernelSU's tabsBackdrop, drawn at
-        // lerp(1, 1.2, progress) so the icon under the droplet reads as
-        // enlarged once the lens bends it.
-        if (tabRow != null && ViewGeom.unscaledScreenPos(tabRow, src)) {
-            int save = c.save();
-            // Tabs share the host's scale. Cancel only the lens's own stretch
-            // so the copied labels stay on the same baseline as the native row.
+        if (tabRow != null) {
+            int accent = mCustomContentColor == null ? accentColour(tabRow) : mCustomContentColor;
+            drawTintedTabs(c, tabRow, self, mPad, p, accent);
+        }
+    }
+
+    /** Draws the tab copies sampled by the moving capsule. */
+    private void drawTintedTabs(Canvas canvas, ViewGroup tabRow, int[] self, int pad,
+                                float progress, int accent) {
+        if (tabRow == null || !ViewGeom.unscaledScreenPos(tabRow, mSrc)) return;
+
+        int save = canvas.save();
+        try {
+            // Cancel the capsule's stretch so the copied labels stay on the same baseline.
             float lensScaleX = Math.max(0.01f, getScaleX());
             float lensScaleY = Math.max(0.01f, getScaleY());
-            c.scale(1f / lensScaleX, 1f / lensScaleY, nw * 0.5f, nh * 0.5f);
-            c.translate(mPad - (self[0] - src[0]), mPad - (self[1] - src[1]));
-            // Each tab scales about its OWN centre, exactly as KernelSU does
-            // (graphicsLayer on each tab Column). Scaling the whole row about
-            // one point instead shoves distant tabs outward and blows the
-            // nearby one up — that is what looked so overdone.
-            float scale = 1f + TAB_ZOOM * p;
-            int accent = accentColour(tabRow);
+            canvas.scale(1f / lensScaleX, 1f / lensScaleY,
+                    pad + getWidth() * 0.5f, pad + getHeight() * 0.5f);
+            canvas.translate(pad - (self[0] - mSrc[0]), pad - (self[1] - mSrc[1]));
+            float scale = 1f + TAB_ZOOM * progress;
             for (int i = 0; i < tabRow.getChildCount(); i++) {
                 View tab = tabRow.getChildAt(i);
-                if (tab.getVisibility() != VISIBLE) {
-                    continue;
+                if (tab.getVisibility() != VISIBLE) continue;
+
+                int tabSave = canvas.save();
+                try {
+                    float x = tab.getLeft() + tab.getTranslationX();
+                    float y = tab.getTop() + tab.getTranslationY();
+                    canvas.scale(scale, scale, x + tab.getWidth() * 0.5f,
+                            y + tab.getHeight() * 0.5f);
+                    canvas.translate(x, y);
+                    drawTab(canvas, tab, accent);
+                } finally {
+                    canvas.restoreToCount(tabSave);
                 }
-                int ts = c.save();
-                float tabX = tab.getLeft() + tab.getTranslationX();
-                float tabY = tab.getTop() + tab.getTranslationY();
-                c.scale(scale, scale,
-                        tabX + tab.getWidth() * 0.5f, tabY + tab.getHeight() * 0.5f);
-                c.translate(tabX, tabY);
-                // KernelSU renders this whole layer with LocalContentColor =
-                // accentColor, so whichever tab the droplet passes over shows
-                // in the selected colour immediately, without waiting for the
-                // selection to actually change on release.
-                drawTab(c, tab, accent);
-                c.restoreToCount(ts);
             }
-            c.restoreToCount(save);
+        } finally {
+            canvas.restoreToCount(save);
         }
     }
 
