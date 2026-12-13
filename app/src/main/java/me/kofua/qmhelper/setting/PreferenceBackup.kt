@@ -41,34 +41,40 @@ internal object PreferenceBackup {
         xml.endDocument()
     }
 
-    fun restore(prefs: SharedPreferences, input: InputStream) {
-        val values = read(input)
-        val editor = prefs.edit()
-        for (key in prefs.all.keys - values.keys) editor.remove(key)
-        for ((key, value) in values) {
-            when (value) {
-                is Boolean -> editor.putBoolean(key, value)
-                is Int -> editor.putInt(key, value)
-                is Long -> editor.putLong(key, value)
-                is Float -> editor.putFloat(key, value)
-                is String -> editor.putString(key, value)
-                is Set<*> -> editor.putStringSet(key, value.map { it as String }.toSet())
+    class Import internal constructor(private val values: Map<String, Any>, val skipped: Int) {
+        val count: Int get() = values.size
+
+        fun applyTo(prefs: SharedPreferences) {
+            if (values.isEmpty()) return
+            val editor = prefs.edit()
+            for ((key, value) in values) {
+                when (value) {
+                    is Boolean -> editor.putBoolean(key, value)
+                    is Int -> editor.putInt(key, value)
+                    is Set<*> -> editor.putStringSet(key, value.filterIsInstance<String>().toSet())
+                    else -> error("Unsupported validated preference type")
+                }
             }
+            check(editor.commit()) { "Preferences could not be saved" }
         }
-        check(editor.commit()) { "Preferences could not be saved" }
     }
 
-    private fun read(input: InputStream): Map<String, Any> {
+    fun read(input: InputStream): Import {
         val xml = parserFactory()
+        if (xml.getFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL)) {
+            xml.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
+        }
         xml.setInput(input, null)
         xml.nextTag()
         xml.require(XmlPullParser.START_TAG, null, "map")
         val values = linkedMapOf<String, Any>()
+        val seen = mutableSetOf<String>()
+        var skipped = 0
         while (xml.nextTag() == XmlPullParser.START_TAG) {
             val key = checkNotNull(xml.getAttributeValue(null, "name"))
-            check(key !in values) { "Duplicate preference key" }
+            check(seen.add(key)) { "Duplicate preference key" }
             val tag = xml.name
-            values[key] = when (tag) {
+            val value = when (tag) {
                 "string" -> xml.nextText()
                 "set" -> buildSet {
                     while (xml.nextTag() == XmlPullParser.START_TAG) {
@@ -77,12 +83,11 @@ internal object PreferenceBackup {
                     }
                 }
                 else -> {
-                    val value = checkNotNull(xml.getAttributeValue(null, "value"))
+                    val attribute = xml.getAttributeValue(null, "value")
                     val parsed = when (tag) {
-                        "boolean" -> value.toBooleanStrict()
-                        "int" -> value.toInt()
-                        "long" -> value.toLong()
-                        "float" -> value.toFloat()
+                        "boolean" -> attribute?.toBooleanStrictOrNull()
+                        "int" -> attribute?.toIntOrNull()
+                        "long", "float" -> null
                         else -> error("Unsupported preference type")
                     }
                     xml.nextTag()
@@ -90,10 +95,15 @@ internal object PreferenceBackup {
                 }
             }
             xml.require(XmlPullParser.END_TAG, null, tag)
+            if (value != null && BackupPreferences.accepts(key, value)) {
+                values[key] = value
+            } else {
+                skipped++
+            }
         }
         xml.require(XmlPullParser.END_TAG, null, "map")
         check(xml.next() == XmlPullParser.END_DOCUMENT)
-        return values
+        return Import(values, skipped)
     }
 
     private fun XmlSerializer.writeString(value: String) {

@@ -1,9 +1,10 @@
 package me.kofua.qmhelper
 
 import me.kofua.qmhelper.setting.PreferenceBackup
+import me.kofua.qmhelper.utils.SafeModulePreferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -13,8 +14,6 @@ import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlSerializer
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
-import java.io.InputStream
-import java.io.OutputStream
 
 /**
  * 配置导入导出（`setting/PreferenceBackup.kt`）。
@@ -27,15 +26,18 @@ class PreferenceBackupTest {
         val values = linkedMapOf<String, Any?>()
 
         override fun getAll(): MutableMap<String, *> = values.toMutableMap()
-        override fun getString(key: String?, defValue: String?): String? = values[key] as? String ?: defValue
+        override fun getString(key: String?, defValue: String?): String? = getOrDefault(key, defValue)
         @Suppress("UNCHECKED_CAST")
         override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? =
-            (values[key] as? Set<String>)?.toMutableSet() ?: defValues
+            (values[key] as Set<String>?)?.toMutableSet() ?: defValues
 
-        override fun getInt(key: String?, defValue: Int): Int = values[key] as? Int ?: defValue
-        override fun getLong(key: String?, defValue: Long): Long = values[key] as? Long ?: defValue
-        override fun getFloat(key: String?, defValue: Float): Float = values[key] as? Float ?: defValue
-        override fun getBoolean(key: String?, defValue: Boolean): Boolean = values[key] as? Boolean ?: defValue
+        override fun getInt(key: String?, defValue: Int): Int = getOrDefault(key, defValue)
+        override fun getLong(key: String?, defValue: Long): Long = getOrDefault(key, defValue)
+        override fun getFloat(key: String?, defValue: Float): Float = getOrDefault(key, defValue)
+        override fun getBoolean(key: String?, defValue: Boolean): Boolean = getOrDefault(key, defValue)
+
+        private inline fun <reified T> getOrDefault(key: String?, default: T): T =
+            values[key]?.let { it as T } ?: default
         override fun contains(key: String?): Boolean = values.containsKey(key)
         override fun registerOnSharedPreferenceChangeListener(
             listener: android.content.SharedPreferences.OnSharedPreferenceChangeListener?,
@@ -85,90 +87,123 @@ class PreferenceBackupTest {
         return out.toString("UTF-8")
     }
 
+    private fun read(xml: String) = PreferenceBackup.read(ByteArrayInputStream(xml.toByteArray()))
+
     @Test
-    fun `多种类型可以往返`() {
+    fun `已知开关整数和多选项可以往返`() {
         val source = FakePrefs()
-        source.values["flag"] = true
-        source.values["count"] = 42
-        source.values["total"] = 9_000_000_000L
-        source.values["ratio"] = 1.5f
-        source.values["name"] = "存分"
-        source.values["tags"] = setOf("a", "b")
-
-        val xml = export(source)
+        source.values["copy_enhance"] = true
+        source.values["log_level"] = 2
+        source.values["purify_search"] = setOf("scroll", "recommend")
         val restored = FakePrefs()
-        PreferenceBackup.restore(restored, ByteArrayInputStream(xml.toByteArray()))
-
-        assertEquals(true, restored.values["flag"])
-        assertEquals(42, restored.values["count"])
-        assertEquals(9_000_000_000L, restored.values["total"])
-        assertEquals(1.5f, restored.values["ratio"])
-        assertEquals("存分", restored.values["name"])
-        assertEquals(setOf("a", "b"), restored.values["tags"])
+        val backup = read(export(source))
+        assertEquals(3, backup.count)
+        assertEquals(0, backup.skipped)
+        backup.applyTo(restored)
+        assertEquals(source.values, restored.values)
     }
 
     @Test
-    fun `导入会删掉备份里没有的键`() {
-        val source = FakePrefs()
-        source.values["keep"] = 1
-        val xml = export(source)
-
+    fun `只覆盖有效设置并保留未出现的键`() {
         val target = FakePrefs()
-        target.values["keep"] = 999
-        target.values["stale"] = "还是删掉吧"
+        target.values["copy_enhance"] = false
+        target.values["block_live"] = true
+        target.values["purify_splash"] = true
+        target.values["purify_search"] = setOf("scroll")
+        target.values["log_level"] = 1
+        target.values["persisted_unknown"] = "旧数据"
+        val backup = read("""
+            <map>
+                <boolean name="copy_enhance" value="true" />
+                <string name="purify_splash">false</string>
+                <boolean name="purify_search" value="false" />
+                <int name="log_level" value="99" />
+                <boolean name="auto_cover_download" value="1" />
+                <boolean name="future_switch" value="true" />
+                <boolean name="qmhelper_consent_v1" value="true" />
+                <boolean name="enable_debug_hooks" value="true" />
+            </map>
+        """.trimIndent())
+        assertEquals(1, backup.count)
+        assertEquals(7, backup.skipped)
+        assertFalse(target.getBoolean("copy_enhance", true))
+        backup.applyTo(target)
+        assertTrue(target.getBoolean("copy_enhance", false))
+        assertTrue(target.getBoolean("block_live", false))
+        assertTrue(target.getBoolean("purify_splash", false))
+        assertEquals(setOf("scroll"), target.getStringSet("purify_search", null))
+        assertEquals(1, target.getInt("log_level", 0))
+        assertEquals("旧数据", target.getString("persisted_unknown", null))
+        assertFalse(target.contains("auto_cover_download"))
+        assertFalse(target.contains("future_switch"))
+        assertFalse(target.contains("qmhelper_consent_v1"))
+        assertFalse(target.contains("enable_debug_hooks"))
+    }
 
-        PreferenceBackup.restore(target, ByteArrayInputStream(xml.toByteArray()))
+    @Test
+    fun `旧配置的错误类型读取时回退而不是崩溃`() {
+        val target = FakePrefs()
+        target.values["copy_enhance"] = "true"
+        target.values["log_level"] = true
+        target.values["purify_search"] = false
+        target.values["block_live"] = true
 
-        assertEquals(1, target.values["keep"])
-        assertNull(target.values["stale"])
+        assertThrows(ClassCastException::class.java) { target.getBoolean("copy_enhance", false) }
+        val guarded = SafeModulePreferences(target)
+        assertFalse(guarded.getBoolean("copy_enhance", false))
+        assertEquals(1, guarded.getInt("log_level", 1))
+        assertEquals(setOf("scroll"), guarded.getStringSet("purify_search", mutableSetOf("scroll")))
+        assertTrue(guarded.getBoolean("block_live", false))
+        assertEquals("true", target.values["copy_enhance"])
     }
 
     @Test(expected = IllegalStateException::class)
     fun `重复键会报错`() {
-        val xml = """
-            <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+        read("""
             <map>
-                <int name="dup" value="1" />
-                <int name="dup" value="2" />
+                <int name="log_level" value="1" />
+                <int name="log_level" value="2" />
             </map>
-        """.trimIndent()
-        PreferenceBackup.restore(FakePrefs(), ByteArrayInputStream(xml.toByteArray()))
+        """.trimIndent())
     }
 
     @Test(expected = Exception::class)
     fun `损坏的 XML 会报错`() {
-        val broken = "<map><int name=\"a\" value=\"1\"></map>"
-        PreferenceBackup.restore(FakePrefs(), ByteArrayInputStream(broken.toByteArray()))
+        read("<map><int name='log_level' value='1'></map>")
     }
 
     @Test(expected = IllegalStateException::class)
     fun `提交失败会报错`() {
         val source = FakePrefs()
-        source.values["a"] = 1
-        val xml = export(source)
-        PreferenceBackup.restore(FakePrefs(commitResult = false), ByteArrayInputStream(xml.toByteArray()))
+        source.values["log_level"] = 1
+        read(export(source)).applyTo(FakePrefs(commitResult = false))
     }
 
     @Test
-    fun `空偏好导出再导入仍是空`() {
-        val xml = export(FakePrefs())
-        val restored = FakePrefs()
-        restored.values["ghost"] = 1
-        PreferenceBackup.restore(restored, ByteArrayInputStream(xml.toByteArray()))
-        assertTrue(restored.values.isEmpty())
+    fun `空备份和全部无效的备份不会写入设置`() {
+        val target = FakePrefs(commitResult = false)
+        target.values["copy_enhance"] = true
+        for (xml in listOf("<map />", "<map><string name='copy_enhance'>false</string></map>")) {
+            val backup = read(xml)
+            assertEquals(0, backup.count)
+            backup.applyTo(target)
+            assertTrue(target.getBoolean("copy_enhance", false))
+        }
     }
 
     @Test
+    fun `显式的空多选项会清空对应选择`() {
+        val target = FakePrefs()
+        target.values["purify_search"] = setOf("scroll")
+        read("<map><set name='purify_search' /></map>").applyTo(target)
+        assertEquals(emptySet<String>(), target.getStringSet("purify_search", null))
+    }
+
+    @Test(expected = IllegalStateException::class)
     fun `不支持的偏好类型导出会失败`() {
         val prefs = FakePrefs()
         prefs.values["weird"] = listOf("x")
-        var failed = false
-        try {
-            export(prefs)
-        } catch (e: IllegalStateException) {
-            failed = true
-        }
-        assertTrue(failed)
+        export(prefs)
     }
 
     @Test

@@ -6,6 +6,7 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager.PERMISSION_GRANTED
+import android.net.Uri
 import android.provider.DocumentsContract
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -51,40 +52,7 @@ internal class SettingsFileActions(
             CODE_EXPORT, CODE_IMPORT -> {
                 val uri = data?.data
                 if (uri == null || resultCode != Activity.RESULT_OK) return
-                val importing = requestCode == CODE_IMPORT
-                mainScope.launch {
-                    val result = withContext(Dispatchers.IO) {
-                        runCatching {
-                            val resolver = currentContext.contentResolver
-                            if (importing) {
-                                checkNotNull(resolver.openInputStream(uri)).use {
-                                    PreferenceBackup.restore(sPrefs, it)
-                                }
-                            } else {
-                                checkNotNull(resolver.openOutputStream(uri, "wt")).use {
-                                    PreferenceBackup.export(sPrefs, it)
-                                }
-                            }
-                        }
-                    }
-                    result.onSuccess {
-                        if (importing) {
-                            activity?.showMessageDialog(
-                                R.string.tips_title,
-                                R.string.pls_reboot_host,
-                                R.string.yes,
-                                R.string.no
-                            ) {
-                                activity?.let(restart)
-                            }
-                        } else {
-                            BannerTips.success(R.string.prefs_export_success)
-                        }
-                    }.onFailure {
-                        Log.e(it)
-                        BannerTips.error(if (importing) R.string.prefs_import_failed else R.string.prefs_export_failed)
-                    }
-                }
+                if (requestCode == CODE_IMPORT) previewImport(uri) else exportPreferences(uri)
             }
 
             CODE_CHOOSE_DECRYPT_DIR -> {
@@ -93,6 +61,70 @@ internal class SettingsFileActions(
                 val saveDir = uri.realDirPath()?.let { File(it) }
                     ?: run { BannerTips.failed(R.string.invalid_storage_path); return }
                 decryptSongs(saveDir)
+            }
+        }
+    }
+
+    private fun previewImport(uri: Uri) {
+        mainScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    checkNotNull(currentContext.contentResolver.openInputStream(uri))
+                        .use(PreferenceBackup::read)
+                }
+            }
+            result.onSuccess { backup ->
+                if (backup.skipped > 0) Log.w("配置导入：跳过 ${backup.skipped} 个无效或不支持的设置项")
+                if (backup.count == 0) {
+                    BannerTips.error(R.string.prefs_import_empty)
+                    return@onSuccess
+                }
+                activity?.showMessageDialog(
+                    string(R.string.prefs_import_title),
+                    string(R.string.prefs_import_confirm, backup.count, backup.skipped),
+                    string(R.string.prefs_import_title),
+                    string(R.string.no),
+                ) { applyImport(backup) }
+            }.onFailure(::showImportError)
+        }
+    }
+
+    private fun applyImport(backup: PreferenceBackup.Import) {
+        mainScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { backup.applyTo(sPrefs) }
+            }
+            result.onSuccess {
+                Log.i("配置导入：已写入 ${backup.count} 个设置项")
+                activity?.showMessageDialog(
+                    R.string.tips_title,
+                    R.string.pls_reboot_host,
+                    R.string.yes,
+                    R.string.no,
+                ) { activity?.let(restart) }
+            }.onFailure(::showImportError)
+        }
+    }
+
+    private fun showImportError(error: Throwable) {
+        // A backup can contain private or untrusted text. Keep it out of diagnostics.
+        Log.w("配置导入失败（${error.javaClass.simpleName}）")
+        BannerTips.error(R.string.prefs_import_failed)
+    }
+
+    private fun exportPreferences(uri: Uri) {
+        mainScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    checkNotNull(currentContext.contentResolver.openOutputStream(uri, "wt"))
+                        .use { PreferenceBackup.export(sPrefs, it) }
+                }
+            }
+            result.onSuccess {
+                BannerTips.success(R.string.prefs_export_success)
+            }.onFailure {
+                Log.e(it)
+                BannerTips.error(R.string.prefs_export_failed)
             }
         }
     }

@@ -49,6 +49,8 @@
     <string name="prefs_export_success">配置已导出</string>
     <string name="prefs_export_failed">配置导出失败</string>
     <string name="prefs_import_failed">配置导入失败，请检查备份文件</string>
+    <string name="prefs_import_confirm">将覆盖当前配置中的 %1$d 个设置项，跳过 %2$d 个无效或不支持的设置项。备份中缺少的设置会保留。是否导入？</string>
+    <string name="prefs_import_empty">备份中没有可导入的设置</string>
     <string name="open_file_manager_failed">文件管理器打开失败</string>
     <string name="not_found_log_file">没有发现日志文件</string>
     <string name="log_file_not_exist">日志文件不存在</string>

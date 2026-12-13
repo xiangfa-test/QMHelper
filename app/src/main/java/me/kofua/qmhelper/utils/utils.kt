@@ -58,8 +58,14 @@ val is64 get() = currentContext.applicationInfo.nativeLibraryDir.contains("64")
 
 private val moduleResources get() = checkNotNull(HookEnv.moduleResources) { "模块资源尚未载入" }
 
-val sPrefs
-    get() = currentContext.getSharedPreferences("qmhelper", Context.MODE_MULTI_PROCESS)!!
+@Volatile private var modulePreferences: SafeModulePreferences? = null
+
+val sPrefs: SharedPreferences
+    get() {
+        val source = currentContext.getSharedPreferences("qmhelper", Context.MODE_MULTI_PROCESS)!!
+        return modulePreferences?.takeIf { it.source === source }
+            ?: SafeModulePreferences(source).also { modulePreferences = it }
+    }
 
 val sCaches
     get() = currentContext.getSharedPreferences("qmhelper_cache", Context.MODE_MULTI_PROCESS)!!
