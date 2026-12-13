@@ -5,13 +5,12 @@ import me.kofua.qmhelper.from
 import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
-import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.sPrefs
 import me.kofua.qmhelper.utils.stringArray
 
 /** Observe and filter the host's tab model before it is inserted into the home pager. */
-object HomeTopTabHook : HostFeatureHook("HomeTopTabHook") {
+object HomeTopTabHook : BaseHook("HomeTopTabHook") {
     const val PREF_HIDDEN_TABS = "purify_home_top_tab"
 
     private val tabs by lazy {

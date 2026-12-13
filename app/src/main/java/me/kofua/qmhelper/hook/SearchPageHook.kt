@@ -11,14 +11,13 @@ import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
-import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.utils.getObjectFieldOrNull
 import me.kofua.qmhelper.utils.sPrefs
 import me.kofua.qmhelper.utils.string
 import java.lang.reflect.Modifier
 import java.util.WeakHashMap
 
-object SearchPageHook : HostFeatureHook("SearchPageHook") {
+object SearchPageHook : BaseHook("SearchPageHook") {
     override fun install(host: HostApi): AdapterResult {
         val prefs = sPrefs
         fun enabled(option: String) = option in prefs.getStringSet("purify_search", null).orEmpty()

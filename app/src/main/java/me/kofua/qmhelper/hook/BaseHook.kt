@@ -1,22 +1,28 @@
 package me.kofua.qmhelper.hook
 
 import me.kofua.qmhelper.XposedInit
+import me.kofua.qmhelper.host.AdapterResult
+import me.kofua.qmhelper.host.HostApi
+import me.kofua.qmhelper.utils.Log
 
-interface BaseHook {
-    val classLoader: ClassLoader
-        get() = XposedInit.classLoader
+abstract class BaseHook(val feature: String) {
+    val classLoader: ClassLoader get() = XposedInit.classLoader
 
-    /** 状态汇总里用的功能名。 */
-    val feature: String
+    abstract fun install(host: HostApi): AdapterResult
 
-    /** 实际安装逻辑（定位宿主类/方法、装 hook）。 */
-    fun install()
-
-    /**
-     * 安装并返回状态。
-     *
-     * 定位失败、抛异常都不会漏掉：反射与拦截层 会把「类/方法/字段没找到」上报给
-     * [HookReporter]，这里只负责归集。
-     */
     fun hook(): HookResult = HookReporter.run(feature) { install() }
+
+    fun install() {
+        val host = HostApi(classLoader)
+        val result = runCatching { install(host) }
+            .onFailure { Log.e("${feature}：安装异常 ${it.message}") }
+            .getOrElse {
+                HookReporter.noteException(it)
+                return
+            }
+        if (result.skipped) return
+        if (result.notes.isNotEmpty() && result.installed == 0) {
+            HookReporter.noteMiss(HookStatus.EXCEPTION, result.notes.first())
+        }
+    }
 }

@@ -5,14 +5,13 @@ import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
-import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.host.MethodLocator
 import me.kofua.qmhelper.host.RobustReflection
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.sPrefs
 import java.util.concurrent.atomic.AtomicBoolean
 
-object SplashHook : HostFeatureHook("SplashHook") {
+object SplashHook : BaseHook("SplashHook") {
 
     private const val KEY = "purify_splash"
     private const val NO_AD_CODE = 300005

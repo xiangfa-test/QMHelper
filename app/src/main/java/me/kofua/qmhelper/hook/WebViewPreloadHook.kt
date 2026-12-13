@@ -4,13 +4,12 @@ import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
-import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.sPrefs
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Skip the XSonic pool warm-up. X5WebViewFragment creates a view on a pool miss. */
-object WebViewPreloadHook : HostFeatureHook("WebViewPreloadHook") {
+object WebViewPreloadHook : BaseHook("WebViewPreloadHook") {
     const val PREF_SKIP_WEBVIEW_PRELOAD = "skip_webview_pool_preload"
 
     fun isSupported() = hookInfo.featureMethods.containsKey(FeatureMethod.WEBVIEW_POOL)

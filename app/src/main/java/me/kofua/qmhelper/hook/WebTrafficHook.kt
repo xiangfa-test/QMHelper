@@ -5,7 +5,6 @@ import android.webkit.WebResourceResponse
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.ClassLocator
 import me.kofua.qmhelper.host.HostApi
-import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.WebTraffic
 import me.kofua.qmhelper.utils.sPrefs
@@ -27,7 +26,7 @@ import java.util.concurrent.TimeUnit
  * 响应体不依赖 hook 返回值：只有 GET、且命中白名单域名时，才在后台线程按同一份请求头
  * 复制一次请求，把响应体写进抓包文件。这样既不改动宿主拿到的响应，也不会把 POST 重放一遍。
  */
-object WebTrafficHook : HostFeatureHook("WebTrafficHook") {
+object WebTrafficHook : BaseHook("WebTrafficHook") {
 
     /** 单次复制响应最多读这么多，超出只保留前缀。 */
     private const val COPY_LIMIT = 4000

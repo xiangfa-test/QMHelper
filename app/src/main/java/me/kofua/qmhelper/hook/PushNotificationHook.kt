@@ -4,11 +4,10 @@ import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
-import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.sPrefs
 
-object PushNotificationHook : HostFeatureHook("PushNotificationHook") {
+object PushNotificationHook : BaseHook("PushNotificationHook") {
     const val PREF_BLOCK_PROMOTIONAL_PUSH = "block_promotional_push"
 
     private val targets = mapOf(

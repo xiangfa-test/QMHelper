@@ -3,7 +3,6 @@ package me.kofua.qmhelper.hook
 import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
-import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.sPrefs
 import java.util.concurrent.atomic.AtomicBoolean
@@ -18,7 +17,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * 任何一段没命中只影响它自己。「首次命中」打一条日志，用来确认播放页真的问过这些判定。
  */
-object MusicPetHook : HostFeatureHook("MusicPetHook") {
+object MusicPetHook : BaseHook("MusicPetHook") {
 
     const val PREF_HIDE_MUSIC_PET = "hide_music_pet"
     const val DEFAULT_HIDE_MUSIC_PET = true

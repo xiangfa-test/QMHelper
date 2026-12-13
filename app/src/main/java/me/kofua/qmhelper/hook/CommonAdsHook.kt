@@ -9,7 +9,6 @@ import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
-import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.host.RobustReflection
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.sPrefs
@@ -23,7 +22,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * 判定沿用宿主自己的字段：`creative.option.isShowAdMark` 或 `madAdInfo.adTag == "广告"`。
  * 字段读取全部走 [RobustReflection]，某个版本少一个字段也只是少一条判定，不会打断整条 hook。
  */
-object CommonAdsHook : HostFeatureHook("CommonAdsHook") {
+object CommonAdsHook : BaseHook("CommonAdsHook") {
 
     const val PREF_BLOCK_COMMON_ADS = "block_common_ads"
     const val PREF_HIDE_MINE_PROFILE_PROMOTION = "hide_mine_profile_promotion"

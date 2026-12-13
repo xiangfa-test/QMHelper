@@ -6,13 +6,12 @@ import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
-import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.sPrefs
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** 首页的会员优惠及购买提醒，以及播放页的会员弱提醒。 */
-object VipPromoHook : HostFeatureHook("VipPromoHook") {
+object VipPromoHook : BaseHook("VipPromoHook") {
 
     const val PREF_HIDE_VIP_REMINDER = "hide_vip_weak_reminder"
     const val PREF_HIDE_HOME_VIP_BANNER = "hide_home_vip_banner"

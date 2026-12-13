@@ -3,13 +3,12 @@ package me.kofua.qmhelper.hook
 import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
-import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.sPrefs
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Suppresses the launch-time coin promotion without changing sign-in requests. */
-object CoinSignInPopupHook : HostFeatureHook("CoinSignInPopupHook") {
+object CoinSignInPopupHook : BaseHook("CoinSignInPopupHook") {
     const val PREF_ENABLED = "hide_coin_signin_popup"
 
     override fun install(host: HostApi): AdapterResult {

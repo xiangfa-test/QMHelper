@@ -4,14 +4,13 @@ import me.kofua.qmhelper.QMPackage
 import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
-import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.currentContext
 import me.kofua.qmhelper.utils.sPrefs
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Keep the immediate next-track warm-up and skip lookahead beyond it. */
-object AudioPreloadHook : HostFeatureHook("AudioPreloadHook") {
+object AudioPreloadHook : BaseHook("AudioPreloadHook") {
     const val PREF_LIMIT_AUDIO_PRELOAD = "limit_audio_preload"
 
     override fun install(host: HostApi): AdapterResult {

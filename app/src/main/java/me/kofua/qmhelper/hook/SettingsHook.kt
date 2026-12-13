@@ -24,7 +24,6 @@ import me.kofua.qmhelper.data.method
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.ClassLocator
 import me.kofua.qmhelper.host.HostApi
-import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.utils.*
 
 /**
@@ -34,7 +33,7 @@ import me.kofua.qmhelper.utils.*
  *  - 红点清除、抽屉快捷入口隐藏、创作者中心移除
  *  - 转发宿主活动的设置相关回调
  */
-object SettingsHook : HostFeatureHook("SettingsHook") {
+object SettingsHook : BaseHook("SettingsHook") {
 
     /**
      * 「更多」页默认隐藏的条目：推广、活动和隐私清单类。
