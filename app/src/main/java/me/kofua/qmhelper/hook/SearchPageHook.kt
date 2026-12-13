@@ -1,8 +1,11 @@
 package me.kofua.qmhelper.hook
 
 import android.os.Bundle
+import android.text.Editable
 import android.text.SpannableString
+import android.text.TextWatcher
 import android.view.View
+import android.widget.EditText
 import me.kofua.qmhelper.R
 import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.hookInfo
@@ -12,6 +15,7 @@ import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.utils.getObjectFieldOrNull
 import me.kofua.qmhelper.utils.sPrefs
 import me.kofua.qmhelper.utils.string
+import java.lang.reflect.Modifier
 import java.util.WeakHashMap
 
 object SearchPageHook : HostFeatureHook("SearchPageHook") {
@@ -30,7 +34,7 @@ object SearchPageHook : HostFeatureHook("SearchPageHook") {
             return true
         }
 
-        var installed = 0
+        var installed = clearSearchInputHint(host) { enabled("blank_hint") }
         val desktopHint by lazy { string(R.string.search_input_default_hint) }
         val searchPageHint by lazy { string(R.string.search_page_default_hint) }
         if (host.hookBefore(QmLocators.searchAnimatedHint) { param ->
@@ -72,5 +76,42 @@ object SearchPageHook : HostFeatureHook("SearchPageHook") {
         ) installed++
         if (enabled("yuanbao") && host.replace(host.featureMethod(FeatureMethod.DESKTOP_YUANBAO)) { null }) installed++
         return AdapterResult.ok(installed)
+    }
+
+    internal fun hasSearchInput(host: HostApi): Boolean =
+        host.method(QmLocators.searchInitView)?.declaringClass?.let(::searchInputField) != null
+
+    private fun searchInputField(owner: Class<*>) = owner.declaredFields.singleOrNull {
+        EditText::class.java.isAssignableFrom(it.type) && !Modifier.isStatic(it.modifiers)
+    }
+
+    private fun clearSearchInputHint(host: HostApi, enabled: () -> Boolean): Int {
+        val initView = host.method(QmLocators.searchInitView) ?: return 0
+        val inputField = searchInputField(initView.declaringClass)?.apply { isAccessible = true } ?: return 0
+        val boundInputs = WeakHashMap<EditText, Unit>()
+
+        fun clearHint(input: EditText) {
+            if (enabled() && !input.hint.isNullOrEmpty()) input.hint = null
+        }
+
+        val initHook = host.hookAfter(initView) { call ->
+            val input = inputField.get(call.thisObject) as? EditText ?: return@hookAfter
+            clearHint(input)
+            if (boundInputs.put(input, Unit) == null) {
+                input.addTextChangedListener(object : TextWatcher {
+                    override fun beforeTextChanged(text: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                    override fun onTextChanged(text: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                    override fun afterTextChanged(text: Editable?) {
+                        // The fragment restores its hint when the query becomes empty.
+                        if (text.isNullOrEmpty()) clearHint(input)
+                    }
+                })
+            }
+        }
+        if (!initHook) return 0
+        val skinHook = host.hookAfter(QmLocators.searchFitSkin) { call ->
+            (inputField.get(call.thisObject) as? EditText)?.let(::clearHint)
+        }
+        return if (skinHook) 2 else 1
     }
 }

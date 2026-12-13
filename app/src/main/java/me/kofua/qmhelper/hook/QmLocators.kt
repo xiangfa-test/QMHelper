@@ -1,5 +1,6 @@
 package me.kofua.qmhelper.hook
 
+import android.view.View
 import me.kofua.qmhelper.host.ClassLocator
 import me.kofua.qmhelper.host.MethodLocator
 
@@ -120,6 +121,11 @@ object QmLocators {
     val searchInitialData = MethodLocator(
         ONLINE_SEARCH, "initData", listOf("android.os.Bundle"), "搜索页接收入口传入的推荐词",
     )
+    val searchInitView = MethodLocator(
+        ONLINE_SEARCH, "initView", listOf(View::class.java), "独立搜索页初始化输入框",
+    )
+    val searchFitSkin = MethodLocator(ONLINE_SEARCH, "fitSkin", emptyList(), "独立搜索页刷新输入框主题")
+
     val searchShortcuts = MethodLocator(
         "com.tencent.qqmusic.fragment.search.view.SearchFunctionView",
         "setData", listOf(List::class.java), "搜索页快捷入口",

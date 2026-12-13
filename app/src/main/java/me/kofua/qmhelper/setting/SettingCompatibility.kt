@@ -107,7 +107,8 @@ internal object SettingCompatibility {
     fun search(value: String) = when (value) {
         "scroll" -> cgi() || any(SEARCH_HINT) || host.method(QmLocators.searchAnimatedHint) != null ||
             host.method(QmLocators.searchInitialData) != null
-        "blank_hint" -> any(SEARCH_HINT) || host.method(QmLocators.searchAnimatedHint) != null
+        "blank_hint" -> any(SEARCH_HINT) || host.method(QmLocators.searchAnimatedHint) != null ||
+            SearchPageHook.hasSearchInput(host)
         "shortcuts" -> host.method(QmLocators.searchShortcuts) != null
         "yuanbao" -> any(DESKTOP_YUANBAO) || (any(SEARCH_YUANBAO) && hookInfo.searchYuanbaoView.isNotEmpty())
         else -> cgi()
