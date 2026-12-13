@@ -40,6 +40,8 @@ internal class SettingsFileActions(
                 result.added,
                 result.alreadyCovered,
                 result.skipped,
+                result.noImage,
+                result.writeFailed,
             ))
         }
         BannerTips.success(

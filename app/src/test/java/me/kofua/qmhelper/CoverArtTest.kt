@@ -39,6 +39,25 @@ class CoverArtTest {
         assertFalse(CoverArt.hasCover(invalid, "flac"))
     }
 
+    @Test fun actuallyEmbedsSidecarAndKeepsAudioForManualAndDownloadPaths() {
+        val png = java.util.Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j6uoAAAAASUVORK5CYII=")
+        val audio = ByteArray(2048) { it.toByte() }
+        for (ext in listOf("flac", "mp3")) {
+            val file = folder.newFile("track-$ext.$ext")
+            val header = if (ext == "flac") "fLaC".toByteArray() + byteArrayOf(0x80.toByte(), 0, 0, 34) + ByteArray(34)
+                else "ID3".toByteArray() + byteArrayOf(3, 0, 0) + syncSafe(0)
+            file.writeBytes(header + audio)
+            folder.newFile("track-$ext.png").writeBytes(png)
+            org.junit.Assert.assertEquals(CoverArt.Result.ADDED, CoverArt.attachResult(file, file.path, ext, true))
+            val tagged = file.readBytes()
+            assertTrue(CoverArt.hasCover(file, ext))
+            assertTrue(tagged.toList().windowed(png.size).any { it == png.toList() })
+            org.junit.Assert.assertArrayEquals(audio, tagged.copyOfRange(tagged.size - audio.size, tagged.size))
+            org.junit.Assert.assertEquals(CoverArt.Result.COVERED, CoverArt.attachResult(file, file.path, ext, true))
+            org.junit.Assert.assertArrayEquals(tagged, file.readBytes())
+        }
+    }
+
     private fun mp3(version: Int, body: ByteArray) = folder.newFile().apply {
         writeBytes("ID3".toByteArray() + byteArrayOf(version.toByte(), 0, 0) + syncSafe(body.size) + body)
     }

@@ -90,25 +90,46 @@ object CoverArt {
     }
 
     /** 尝试从宿主曲库匹配专辑，为缺少封面的音频写入图片。 */
-    fun attach(target: File, sourcePath: String, ext: String, strictMatch: Boolean = false): Boolean {
-        if (!target.isFile || target.length() < 1024 || !target.canWrite()) return false
-        if (ext != "flac" && ext != "mp3") return false
+    internal enum class Result { ADDED, COVERED, NO_IMAGE, NOT_WRITABLE, UNSUPPORTED, CHANGED, WRITE_FAILED }
+
+    fun attach(target: File, sourcePath: String, ext: String, strictMatch: Boolean = false): Boolean =
+        attachResult(target, sourcePath, ext, strictMatch) == Result.ADDED
+
+    internal fun attachResult(target: File, sourcePath: String, ext: String, strictMatch: Boolean): Result {
+        if (!target.isFile || !target.canWrite()) return Result.NOT_WRITABLE
+        if (target.length() < 10 || (ext != "flac" && ext != "mp3")) return Result.UNSUPPORTED
+        if (ext == "flac" && !isFlac(target)) return Result.UNSUPPORTED
+        if (ext == "mp3" && !isMp3(target) && head(target, 3)?.let {
+                it[0] == 0xff.toByte() && (it[1].toInt() and 0xe0) == 0xe0 && (it[1].toInt() and 6) != 0
+            } != true) return Result.UNSUPPORTED
         val originalSize = target.length()
         val originalModified = target.lastModified()
-        if (hasCover(target, ext)) return false
-        val tags = readTags(target) ?: tagsFromFileName(target)
-        val cover = resolveCover(sourcePath, tags, strictMatch) ?: run {
-            Log.step("封面：没有找到「${tags.artist} - ${tags.title}」的专辑图")
-            return false
-        }
-        if (target.length() != originalSize || target.lastModified() != originalModified) return false
+        if (hasCover(target, ext)) return Result.COVERED
+        val fromName = tagsFromFileName(target)
+        val raw = readTags(target)
+        val tags = Tags(raw?.title.orEmpty().ifBlank { fromName.title },
+            raw?.artist.orEmpty().ifBlank { fromName.artist }, raw?.album.orEmpty())
+        val cover = sidecar(target) ?: resolveCover(sourcePath, tags, strictMatch) ?: return Result.NO_IMAGE
+        if (target.length() != originalSize || target.lastModified() != originalModified) return Result.CHANGED
         return try {
-            if (ext == "flac") embedFlac(target, cover.first, cover.second)
-            else embedMp3(target, cover.first, cover.second, tags)
+            val written = if (ext == "flac") embedFlac(target, cover.first, cover.second)
+                else embedMp3(target, cover.first, cover.second, tags)
+            if (written && hasCover(target, ext)) Result.ADDED else Result.WRITE_FAILED
         } catch (e: Exception) {
-            Log.w("封面：写入失败 ${e.javaClass.simpleName} ${e.message}")
-            false
+            Log.w("封面：写入失败 ${e.javaClass.simpleName}")
+            Result.WRITE_FAILED
         }
+    }
+
+    // Only a track-specific image: a shared download folder may contain many albums.
+    private fun sidecar(target: File): Pair<ByteArray, String>? {
+        for (ext in listOf("jpg", "jpeg", "png", "JPG", "JPEG", "PNG")) {
+            val f = File(target.parentFile, "${target.nameWithoutExtension}.$ext")
+            if (!f.isFile || Files.isSymbolicLink(f.toPath()) || f.length() !in 8L..(8L shl 20)) continue
+            val bytes = runCatching { f.inputStream().use(::readImageBytes) }.getOrNull() ?: continue
+            mimeOf(bytes)?.let { return bytes to it }
+        }
+        return null
     }
 
     // ------------------------------------------------------------------ 找图
@@ -116,7 +137,8 @@ object CoverArt {
     /** 返回 (图片字节, mime)。 */
     private fun resolveCover(sourcePath: String, tags: Tags, strictMatch: Boolean): Pair<ByteArray, String>? {
         val mid = queryAlbumMid(sourcePath, tags, strictMatch) ?: return null
-        val key = MID_SUFFIX.replace(mid, "")
+        val key = MID_SUFFIX.replace(mid.trim(), "")
+        if (!key.matches(Regex("[A-Za-z0-9]{1,64}")) || key == "null") return null
         cachedCover(key)?.let { return it }
 
         for (pattern in COVER_URLS) {
@@ -170,6 +192,10 @@ object CoverArt {
                         arrayOf(tags.title, tags.artist, tags.album))?.let { return it }
                 }
                 midOf("$nameColumn = ? AND $singerColumn = ?", arrayOf(tags.title, tags.artist))?.let { return it }
+                // Another track on the same album can supply an unambiguous cover.
+                if (albumColumn != null && tags.album.isNotBlank()) {
+                    midOf("$singerColumn = ? AND $albumColumn = ?", arrayOf(tags.artist, tags.album), unique = true)?.let { return it }
+                }
             }
             if (!strictMatch && nameColumn != null && tags.title.isNotBlank()) {
                 return midOf("$nameColumn = ?", arrayOf(tags.title))
@@ -199,14 +225,21 @@ object CoverArt {
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", "Mozilla/5.0")
         }
-        connection.inputStream.use { input ->
-            val bytes = input.readBytes()
-            connection.disconnect()
-            if (bytes.size in 1024..(8 shl 20)) bytes else null
-        }
+        try { connection.inputStream.use(::readImageBytes) } finally { connection.disconnect() }
     } catch (t: Throwable) {
         Log.w("封面：下载失败 ${t.message}")
         null
+    }
+
+    private fun readImageBytes(input: java.io.InputStream): ByteArray? {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) return out.toByteArray()
+            if (out.size() + n > (8 shl 20)) return null
+            out.write(buf, 0, n)
+        }
     }
 
     private fun mimeOf(bytes: ByteArray): String? = when {
@@ -333,7 +366,9 @@ object CoverArt {
     }
 
     private fun tagsFromFileName(file: File): Tags {
-        val base = file.nameWithoutExtension
+        // QQ Music appends download quality (and sometimes an intermediate extension)
+        // to the display title. Leave real song suffixes such as (Live) and (Inst.) intact.
+        val base = file.nameWithoutExtension.replace(Regex("(?i)\\s*\\[(?:mqms\\d*|hq|sq|lq)\\](?:\\.(?:mflac\\d*|mgg\\d*|qmc\\w*))?$"), "").trim()
         val parts = base.split(" - ", limit = 2)
         return if (parts.size == 2) Tags(parts[1].trim(), parts[0].trim(), "")
         else Tags(base.trim(), "", "")

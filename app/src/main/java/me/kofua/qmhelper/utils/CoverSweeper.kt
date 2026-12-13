@@ -40,8 +40,8 @@ object CoverSweeper {
     private var hooked: Boolean? = null
     private var manualScanRunning = false
 
-    data class ScanResult(val added: Int, val alreadyCovered: Int, val skipped: Int)
-    private enum class Outcome { ADDED, COVERED, SKIPPED }
+    data class ScanResult(val added: Int, val alreadyCovered: Int, val skipped: Int,
+        val noImage: Int, val writeFailed: Int)
 
     /** 在同一工作线程执行，避免与自动补封面同时改写同一文件。 */
     @Synchronized
@@ -74,9 +74,9 @@ object CoverSweeper {
                 Log.done("补封面：已挂下载完成回调")
             } else {
                 Log.w("补封面：下载回调不可用，返回前台时补扫")
-                scheduleFallback(SETTLE_MS)
             }
-        } else if (hooked == false && SystemClock.elapsedRealtime() >= nextFallbackAt) {
+            scheduleFallback(SETTLE_MS)
+        } else if (SystemClock.elapsedRealtime() >= nextFallbackAt) {
             scheduleFallback(0)
         }
     }
@@ -89,6 +89,7 @@ object CoverSweeper {
         when {
             file == null -> scheduleFallback(SETTLE_MS)
             extOf(file) != null -> scheduleDownload(file)
+            else -> scheduleFallback(SETTLE_MS) // callbacks can report a temporary filename
         }
     }
 
@@ -166,17 +167,21 @@ object CoverSweeper {
             var added = 0
             var alreadyCovered = 0
             var skipped = 0
+            var noImage = 0
+            var writeFailed = 0
             val songs = if (manual) localSongs() else downloads?.asSequence() ?: downloadSongs()
             for (file in songs) {
                 if (!manual && !sPrefs.getBoolean(KEY_SWITCH, false)) break
                 when (attach(file, manual)) {
-                    Outcome.ADDED -> added++
-                    Outcome.COVERED -> alreadyCovered++
-                    Outcome.SKIPPED -> skipped++
+                    CoverArt.Result.ADDED -> added++
+                    CoverArt.Result.COVERED -> alreadyCovered++
+                    CoverArt.Result.NO_IMAGE -> { noImage++; skipped++ }
+                    CoverArt.Result.WRITE_FAILED, CoverArt.Result.NOT_WRITABLE -> { writeFailed++; skipped++ }
+                    else -> skipped++
                 }
             }
             if (manual || added > 0) Log.done("补封面（$reason）：已添加 $added，已有封面 $alreadyCovered，未添加 $skipped")
-            return ScanResult(added, alreadyCovered, skipped)
+            return ScanResult(added, alreadyCovered, skipped, noImage, writeFailed)
         } catch (e: Exception) {
             Log.w("补封面（$reason）异常：${e.message}")
             return null
@@ -186,7 +191,7 @@ object CoverSweeper {
     }
 
     private fun downloadSongs(): Sequence<File> = Decryptor.songDirs().asSequence()
-        .flatMap { dir -> dir.listFiles()?.asSequence().orEmpty() }
+        .flatMap { dir -> dir.walkTopDown().onEnter { !Files.isSymbolicLink(it.toPath()) }.asSequence() }
         .filter { extOf(it) != null && it.isFile }
 
     @Suppress("DEPRECATION")
@@ -214,28 +219,20 @@ object CoverSweeper {
     }.filterNot { Files.isSymbolicLink(it.toPath()) }
         .distinctBy { runCatching { it.canonicalPath }.getOrDefault(it.absolutePath) }
 
-    private fun attach(file: File, manual: Boolean): Outcome {
-        val ext = extOf(file) ?: return Outcome.SKIPPED
-        if (!file.isFile || Files.isSymbolicLink(file.toPath())) return Outcome.SKIPPED
+    private fun attach(file: File, manual: Boolean): CoverArt.Result {
+        val ext = extOf(file) ?: return CoverArt.Result.UNSUPPORTED
+        if (!file.isFile || Files.isSymbolicLink(file.toPath())) return CoverArt.Result.UNSUPPORTED
         val fingerprint = fingerprint(file)
-        if (!manual && fingerprint in done) return Outcome.SKIPPED
-        // 文件可能还在下载或被其他应用写入。
-        if (System.currentTimeMillis() - file.lastModified() < SETTLE_MS) return Outcome.SKIPPED
-        if (CoverArt.hasCover(file, ext)) {
-            remember(fingerprint)
-            return Outcome.COVERED
-        }
-        if (!CoverArt.attach(file, file.absolutePath, ext, strictMatch = manual)) {
-            remember(fingerprint)
-            return Outcome.SKIPPED
-        }
-        remember(fingerprint(file))
-        if (manual) {
+        if (!manual && fingerprint in done) return CoverArt.Result.COVERED
+        if (System.currentTimeMillis() - file.lastModified() < SETTLE_MS) return CoverArt.Result.CHANGED
+        val result = CoverArt.attachResult(file, file.absolutePath, ext, strictMatch = true)
+        if (result == CoverArt.Result.ADDED || result == CoverArt.Result.COVERED) remember(fingerprint(file))
+        if (result == CoverArt.Result.ADDED) {
             runCatching { MediaScannerConnection.scanFile(currentContext, arrayOf(file.absolutePath), null, null) }
                 .onFailure { Log.w("补封面：媒体库刷新失败 ${it.message}") }
+            Log.done("补封面：已写入 ${file.name}")
         }
-        Log.done("补封面：已写入 ${file.name}")
-        return Outcome.ADDED
+        return result
     }
 
     private fun fingerprint(file: File) = "${file.absolutePath}|${file.length()}|${file.lastModified()}"
@@ -253,7 +250,7 @@ object CoverSweeper {
 
     private fun storeFile(): File? = runCatching {
         val base = currentContext.getExternalFilesDir(null) ?: currentContext.filesDir
-        File(File(base, "qmhelper"), "cover_done.tsv").also { it.parentFile?.mkdirs() }
+        File(File(base, "qmhelper"), "cover_verified_v2.tsv").also { it.parentFile?.mkdirs() }
     }.getOrNull()
 
     private fun loadDone() {
