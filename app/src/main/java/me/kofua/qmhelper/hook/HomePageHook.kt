@@ -9,10 +9,10 @@ import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.data.method
 import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.host.AdapterResult
-import me.kofua.qmhelper.host.MethodLocator
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.utils.Log
+import me.kofua.qmhelper.utils.ModuleDiagnostics
 import me.kofua.qmhelper.utils.from as findHostClass
 import me.kofua.qmhelper.utils.findFieldOrNull
 import me.kofua.qmhelper.utils.hookBefore
@@ -47,9 +47,6 @@ object HomePageHook : HostFeatureHook("HomePageHook") {
     var supportsVideoSwipe = false
         private set
 
-    private val homeEarning = MethodLocator(
-        "com.tencent.qqmusic.ui.desktopheader.BaseDesktopHeaderNew", "O3", listOf("int", "boolean"),
-    )
     private val mineHeaderConstructor by lazy {
         hookInfo.mineHeader.from(classLoader)?.declaredConstructors?.singleOrNull { constructor ->
             val types = constructor.parameterTypes
@@ -69,8 +66,8 @@ object HomePageHook : HostFeatureHook("HomePageHook") {
             ?.takeIf { View::class.java.isAssignableFrom(it.type) }
     }
 
-    private fun homeEarningMethod(host: HostApi) = host.method(homeEarning)
-        ?.takeIf { it.declaringClass.name == homeEarning.owner && it.returnType == Void.TYPE }
+    private fun homeEarningMethod(host: HostApi) = host.featureMethod(FeatureMethod.HOME_EARNING_INIT)
+        ?.takeIf { it.returnType == Void.TYPE }
 
     internal fun supportsHomeEarning(host: HostApi) = homeEarningInstalled ?: (homeEarningMethod(host) != null)
 
@@ -146,9 +143,15 @@ object HomePageHook : HostFeatureHook("HomePageHook") {
         var count = 0
         if (prefs.getBoolean(PREF_HOME_EARNING, false)) {
             // 普通图标和 PAG 变体使用同一个 ViewStub。
-            val installed = host.hookBefore(homeEarningMethod(host)) { it.result = null }
+            val installed = host.hookBefore(homeEarningMethod(host)) {
+                it.result = null
+                ModuleDiagnostics.changed("homeEarning", "已阻止首页赚钱入口创建")
+            }
             homeEarningInstalled = installed
-            if (installed) count++
+            if (installed) {
+                Log.done("首页：已接管赚钱入口")
+                count++
+            }
         }
 
         val fields = buildList {

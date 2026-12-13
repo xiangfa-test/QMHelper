@@ -35,6 +35,9 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
         const val BOTTOM_NAV_REFRESH_LOG = "[refreshItemContent] selectedIndex = "
         const val COIN_STRATEGY = "[earningLaunchPopup] launch push strategy, pushStrategyType="
         const val COIN_PUSH = "[earningLaunchPopup] invalid pushStrategyType="
+        const val DESKTOP_HEADER = QQ + "ui.desktopheader.BaseDesktopHeaderNew"
+        const val EARNING_VIEW = QQ + "business.ad.vipearningmode.VipEarningModeEntranceView"
+        const val EARNING_PAG_VIEW = QQ + "business.ad.vipearningmode.VipEarningModeEntrancePagView"
         const val FREE_MODE_HEADER = "[showFreeModeView] from="
         const val FREE_MODE_VIEW = QQ + "business.ad.freemode.view.FreeModeTimeView"
         const val FREE_DIALOG = "[showAdVipBlockDialog]scene:"
@@ -132,6 +135,7 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
                 declaredClassName.startsWith("com.qq.e.") && signature("int", STRING, "int")
             })
         }
+        locateHookGroup("首页赚钱入口") { info.resolveHomeEarning() }
         locateHookGroup("免费听歌入口") { info.resolveDesktopFreeEntry() }
         locateHookGroup("底部导航") {
             info.record(BOTTOM_NAV_REFRESH, anchor(BOTTOM_NAV_REFRESH_LOG) {
@@ -210,6 +214,22 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
         }
         record(MINE_PROMO_PRIMARY, getters.unique { declaredClassName.endsWith(".MyMusicBannerSlotCoordinator") })
         record(MINE_PROMO_SECONDARY, getters.unique { !declaredClassName.endsWith(".MyMusicBannerSlotCoordinator") })
+    }
+
+    private fun HookInfo.resolveHomeEarning() {
+        val header = dex.classData(DESKTOP_HEADER) ?: return
+        val init = header.methods.unique {
+            if (!signature("void", "int", "boolean")) return@unique false
+            val calls = invokes
+            calls.any {
+                it.declaredClassName == "android.view.ViewStub" && it.name == "inflate" && it.signature(VIEW)
+            } && calls.any {
+                it.declaredClassName == EARNING_VIEW && it.name == "setFakeView" && it.signature("void", "boolean")
+            } && calls.any {
+                it.declaredClassName == EARNING_PAG_VIEW && it.name == "setFakeView" && it.signature("void", "boolean")
+            }
+        }
+        record(HOME_EARNING_INIT, init)
     }
 
     private fun HookInfo.resolveDesktopFreeEntry() {
