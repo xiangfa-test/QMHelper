@@ -14,8 +14,9 @@
     !static !transient <fields>;
     static final long serialVersionUID;
 }
--keepclassmembers,allowoptimization enum me.kofua.qmhelper.data.** {
+-keepclassmembers,allowoptimization enum me.kofua.qmhelper.data.FeatureMethod {
     public static final <fields>;
+    public static me.kofua.qmhelper.data.FeatureMethod[] values();
 }
 
 # DexMaker 在运行时生成代理类。保留代理构建器的类名，其余库代码由 R8 按引用裁剪。
