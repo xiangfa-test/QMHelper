@@ -13,7 +13,7 @@ internal class NativeSettingsDiscovery(
     private val classLoader: ClassLoader,
     private val dexHelper: DexHelper,
 ) {
-    fun resolve(info: HookInfo): JavaClass<*>? = with(info) {
+    fun resolve(info: HookInfo, entryOnly: Boolean = false): JavaClass<*>? = with(info) {
         val dexBuilderClass = dexHelper.findMethodUsingString(
             "onSwitchLister can't be null while type is TYPE_SWITCH"
         ).firstOrNull()?.declaringClass
@@ -79,6 +79,7 @@ internal class NativeSettingsDiscovery(
                         }
                     }
                 }
+            if (entryOnly) return@apply
             // 原生设置页（模块自己的页面，长得和 Q音 设置一模一样）：
             // 21.x 的框架还在 —— BaseRecyclerSettingFragment（title/settingPackage 抽象方法）
             // + BaseSettingPackage（createSettingProvider）。类名/方法名都没混淆，直接按名取。
@@ -103,6 +104,7 @@ internal class NativeSettingsDiscovery(
                 Log.d("原生设置页：宿主框架类缺失，入口将退回自绘 Dialog")
             }
         }
+        if (entryOnly) return setting.clazz.name.from(classLoader)
         personalEntryView = PersonalEntryView().apply {
             val entryViewClass =
                 "com.tencent.qqmusic.fragment.morefeatures.settings.view.PersonalCenterEntryView"

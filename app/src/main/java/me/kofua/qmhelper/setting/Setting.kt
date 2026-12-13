@@ -152,10 +152,10 @@ class Setting {
      * 只做按钮/分类/分割线这几种简单类型；SWITCH 需要宿主 `SettingView$d` 的代理实现，
      * 模块自己的开关已经在面板里渲染，不需要宿主列表里再出现一条开关。
      */
-    fun toHostSetting(): Any? = runCatchingOrNull {
-        val settingClass = qmPackage.settingClass ?: return null
-        val builder = settingClass
-            .callStaticMethodOrNull(hookInfo.setting.with, currentContext) ?: return null
+    internal fun toHostEntry(
+        settingClass: Class<*>, factory: me.kofua.qmhelper.data.Method,
+    ): Any? = runCatchingOrNull {
+        val builder = settingClass.callStaticMethodOrNull(factory, currentContext) ?: return null
         val hostType = hostTypeValue(settingClass, type.key) ?: return null
         builder.callMethod("type", hostType)
         builder.callMethod("title", title ?: "")
@@ -186,8 +186,8 @@ class Setting {
     }
 
     /**
-     * 同 [toHostSetting]，但显式传 context（原生设置页构建条目时用，
-     * 不依赖 currentContext 已就绪）。
+     * 原生设置页构建条目时显式传入 context，
+     * 避免通过全局上下文创建页面条目。
      */
     fun toHostSetting(context: android.content.Context): Any? = runCatchingOrNull {
         val settingClass = qmPackage.settingClass ?: return null

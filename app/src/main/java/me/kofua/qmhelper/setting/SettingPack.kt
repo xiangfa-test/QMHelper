@@ -494,6 +494,9 @@ class SettingPack {
 
     private fun MutableList<Setting>.addAboutSettings() {
         add(Setting.category(R.string.prefs_category_about))
+        add(Setting.button(R.string.consent_title) {
+            activity?.let(ModuleConsent::showAbout)
+        })
         add(Setting.button(
             string(R.string.prefs_version_title),
             rightDesc = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"

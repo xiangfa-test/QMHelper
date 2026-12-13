@@ -11,6 +11,8 @@ import io.github.libxposed.api.XposedModuleInterface.PackageLoadedParam
 import io.github.libxposed.api.XposedModuleInterface.PackageReadyParam
 import me.kofua.qmhelper.hook.*
 import me.kofua.qmhelper.hook.HookStatus
+import me.kofua.qmhelper.host.HostApi
+import me.kofua.qmhelper.setting.ModuleConsent
 import me.kofua.qmhelper.utils.*
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -23,6 +25,7 @@ class XposedInit : XposedModule() {
 
     private var tinkerApplicationClass: Class<*>? = null
     private val initialized = AtomicBoolean()
+    private var consentAtLoad: Boolean? = null
     private var moduleLoadedAt = 0L
     private var packageLoadedAt = 0L
     private var packageLoadedDuration = 0L
@@ -32,15 +35,13 @@ class XposedInit : XposedModule() {
     override fun onModuleLoaded(param: ModuleLoadedParam) {
         moduleLoadedAt = SystemClock.elapsedRealtime()
         HookEnv.attach(this, param.processName)
-        Log.done("模块已加载：process=${param.processName} api=$apiVersion framework=$frameworkName $frameworkVersion")
-        Log.step("模块路径：${HookEnv.moduleApkPath}")
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
     override fun onPackageLoaded(param: PackageLoadedParam) {
         if (param.packageName != TARGET_PACKAGE) return
         packageLoadedAt = SystemClock.elapsedRealtime()
-        disableTinker(param.defaultClassLoader)
+        if (featuresEnabled(param.applicationInfo.dataDir)) disableTinker(param.defaultClassLoader)
         packageLoadedDuration = SystemClock.elapsedRealtime() - packageLoadedAt
     }
 
@@ -48,27 +49,54 @@ class XposedInit : XposedModule() {
         if (param.packageName != TARGET_PACKAGE) return
         packageReadyAt = SystemClock.elapsedRealtime()
         HookEnv.classLoader = param.classLoader
-        disableTinker(param.classLoader)
-        installActivityTracker()
-        installApplicationHook(param.packageName)
+        val enabled = featuresEnabled(param.applicationInfo.dataDir)
+        val mainProcess = !HookEnv.processName.contains(":")
+        if (enabled) {
+            Log.done("模块已加载：process=${HookEnv.processName} api=$apiVersion framework=$frameworkName $frameworkVersion")
+            Log.step("模块路径：${HookEnv.moduleApkPath}")
+            disableTinker(param.classLoader)
+            installActivityTracker()
+        }
+        if (enabled || mainProcess) installApplicationHook(param.packageName, enabled)
         packageReadyDuration = SystemClock.elapsedRealtime() - packageReadyAt
     }
 
+    private fun featuresEnabled(dataDir: String?): Boolean =
+        consentAtLoad ?: ModuleConsent.isAccepted(dataDir).also { accepted ->
+            Log.consentEntryOnly = !accepted
+            consentAtLoad = accepted
+        }
+
     /** 在宿主 Application.onCreate 前获取 Context 并安装对应进程的 Hook。 */
-    private fun installApplicationHook(packageName: String) = try {
+    private fun installApplicationHook(packageName: String, enabled: Boolean) = try {
         Instrumentation::class.java.getDeclaredMethod("callApplicationOnCreate", Application::class.java)
             .hookAround { chain ->
                 val application = chain.args.getOrNull(0) as? Application
                 if (application?.packageName != packageName || !initialized.compareAndSet(false, true)) {
                     return@hookAround chain.proceed()
                 }
-                initializeApplication(application, packageName)
-                StartupDiagnostics.measure("调用宿主", "Application.onCreate", logcat = true) { chain.proceed() }
+                if (enabled) {
+                    initializeApplication(application, packageName)
+                    StartupDiagnostics.measure("调用宿主", "Application.onCreate", logcat = true) { chain.proceed() }
+                } else {
+                    initializeConsentEntry(application)
+                    chain.proceed()
+                }
             }
         Log.step("已挂 Instrumentation#callApplicationOnCreate")
     } catch (t: Throwable) {
         Log.e("挂 callApplicationOnCreate 失败")
         Log.e(t)
+    }
+
+    private fun initializeConsentEntry(application: Application) {
+        HookEnv.appContext = application
+        HookEnv.moduleResources = HookEnv.loadModuleResources(application) ?: return
+        runCatching {
+            val loader = application.classLoader
+            val installed = SettingsHook.installConsentEntry(HostApi(loader), locateSettingsEntry(loader))
+            Log.i("Q 音助手：等待使用确认，更多入口已安装 $installed 处")
+        }.onFailure { Log.w("Q 音助手：设置入口安装失败（${it.javaClass.simpleName}）") }
     }
 
     private fun initializeApplication(application: Application, packageName: String) {

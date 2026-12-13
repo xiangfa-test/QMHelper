@@ -28,6 +28,9 @@ object Log {
 
     private const val keyLevel = "log_level"
     private const val keyToXposed = "log_to_xposed"
+    @Volatile
+    internal var consentEntryOnly = false
+
     private const val maxLength = 3000
     internal const val TAG = "QMHelper"
 
@@ -108,6 +111,12 @@ object Log {
 
     @JvmStatic
     private fun doLog(priority: Int, obj: Any?) {
+        if (consentEntryOnly) {
+            if (priority >= ALog.INFO) {
+                ALog.println(priority, TAG, if (obj is Throwable) ALog.getStackTraceString(obj) else obj.toString())
+            }
+            return
+        }
         ModuleDiagnostics.moduleLog(priority, obj)
         if (ready && !allowed(priority)) return
         val str = if (obj is Throwable) ALog.getStackTraceString(obj) else obj.toString()

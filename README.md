@@ -2,11 +2,13 @@
 
 适配 QQ 音乐 Android 的 Xposed 模块。由 [xiangfa-test](https://github.com/xiangfa-test/QMHelper) 继续维护，感谢 [Kofua（zjns）](https://github.com/zjns/QMHelper) 开发原版。
 
+> **免责声明**：本模块为非官方开源项目，与腾讯、QQ 音乐无关。使用本模块可能违反 QQ 音乐的服务条款，存在账号受限、闪退、功能异常等风险，一切后果由使用者自行承担，作者和维护者不提供担保，也不承担责任。完整内容见 [免责声明](app/src/main/res/raw/disclaimer_zh_cn.md)。
+
 ## 安装
 
 1. 下载并安装最新版 APK。[源码仓库下载](https://github.com/xiangfa-test/QMHelper/releases/latest) · [Xposed 模块仓库下载](https://github.com/Xposed-Modules-Repo/io.github.xiangfa_test.qmhelper/releases/latest)
 2. 在支持 libxposed API 102 或更高版本的 LSPosed 中启用 Q 音助手，作用域为 QQ 音乐（`com.tencent.qqmusic`）。
-3. 重启 QQ 音乐，从「我的 → 更多 → Q 音助手」打开模块设置。
+3. 重启 QQ 音乐，从「我的 → 更多 → Q 音助手」阅读使用说明。选择「同意并重启」后启用模块功能。由旧版本升级时也需确认一次。
 
 正式版 1.5.0 在 QQ 音乐 Android 21.0.6.3 Beta（7803）上测试。模块包名为 `io.github.xiangfa_test.qmhelper`。升级旧包 `me.kofua.qmhelper` 时，请先关闭旧模块。
 

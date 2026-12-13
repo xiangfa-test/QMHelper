@@ -13,6 +13,7 @@ import me.kofua.qmhelper.hook.CoinCenterSignIn
 import me.kofua.qmhelper.hook.VipStationSignIn
 import me.kofua.qmhelper.host.HookInfoCache
 import me.kofua.qmhelper.host.HookInfoDiscovery
+import me.kofua.qmhelper.host.NativeSettingsDiscovery
 import me.kofua.qmhelper.host.OnDemandHookDiscovery
 import me.kofua.qmhelper.host.apkDexFingerprint
 import me.kofua.qmhelper.utils.*
@@ -131,11 +132,7 @@ class QMPackage private constructor() {
             val info = OnDemandHookDiscovery(reusedDex).build()
             return Discovery(info, reusedDex.isReady)
         }
-        val dexClassLoader = classLoader.findDexClassLoader { delegator: BaseDexClassLoader ->
-            if (delegator.javaClass != PathClassLoader::class.java) {
-                delegator.getFirstFieldByExactTypeOrNull<BaseDexClassLoader>() ?: delegator
-            } else delegator
-        } ?: return Discovery(HookInfo(), false)
+        val dexClassLoader = classLoader.hostDexClassLoader() ?: return Discovery(HookInfo(), false)
 
         val dex = DexHelper(dexClassLoader)
         var handedOff = false
@@ -175,6 +172,19 @@ class QMPackage private constructor() {
             return runCatching { cache.read(key)?.featureMethods }.getOrNull().orEmpty()
         }
     }
+}
+
+internal fun locateSettingsEntry(classLoader: ClassLoader): me.kofua.qmhelper.data.Setting {
+    val info = HookInfo()
+    val loader = classLoader.hostDexClassLoader() ?: return info.setting
+    DexHelper(loader).use { NativeSettingsDiscovery(classLoader, it).resolve(info, entryOnly = true) }
+    return info.setting
+}
+
+private fun ClassLoader.hostDexClassLoader() = findDexClassLoader { delegator: BaseDexClassLoader ->
+    if (delegator.javaClass != PathClassLoader::class.java) {
+        delegator.getFirstFieldByExactTypeOrNull<BaseDexClassLoader>() ?: delegator
+    } else delegator
 }
 
 private fun hookInfoCacheKey(): String? = runCatching {

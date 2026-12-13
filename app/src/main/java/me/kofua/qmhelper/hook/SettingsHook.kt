@@ -1,6 +1,8 @@
 package me.kofua.qmhelper.hook
 
 import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.os.Build
 import android.os.SystemClock
@@ -12,6 +14,7 @@ import me.kofua.qmhelper.R
 import me.kofua.qmhelper.from
 import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.qmPackage
+import me.kofua.qmhelper.setting.ModuleConsent
 import me.kofua.qmhelper.setting.NativeSettingsPage
 import me.kofua.qmhelper.setting.Setting
 import me.kofua.qmhelper.setting.SettingPack
@@ -57,7 +60,7 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
     private val drawerPreferences by lazy { sPrefs }
     private val purifyMoreItems: Set<String>
         get() = drawerPreferences.getStringSet(PREF_MORE_ITEMS, null) ?: MORE_PAGE_DEFAULT_HIDDEN
-    private val settingPack = SettingPack()
+    private val settingPack by lazy { SettingPack() }
 
     private val settingViewTextFields by lazy {
         hookInfo.settingView.clazz.from(classLoader)
@@ -65,15 +68,11 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
             .onEach { it.isAccessible = true }
     }
 
-    private val drawerTitleField by lazy {
-        qmPackage.settingClass?.findFieldOrNull(hookInfo.setting.title.name.ifEmpty { "titleText" })
-    }
-
     override fun install(host: HostApi): AdapterResult {
         var installed = 0
         installed += hookAppStarter(host)
         installed += hookSettingView(host)
-        installed += installSettingsEntry(host)
+        installed += installSettingsEntry(host, hookInfo.setting) { purifyMoreItems }
         installed += hideDrawerShortcuts(host)
         installed += hookKolEntry(host)
         installed += hookRedDots(host)
@@ -217,21 +216,44 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
 
     // ------------------------------------------------------------------ 「更多」入口
 
-    private fun installSettingsEntry(host: HostApi): Int {
-        val drawerPack = hookInfo.setting.drawerSettingPack
+    internal fun installConsentEntry(host: HostApi, model: me.kofua.qmhelper.data.Setting): Int =
+        installSettingsEntry(host, model)
+
+    private fun installSettingsEntry(
+        host: HostApi, model: me.kofua.qmhelper.data.Setting, hidden: (() -> Set<String>)? = null,
+    ): Int {
+        val drawerPack = model.drawerSettingPack
         val drawerClass = drawerPack.clazz.name.from(classLoader) ?: run {
             Log.w("设置入口：未定位到「更多」设置包")
             return 0
         }
 
         val settingsField = host.locator.field(drawerClass, "settings") ?: return 0
+        val settingClass = model.clazz.from(classLoader) ?: return 0
+        val titleName = model.title.name.ifEmpty { "titleText" }
+        val titleField = settingClass.findFieldOrNull(titleName)
         val entryTitle = string(R.string.app_name)
-        val cache = MoreDrawerCache(entryTitle, ::drawerTitleOf) {
+        val cache = MoreDrawerCache(entryTitle, { row ->
+            if (row != null && titleField?.declaringClass?.isInstance(row) == true) {
+                titleField.get(row) as? String
+            } else {
+                row?.getObjectFieldOrNull(titleName) as? String
+            }
+        }) {
             Setting.button(
                 title = entryTitle,
                 summary = string(R.string.module_entry_summary),
                 rightDesc = null,
-            ) { openModuleSettings() }.toHostSetting().also {
+            ) { view ->
+                val activity = view?.context?.findActivity() ?: HookEnv.currentActivity
+                if (activity == null) {
+                    if (hidden != null) BannerTips.error(R.string.jump_failed)
+                } else if (hidden == null) {
+                    ModuleConsent.showRequired(activity)
+                } else {
+                    openModuleSettings(activity)
+                }
+            }.toHostEntry(settingClass, model.with).also {
                 if (it == null) Log.w("设置入口：构造宿主 Setting 失败（builder 方法不可用）")
             }
         }
@@ -241,9 +263,9 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
             @Suppress("UNCHECKED_CAST")
             try {
                 val settings = settingsField.get(target) as? MutableList<Any?> ?: return
-                val recording = ModuleDiagnostics.isRecording()
+                val recording = hidden != null && ModuleDiagnostics.isRecording()
                 val started = if (recording) SystemClock.elapsedRealtimeNanos() else 0L
-                val update = cache.apply(settings, purifyMoreItems)
+                val update = cache.apply(settings, hidden?.invoke().orEmpty())
                 if (update.addedEntry) Log.done("设置入口：已插入「$entryTitle」（当前 ${settings.size} 条）")
                 if (update.changed && notify) notifyDrawerChanged(target)
                 if (recording) {
@@ -259,7 +281,7 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
 
         var count = 0
         // The recycler reads this same list before rendering. It already knows when to refresh.
-        val updatesOnRead = host.hookAfter(drawerListTarget()) { call ->
+        val updatesOnRead = host.hookAfter(drawerListTarget(model.baseSettingPack.clazz.name)) { call ->
             injectDrawerEntry(call.thisObject, notify = false)
         }
         if (updatesOnRead) count++
@@ -283,10 +305,10 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
         val drawer = pack.clazz.from(classLoader) ?: return false
         if (host.locator.field(drawer, "settings") == null) return false
         return (pack.refresh.name.isNotEmpty() && host.methodOf(drawer, pack.refresh) != null) ||
-            drawerListTarget() != null
+            drawerListTarget(hookInfo.setting.baseSettingPack.clazz.name) != null
     }
 
-    private fun drawerListTarget() = hookInfo.setting.baseSettingPack.clazz.name.ifEmpty {
+    private fun drawerListTarget(baseClassName: String) = baseClassName.ifEmpty {
         "com.tencent.qqmusic.fragment.morefeatures.settings.base.BaseSettingPackage"
     }.from(classLoader)?.declaredMethods?.filter {
         it.parameterCount == 0 && List::class.java.isAssignableFrom(it.returnType)
@@ -312,15 +334,6 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
                 }
             }
         ) 1 else 0
-    }
-
-    private fun drawerTitleOf(entry: Any?): String? {
-        val titleField = drawerTitleField
-        return if (entry != null && titleField?.declaringClass?.isInstance(entry) == true) {
-            titleField.get(entry) as? String
-        } else {
-            entry?.getObjectFieldOrNull("titleText") as? String
-        }
     }
 
     private fun notifyDrawerChanged(target: Any) {
@@ -389,12 +402,18 @@ object SettingsHook : HostFeatureHook("SettingsHook") {
 
     // ------------------------------------------------------------------ 打开设置面板
 
-    private fun openModuleSettings() {
-        val activity = HookEnv.currentActivity
-        if (activity == null) {
-            BannerTips.error(R.string.jump_failed)
-            return
+    private fun Context.findActivity(): Activity? {
+        var context = this
+        while (context is ContextWrapper) {
+            if (context is Activity) return context
+            val base = context.baseContext ?: return null
+            if (base === context) return null
+            context = base
         }
+        return null
+    }
+
+    private fun openModuleSettings(activity: Activity) {
         // 首选：Q音 原生设置页（BaseRecyclerSettingFragment 动态子类）
         if (NativeSettingsPage.openInHost(activity, hookInfo.appStarterActivity.addSecondFragment)) return
         // 兜底：自绘 Dialog（宿主框架类缺失时用）
