@@ -39,7 +39,7 @@
 
 ## 反馈
 
-报告问题时请附上 QQ 音乐版本、模块版本及触发场景。推广问题可附截图和相关广告接口日志。[GitHub Issues](https://github.com/xiangfa-test/QMHelper/issues)
+报告问题时请附上 QQ 音乐版本、模块版本及触发场景。推广问题可附截图和相关广告接口日志。诊断日志可能包含账号、设备或访问记录，公开前请先检查，尤其是旧版本生成的日志。[GitHub Issues](https://github.com/xiangfa-test/QMHelper/issues)
 
 ## Telegram 频道
 

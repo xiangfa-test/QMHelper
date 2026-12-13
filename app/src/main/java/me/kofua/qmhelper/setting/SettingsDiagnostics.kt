@@ -139,6 +139,15 @@ internal class SettingsDiagnostics(private val currentActivity: () -> Activity?)
         title: Int,
         failure: Int,
     ) {
+        AlertDialog.Builder(host, themeIdForDialog)
+            .setTitle(string(title))
+            .setMessage(string(R.string.diagnostic_share_privacy))
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(android.R.string.ok) { _, _ -> shareConfirmed(host, source, fileName, mimeType, title, failure) }
+            .show()
+    }
+
+    private fun shareConfirmed(host: Activity, source: File, fileName: String, mimeType: String, title: Int, failure: Int) {
         runCatching {
             // QQ 音乐的 FileProvider 用此路径映射自己的广告 SDK 缓存目录。
             val target = File(host.cacheDir, "com_qq_e_download/$fileName")

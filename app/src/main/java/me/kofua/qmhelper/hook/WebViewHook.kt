@@ -127,7 +127,7 @@ object WebViewHook : HostFeatureHook("WebViewHook") {
     /** JS 桥回调：按 CGI 路径改响应，实现主题 / 挂件解锁。 */
     fun hook(url: String, requestBody: String?, text: String): String {
         if (BuildConfig.DEBUG && Log.level >= Log.LEVEL_FULL) {
-            Log.d("net.webview, url: $url, requestBody: $requestBody, text: $text")
+            Log.d("net.webview, url: ${me.kofua.qmhelper.utils.DiagnosticPrivacy.url(url)}, responseChars=${text.length}")
         }
         if (!hidden || !unlockTheme) return text
 

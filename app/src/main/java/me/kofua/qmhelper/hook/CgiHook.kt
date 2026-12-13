@@ -40,7 +40,7 @@ object CgiHook : HostFeatureHook("CgiHook") {
             }
             if (BuildConfig.DEBUG && Log.level >= Log.LEVEL_FULL && path != "traceid") {
                 val json = param.args[2]?.toString() ?: return@out
-                Log.d("net.cgi, path: $path, json: $json")
+                Log.d("net.cgi, path: ${me.kofua.qmhelper.utils.DiagnosticPrivacy.path(path.orEmpty())}, responseChars=${json.length}")
             }
 
             when (path) {

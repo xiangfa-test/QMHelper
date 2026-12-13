@@ -17,6 +17,7 @@
     <string name="prefs_log_to_xposed_title">写入 LSPosed 日志</string>
     <string name="prefs_log_to_xposed_summary">同时保留系统日志与 LSPosed 模块日志。</string>
     <string name="prefs_dump_ad_cgi_title">记录广告接口响应</string>
+    <string name="diagnostic_share_privacy">日志可能包含账号、设备或访问记录，旧日志可能未经脱敏。请在公开发布前检查内容。继续分享？</string>
     <string name="prefs_share_ad_cgi_title">分享广告接口日志</string>
     <string name="ad_cgi_recording_started">开始记录：%1$s</string>
     <string name="ad_cgi_recording_stopped">已停止记录，共 %1$d 条</string>
