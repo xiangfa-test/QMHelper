@@ -4,7 +4,6 @@ import me.kofua.qmhelper.from
 import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
-import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.host.RobustReflection
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.sPrefs
@@ -16,7 +15,7 @@ import me.kofua.qmhelper.utils.sPrefs
  * 每种响应第一次命中时记一条「字段=原值→新值」，用来确认改写真的落到对象上；
  * 字段不存在时也会写进这条记录，便于区分「没命中方法」和「命中了但字段名变了」。
  */
-object JceHook : HostFeatureHook("JceHook") {
+object JceHook : BaseHook("JceHook") {
 
     private const val TYPE_PLAYER_STYLE = "com.tencent.jce.playerStyle.PlayerStyleRsp"
 

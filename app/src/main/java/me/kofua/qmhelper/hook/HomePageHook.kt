@@ -11,7 +11,6 @@ import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.MethodLocator
 import me.kofua.qmhelper.host.HostApi
-import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.from as findHostClass
 import me.kofua.qmhelper.utils.findFieldOrNull
@@ -27,7 +26,7 @@ import java.util.WeakHashMap
  *
  * 已创建且无法可靠重建的视图在启动时处理，其余选项在宿主调用时读取。
  */
-object HomePageHook : HostFeatureHook("HomePageHook") {
+object HomePageHook : BaseHook("HomePageHook") {
     private val prefs by lazy { sPrefs }
 
 

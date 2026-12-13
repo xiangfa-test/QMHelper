@@ -10,7 +10,6 @@ import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.ClassLocator
 import me.kofua.qmhelper.host.HostApi
-import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.host.MethodLocator
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.getObjectField
@@ -23,7 +22,7 @@ import org.json.JSONObject
  *
  * 只有在 debug 包且显式打开 `enable_debug_hooks` 时才安装（全局替换 MLog 有风险）。
  */
-object DebugHook : HostFeatureHook("DebugHook") {
+object DebugHook : BaseHook("DebugHook") {
 
     private const val CLS_MLOG = "com.tencent.qqmusiccommon.util.MLog"
     private const val CLS_HIPPY = "com.tencent.qqmusiccommon.hippy.bridge.WebApiHippyBridge"

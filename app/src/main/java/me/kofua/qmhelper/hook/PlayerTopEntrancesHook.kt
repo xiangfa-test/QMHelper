@@ -5,10 +5,9 @@ import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
-import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.utils.sPrefs
 
-object PlayerTopEntrancesHook : HostFeatureHook("PlayerTopEntrancesHook") {
+object PlayerTopEntrancesHook : BaseHook("PlayerTopEntrancesHook") {
     private val prefs by lazy { sPrefs }
 
     const val PREF_HIDE_EARNING = "hide_player_earning_entry"

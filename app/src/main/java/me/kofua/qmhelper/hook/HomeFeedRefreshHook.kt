@@ -4,13 +4,12 @@ import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
-import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.sPrefs
 import java.util.concurrent.ConcurrentHashMap
 
 /** 拦截首页推荐的自动刷新来源，保留通用的列表加载与手势回调。 */
-object HomeFeedRefreshHook : HostFeatureHook("HomeFeedRefreshHook") {
+object HomeFeedRefreshHook : BaseHook("HomeFeedRefreshHook") {
     const val PREF_DISABLE_AUTO_REFRESH = "disable_home_auto_refresh"
 
     fun isSupported() = listOf(

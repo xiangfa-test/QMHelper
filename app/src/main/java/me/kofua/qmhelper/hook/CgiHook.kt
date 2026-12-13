@@ -5,7 +5,6 @@ import me.kofua.qmhelper.from
 import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
-import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.qmPackage
 import me.kofua.qmhelper.utils.AdCgiDump
 import me.kofua.qmhelper.utils.Log
@@ -21,7 +20,7 @@ import me.kofua.qmhelper.utils.toJSONObject
 import org.json.JSONArray
 import org.json.JSONObject
 
-object CgiHook : HostFeatureHook("CgiHook") {
+object CgiHook : BaseHook("CgiHook") {
 
     override fun install(host: HostApi): AdapterResult {
         val prefs = sPrefs

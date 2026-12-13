@@ -10,7 +10,6 @@ import me.kofua.qmhelper.qmPackage
 import me.kofua.qmhelper.data.method
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
-import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.utils.HookCallback
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.callMethod
@@ -24,7 +23,7 @@ import me.kofua.qmhelper.utils.toJSONObject
  *
  * 宿主的 WebView 有系统版和 X5 版两套，各自挂一次；某个壳不存在只影响它自己。
  */
-object WebViewHook : HostFeatureHook("WebViewHook") {
+object WebViewHook : BaseHook("WebViewHook") {
 
     private val hidden by lazy { sPrefs.getBoolean("hidden", false) }
     private val unlockTheme by lazy { sPrefs.getBoolean("unlock_theme", false) }

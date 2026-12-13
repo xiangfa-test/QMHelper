@@ -5,7 +5,6 @@ import android.os.Bundle
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.ClassLocator
 import me.kofua.qmhelper.host.HostApi
-import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.findMethodExactOrNull
 import me.kofua.qmhelper.utils.hookAfter
@@ -21,7 +20,7 @@ import me.kofua.qmhelper.utils.sPrefs
  * `WebViewActivity` 的那一份。直接挂上去会把所有继承同一基类的页面一起关掉，
  * 所以必须用运行时的类名做一次精确匹配，只结束目标页面。
  */
-object AdPageHook : HostFeatureHook("AdPageHook") {
+object AdPageHook : BaseHook("AdPageHook") {
 
     const val PREF_BLOCK_AD_PAGE = "block_ad_page"
 

@@ -17,7 +17,6 @@ import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.ClassLocator
 import me.kofua.qmhelper.host.HostApi
-import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.host.RobustReflection
 import me.kofua.qmhelper.utils.BannerTips
 import me.kofua.qmhelper.utils.HookEnv
@@ -38,7 +37,7 @@ import java.util.Collections
 import java.util.WeakHashMap
 
 /** 为评论和专辑文字提供可选中部分内容的复制对话框。 */
-object CopyHook : HostFeatureHook("CopyHook") {
+object CopyHook : BaseHook("CopyHook") {
 
     private const val KEY = "copy_enhance"
     private const val EXPANDABLE_TEXT = "com.tencent.expandabletextview.ExpandableTextView"

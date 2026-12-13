@@ -6,14 +6,13 @@ import androidx.annotation.RequiresApi
 import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
-import me.kofua.qmhelper.host.HostFeatureHook
 import io.github.liuran001.mmliquidglass.MusicNavigation
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.ModuleDiagnostics
 import me.kofua.qmhelper.utils.StartupDiagnostics
 import me.kofua.qmhelper.utils.sPrefs
 
-object LiquidGlassHook : HostFeatureHook("LiquidGlassHook") {
+object LiquidGlassHook : BaseHook("LiquidGlassHook") {
     const val PREF_ENABLED = "desktop_navigation_glass"
 
     fun isSupported(host: HostApi): Boolean =

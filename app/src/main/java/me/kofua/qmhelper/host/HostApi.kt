@@ -3,7 +3,6 @@ package me.kofua.qmhelper.host
 import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.data.LocatedHostMethod
 import me.kofua.qmhelper.hookInfo
-import me.kofua.qmhelper.hook.BaseHook
 import me.kofua.qmhelper.hook.HookReporter
 import me.kofua.qmhelper.hook.HookStatus
 import me.kofua.qmhelper.utils.HookCallback
@@ -38,28 +37,16 @@ class HostApi(val classLoader: ClassLoader?) {
     }
 
     /** 前置 hook；成功返回 true。 */
-    fun hookBefore(locator: MethodLocator, hooker: HookCallback): Boolean {
-        val method = method(locator) ?: return false
-        return runCatching { method.hookBefore(hooker) != null }
-            .onFailure { Log.w("HostApi：hookBefore ${locator.describe()} 失败 ${it.message}") }
-            .getOrDefault(false)
-    }
+    fun hookBefore(locator: MethodLocator, hooker: HookCallback): Boolean =
+        hookBefore(method(locator), hooker, locator)
 
     /** 后置 hook；成功返回 true。 */
-    fun hookAfter(locator: MethodLocator, hooker: HookCallback): Boolean {
-        val method = method(locator) ?: return false
-        return runCatching { method.hookAfter(hooker) != null }
-            .onFailure { Log.w("HostApi：hookAfter ${locator.describe()} 失败 ${it.message}") }
-            .getOrDefault(false)
-    }
+    fun hookAfter(locator: MethodLocator, hooker: HookCallback): Boolean =
+        hookAfter(method(locator), hooker, locator)
 
     /** 直接替换方法返回值；成功返回 true。 */
-    fun replace(locator: MethodLocator, replacer: ResultReplacement): Boolean {
-        val method = method(locator) ?: return false
-        return runCatching { method.replace(replacer) != null }
-            .onFailure { Log.w("HostApi：replace ${locator.describe()} 失败 ${it.message}") }
-            .getOrDefault(false)
-    }
+    fun replace(locator: MethodLocator, replacer: ResultReplacement): Boolean =
+        replace(method(locator), replacer, locator)
 
     /** 给某个类的所有构造器装前置 hook；返回装上的数量。 */
     fun hookAllConstructors(locator: ClassLocator, hooker: HookCallback): Int {
@@ -74,26 +61,35 @@ class HostApi(val classLoader: ClassLoader?) {
     // ------------------------------------------------------------------ 直接给 Method / Class
 
     /** 前置 hook（已经拿到 Method 的场合，比如 DexKit 解析出来的）。 */
-    fun hookBefore(method: Method?, hooker: HookCallback): Boolean {
+    fun hookBefore(method: Method?, hooker: HookCallback): Boolean =
+        hookBefore(method, hooker, null)
+
+    private fun hookBefore(method: Method?, hooker: HookCallback, locator: MethodLocator?): Boolean {
         if (method == null) return false
         return runCatching { method.hookBefore(hooker) != null }
-            .onFailure { Log.w("HostApi：hookBefore ${method.name} 失败 ${it.message}") }
+            .onFailure { Log.w("HostApi：hookBefore ${locator?.describe() ?: method.name} 失败 ${it.message}") }
             .getOrDefault(false)
     }
 
     /** 后置 hook。 */
-    fun hookAfter(method: Method?, hooker: HookCallback): Boolean {
+    fun hookAfter(method: Method?, hooker: HookCallback): Boolean =
+        hookAfter(method, hooker, null)
+
+    private fun hookAfter(method: Method?, hooker: HookCallback, locator: MethodLocator?): Boolean {
         if (method == null) return false
         return runCatching { method.hookAfter(hooker) != null }
-            .onFailure { Log.w("HostApi：hookAfter ${method.name} 失败 ${it.message}") }
+            .onFailure { Log.w("HostApi：hookAfter ${locator?.describe() ?: method.name} 失败 ${it.message}") }
             .getOrDefault(false)
     }
 
     /** 直接替换返回值。 */
-    fun replace(method: Method?, replacer: ResultReplacement): Boolean {
+    fun replace(method: Method?, replacer: ResultReplacement): Boolean =
+        replace(method, replacer, null)
+
+    private fun replace(method: Method?, replacer: ResultReplacement, locator: MethodLocator?): Boolean {
         if (method == null) return false
         return runCatching { method.replace(replacer) != null }
-            .onFailure { Log.w("HostApi：replace ${method.name} 失败 ${it.message}") }
+            .onFailure { Log.w("HostApi：replace ${locator?.describe() ?: method.name} 失败 ${it.message}") }
             .getOrDefault(false)
     }
 
@@ -153,29 +149,5 @@ data class AdapterResult(
         fun ok(installed: Int) = AdapterResult(installed)
         fun skipped() = AdapterResult(0, skipped = true)
         fun failed(note: String) = AdapterResult(0, notes = listOf(note))
-    }
-}
-
-/**
- * 把宿主功能接进 BaseHook 体系：一个功能一个 object，`install(host)` 里只写业务。
- *
- * 这样老 hook 可以逐个迁过来，迁移期间两套写法并存、互不影响。
- */
-abstract class HostFeatureHook(final override val feature: String) : BaseHook {
-
-    abstract fun install(host: HostApi): AdapterResult
-
-    final override fun install() {
-        val host = HostApi(classLoader)
-        val result = runCatching { install(host) }
-            .onFailure { Log.e("${feature}：安装异常 ${it.message}") }
-            .getOrElse {
-                HookReporter.noteException(it)
-                return
-            }
-        if (result.skipped) return
-        if (result.notes.isNotEmpty() && result.installed == 0) {
-            HookReporter.noteMiss(HookStatus.EXCEPTION, result.notes.first())
-        }
     }
 }

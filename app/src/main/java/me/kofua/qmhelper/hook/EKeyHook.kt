@@ -2,7 +2,6 @@ package me.kofua.qmhelper.hook
 
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
-import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.utils.EKeyStore
 
 /**
@@ -15,7 +14,7 @@ import me.kofua.qmhelper.utils.EKeyStore
  *
  * 只挂方法/构造器，不读宿主静态字段（读取会触发 `<clinit>` 并加载 native 库）。
  */
-object EKeyHook : HostFeatureHook("EKeyHook") {
+object EKeyHook : BaseHook("EKeyHook") {
 
     override fun install(host: HostApi): AdapterResult {
         var installed = 0

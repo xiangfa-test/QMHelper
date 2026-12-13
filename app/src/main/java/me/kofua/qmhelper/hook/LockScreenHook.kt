@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.SharedPreferences
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
-import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.currentContext
 import me.kofua.qmhelper.utils.edit
@@ -15,7 +14,7 @@ import java.io.File
  * 强制保持「锁屏图片设置 → 使用QQ音乐锁屏」为关闭。
  * 拦 `qqmusicplayer` 偏好里 `enableLockScreen` 的读写，并在启动时复位已存的开启状态。
  */
-object LockScreenHook : HostFeatureHook("LockScreenHook") {
+object LockScreenHook : BaseHook("LockScreenHook") {
 
     /** 模块设置面板里的开关 key。 */
     private const val KEY_MODULE_SWITCH = "disable_lock_screen"

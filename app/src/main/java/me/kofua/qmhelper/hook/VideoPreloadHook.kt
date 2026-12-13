@@ -4,13 +4,12 @@ import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
-import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.sPrefs
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Delay ThumbPlayer initialization until an on-demand host path needs it. */
-object VideoPreloadHook : HostFeatureHook("VideoPreloadHook") {
+object VideoPreloadHook : BaseHook("VideoPreloadHook") {
     const val PREF_SKIP_VIDEO_PRELOAD = "skip_startup_video_preload"
 
     fun isSupported() = hookInfo.featureMethods.containsKey(FeatureMethod.VIDEO_BOOT_TASK)

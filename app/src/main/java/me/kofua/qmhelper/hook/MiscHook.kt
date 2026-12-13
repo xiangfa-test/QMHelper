@@ -7,7 +7,6 @@ import me.kofua.qmhelper.from
 import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
-import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.hookAround
 import me.kofua.qmhelper.utils.runCatchingOrNull
@@ -15,7 +14,7 @@ import me.kofua.qmhelper.utils.sPrefs
 import me.kofua.qmhelper.utils.toValidFatFilename
 
 /** 下载文件名修正与扩展 SD 卡选项。 */
-object MiscHook : HostFeatureHook("MiscHook") {
+object MiscHook : BaseHook("MiscHook") {
 
     const val PREF_FIX_FILENAME = "fix_song_filename"
     var supportsFilename = false

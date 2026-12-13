@@ -9,7 +9,6 @@ import android.webkit.WebView
 import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.ClassLocator
 import me.kofua.qmhelper.host.HostApi
-import me.kofua.qmhelper.host.HostFeatureHook
 import me.kofua.qmhelper.utils.*
 import org.apache.http.conn.scheme.HostNameResolver
 import org.apache.http.conn.ssl.SSLSocketFactory
@@ -19,7 +18,7 @@ import java.security.SecureRandom
 import java.security.cert.X509Certificate
 import javax.net.ssl.*
 
-object SSLHook : HostFeatureHook("SSLHook") {
+object SSLHook : BaseHook("SSLHook") {
 
     /** 全局放行 SSL 的锚点；能解析几个就报几个，全都没了就明确失败。 */
     private val anchors = listOf(
