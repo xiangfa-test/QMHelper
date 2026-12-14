@@ -87,4 +87,26 @@ class RobustReflectionTest {
         @JvmField
         val CONST: String = "static-value"
     }
+
+    private open class Parent {
+        private val inherited = "parent"
+        private val shadow = "base"
+        private fun message(n: Int) = "number $n"
+    }
+
+    private class Child : Parent() {
+        private val shadow = "child"
+    }
+
+    @Test fun inheritedMembersAndOptionalProbes() {
+        val target = Child()
+        val result = me.kofua.qmhelper.hook.HookReporter.run("probe") {
+            assertEquals("parent", RobustReflection.get(target, "inherited"))
+            assertEquals("child", RobustReflection.get(target, "shadow"))
+            assertEquals("number 4", RobustReflection.call(target, "message", 4))
+            assertNull(RobustReflection.get(target, "optional"))
+        }
+        assertEquals(me.kofua.qmhelper.hook.HookStatus.SKIPPED, result.status)
+        assertTrue(result.misses.isEmpty())
+    }
 }

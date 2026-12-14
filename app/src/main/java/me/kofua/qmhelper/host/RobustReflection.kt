@@ -1,10 +1,9 @@
 package me.kofua.qmhelper.host
 
 import me.kofua.qmhelper.utils.Log
-import me.kofua.qmhelper.utils.callMethodOrNull
-import me.kofua.qmhelper.utils.getObjectFieldOrNull
+import me.kofua.qmhelper.utils.callMethod
+import me.kofua.qmhelper.utils.lookupField
 import java.lang.reflect.Field
-import java.lang.reflect.Modifier
 
 /**
  * 安全反射工具：字段读写、静态成员、方法调用；失败返回默认值并记一条 step 日志。
@@ -12,17 +11,9 @@ import java.lang.reflect.Modifier
 object RobustReflection {
 
     /** 取字段（含父类）；找不到返回 null。 */
-    fun fieldOrNull(target: Any?, name: String): Field? {
+    private fun fieldOrNull(target: Any?, name: String): Field? {
         if (target == null || name.isEmpty()) return null
-        var current: Class<*>? = target.javaClass
-        while (current != null) {
-            current.declaredFields.firstOrNull { it.name == name }?.let {
-                it.isAccessible = true
-                return it
-            }
-            current = current.superclass
-        }
-        return null
+        return runCatching { target.javaClass.lookupField(name) }.getOrNull()
     }
 
     /** 读实例字段；失败返回 null。 */
@@ -75,30 +66,11 @@ object RobustReflection {
     /** 调实例方法；失败返回 null。 */
     fun call(target: Any?, name: String, vararg args: Any?): Any? {
         if (target == null) return null
-        return target.callMethodOrNull(name, *args)
-            ?: run {
-                Log.step("RobustReflection：调 ${target.javaClass.simpleName}#$name 失败")
-                null
-            }
+        return runCatching { target.callMethod(name, *args) }
+            .onFailure { Log.step("RobustReflection：调 ${target.javaClass.simpleName}#$name 失败") }
+            .getOrNull()
     }
 
-    /** 调静态方法；失败返回 null。 */
-    fun callStatic(owner: Class<*>?, name: String, vararg args: Any?): Any? {
-        if (owner == null) return null
-        val method = owner.declaredMethods.firstOrNull {
-            it.name == name && it.parameterCount == args.size &&
-                Modifier.isStatic(it.modifiers)
-        } ?: run {
-            Log.step("RobustReflection：没有静态方法 ${owner.simpleName}#$name/${args.size}")
-            return null
-        }
-        return runCatching {
-            method.isAccessible = true
-            method.invoke(null, *args)
-        }.onFailure { Log.step("RobustReflection：调静态方法 $name 失败 ${it.message}") }.getOrNull()
-    }
-
-    /** 把常见类型差异抹平（Int/Long/String 之间互转）。 */
     private fun coerce(type: Class<*>, value: Any?): Any? = when {
         value == null -> null
         type.isInstance(value) -> value
@@ -111,12 +83,4 @@ object RobustReflection {
         type == String::class.java -> value.toString()
         else -> value
     }
-
-    /** 便捷：读字段再按类型取值。 */
-    inline fun <reified T> typed(target: Any?, name: String): T? =
-        get(target, name) as? T
-
-    /** 兼容旧代码的读取入口（等价于 [get]）。 */
-    fun objectField(target: Any?, name: String): Any? =
-        target?.getObjectFieldOrNull(name)
 }

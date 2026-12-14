@@ -10,7 +10,6 @@ import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Member
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
-import java.util.Enumeration
 
 // ---------------------------------------------------------------------------
 // 查找：类
@@ -52,32 +51,35 @@ private fun matchesParameter(paramType: Class<*>, spec: Any?): Boolean = when (s
     else -> true
 }
 
+private fun java.lang.reflect.Executable.matchesSignature(specs: Array<out Any?>): Boolean {
+    if (parameterCount != specs.size) return false
+    val types = parameterTypes
+    return types.indices.all { matchesParameter(types[it], specs[it]) }
+}
+
 fun findMethodExactOrNull(clazz: Class<*>, name: String?, vararg args: Any?): Method? {
     if (name == null) return null
-    val specs = args.toList()
-    var current: Class<*>? = clazz
-    while (current != null) {
-        current.declaredMethods.firstOrNull { m ->
-            m.name == name && m.parameterCount == specs.size &&
-                    m.parameterTypes.indices.all { matchesParameter(m.parameterTypes[it], specs[it]) }
-        }?.let { return it.also { m -> m.isAccessible = true } }
-        current = current.superclass
+    return clazz.lookupExactMethod(name, args) ?: run {
+        HookReporter.noteMiss(HookStatus.METHOD_NOT_FOUND, "${clazz.name}#$name(${args.joinToString(", ")})")
+        null
     }
-    HookReporter.noteMiss(HookStatus.METHOD_NOT_FOUND, "${clazz.name}#$name(${specs.joinToString(", ")})")
-    return null
 }
+
+// Raw lookup: callers with a richer diagnostic anchor report their own miss.
+internal fun Class<*>.lookupExactMethod(name: String, specs: Array<out Any?>): Method? =
+    findMethod { m ->
+        m.name == name && m.matchesSignature(specs)
+    }
 
 @PublishedApi
 internal fun findConstructorOrNull(clazz: Class<*>, vararg args: Any?): Constructor<*>? {
-    val specs = args.toList()
     val found = clazz.declaredConstructors.firstOrNull { c ->
-        c.parameterCount == specs.size &&
-                c.parameterTypes.indices.all { matchesParameter(c.parameterTypes[it], specs[it]) }
+        c.matchesSignature(args)
     }?.also { it.isAccessible = true }
     if (found == null) {
         HookReporter.noteMiss(
             HookStatus.METHOD_NOT_FOUND,
-            "${clazz.name}#<init>(${specs.joinToString(", ")})",
+            "${clazz.name}#<init>(${args.joinToString(", ")})",
         )
     }
     return found
@@ -87,9 +89,8 @@ fun Class<*>.findField(field: String?): Field = findFieldInHierarchy(this, field
 
 fun Class<*>.findFieldOrNull(field: String?): Field? = runCatchingOrNull { findFieldInHierarchy(this, field) }
 
-private fun findFieldInHierarchy(clazz: Class<*>, name: String?): Field {
-    requireNotNull(name) { "字段名不能为空" }
-    var current: Class<*>? = clazz
+internal fun Class<*>.lookupField(name: String): Field? {
+    var current: Class<*>? = this
     while (current != null) {
         current.declaredFields.firstOrNull { it.name == name }?.let {
             it.isAccessible = true
@@ -97,6 +98,12 @@ private fun findFieldInHierarchy(clazz: Class<*>, name: String?): Field {
         }
         current = current.superclass
     }
+    return null
+}
+
+private fun findFieldInHierarchy(clazz: Class<*>, name: String?): Field {
+    requireNotNull(name) { "字段名不能为空" }
+    clazz.lookupField(name)?.let { return it }
     HookReporter.noteMiss(HookStatus.FIELD_NOT_FOUND, "${clazz.name}#$name")
     throw NoSuchFieldError("${clazz.name}#$name")
 }
@@ -177,35 +184,9 @@ fun Any.getObjectField(field: String?): Any? {
 
 fun Any.getObjectFieldOrNull(field: String?): Any? = runCatchingOrNull { getObjectField(field) }
 
-fun <T> Any.getObjectFieldAs(field: String?): T = getObjectField(field) as T
-
-fun <T> Any.getObjectFieldOrNullAs(field: String?): T? = runCatchingOrNull { getObjectField(field) as T }
-
 fun Any.getIntField(field: String?): Int = getObjectField(field) as Int
 
-fun Any.getIntFieldOrNull(field: String?): Int? = runCatchingOrNull { getIntField(field) }
-
-fun Any.getLongField(field: String?): Long = getObjectField(field) as Long
-
-fun Any.getLongFieldOrNull(field: String?): Long? = runCatchingOrNull { getLongField(field) }
-
-fun Any.getBooleanField(field: String?): Boolean = getObjectField(field) as Boolean
-
-fun Any.getBooleanFieldOrNull(field: String?): Boolean? = runCatchingOrNull { getBooleanField(field) }
-
-fun <T> T.setIntField(field: String?, value: Int): T = apply {
-    findFieldInHierarchy(this!!.javaClass, field).writeModuleField(this, value)
-}
-
-fun <T> T.setLongField(field: String?, value: Long): T = apply {
-    findFieldInHierarchy(this!!.javaClass, field).writeModuleField(this, value)
-}
-
 fun <T> T.setObjectField(field: String?, value: Any?): T = apply {
-    findFieldInHierarchy(this!!.javaClass, field).writeModuleField(this, value)
-}
-
-fun <T> T.setBooleanField(field: String?, value: Boolean): T = apply {
     findFieldInHierarchy(this!!.javaClass, field).writeModuleField(this, value)
 }
 
@@ -216,19 +197,11 @@ private fun java.lang.reflect.Field.writeModuleField(target: Any?, value: Any?) 
     }
 }
 
-private fun findCompatibleMethod(clazz: Class<*>, name: String, args: Array<out Any?>, static: Boolean): Method? {
-    var current: Class<*>? = clazz
-    while (current != null) {
-        current.declaredMethods.firstOrNull { m ->
-            m.name == name &&
-                    Modifier.isStatic(m.modifiers) == static &&
-                    m.parameterCount == args.size &&
-                    m.parameterTypes.indices.all { isCompatible(m.parameterTypes[it], args[it]) }
-        }?.let { return it.also { m -> m.isAccessible = true } }
-        current = current.superclass
+private fun findCompatibleMethod(clazz: Class<*>, name: String, args: Array<out Any?>, static: Boolean): Method? =
+    clazz.findMethod { m ->
+        m.name == name && Modifier.isStatic(m.modifiers) == static && m.parameterCount == args.size &&
+            m.parameterTypes.withIndex().all { (i, type) -> isCompatible(type, args[i]) }
     }
-    return null
-}
 
 private fun invokeReflectively(receiver: Any?, method: Method, args: Array<out Any?>): Any? = try {
     if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.event("reflectCall", ModuleDiagnostics.target(method))
@@ -295,33 +268,14 @@ fun Class<*>.getStaticObjectField(field: String?): Any? = findFieldInHierarchy(t
 fun Class<*>.getStaticObjectFieldOrNull(field: String?): Any? =
     runCatchingOrNull { getStaticObjectField(field) }
 
-fun <T> Class<*>.getStaticObjectFieldAs(field: String?): T = getStaticObjectField(field) as T
-
-fun <T> Class<*>.getStaticObjectFieldOrNullAs(field: String?): T? =
-    runCatchingOrNull { getStaticObjectField(field) as T }
-
-fun Class<*>.setStaticObjectField(field: String?, obj: Any?) = apply {
-    findFieldInHierarchy(this, field).writeModuleField(null, obj)
-}
-
-fun Class<*>.setStaticObjectFieldIfExist(field: String?, obj: Any?) = apply {
-    runCatching { findFieldInHierarchy(this, field).writeModuleField(null, obj) }
-}
-
 fun Any.getFirstFieldByExactType(type: Class<*>): Any? =
     javaClass.findFirstFieldByExactType(type).get(this)
-
-fun <T> Any.getFirstFieldByExactTypeAs(type: Class<*>): T? =
-    getFirstFieldByExactType(type) as? T
 
 inline fun <reified T : Any> Any.getFirstFieldByExactType(): T? =
     getFirstFieldByExactType(T::class.java) as? T
 
 fun Any.getFirstFieldByExactTypeOrNull(type: Class<*>?): Any? =
     runCatchingOrNull { getFirstFieldByExactType(type!!) }
-
-fun <T> Any.getFirstFieldByExactTypeOrNullAs(type: Class<*>?): T? =
-    getFirstFieldByExactTypeOrNull(type) as? T
 
 inline fun <reified T> Any.getFirstFieldByExactTypeOrNull(): T? =
     getFirstFieldByExactTypeOrNull(T::class.java) as? T
@@ -341,19 +295,6 @@ inline fun ClassLoader.findDexClassLoader(
     }
     return delegator(classLoader as dalvik.system.BaseDexClassLoader)
 }
-
-inline fun ClassLoader.allClassesList(
-    crossinline delegator: (dalvik.system.BaseDexClassLoader) -> dalvik.system.BaseDexClassLoader =
-        { x -> x },
-): List<String> = runCatchingOrNull {
-    findDexClassLoader(delegator)?.getObjectField("pathList")
-        ?.getObjectFieldAs<Array<Any>>("dexElements")
-        ?.flatMap { element ->
-            element.getObjectField("dexFile")
-                ?.callMethodAs<Enumeration<String>>("entries")
-                ?.toList().orEmpty()
-        }.orEmpty()
-}.orEmpty()
 
 // ---------------------------------------------------------------------------
 // 修饰符便捷判断

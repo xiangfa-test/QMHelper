@@ -3,8 +3,8 @@ package me.kofua.qmhelper.host
 import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.data.LocatedHostMethod
 import me.kofua.qmhelper.hookInfo
-import me.kofua.qmhelper.hook.HookReporter
-import me.kofua.qmhelper.hook.HookStatus
+import me.kofua.qmhelper.utils.findMethodExactOrNull
+import me.kofua.qmhelper.utils.hookAfterConstructor
 import me.kofua.qmhelper.utils.HookCallback
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.ResultReplacement
@@ -36,99 +36,44 @@ class HostApi(val classLoader: ClassLoader?) {
         return method(MethodLocator(spec.owner, spec.name, spec.parameters))
     }
 
-    /** 前置 hook；成功返回 true。 */
     fun hookBefore(locator: MethodLocator, hooker: HookCallback): Boolean =
-        hookBefore(method(locator), hooker, locator)
+        install(method(locator), "hookBefore", locator) { it.hookBefore(hooker) != null }
 
-    /** 后置 hook；成功返回 true。 */
     fun hookAfter(locator: MethodLocator, hooker: HookCallback): Boolean =
-        hookAfter(method(locator), hooker, locator)
+        install(method(locator), "hookAfter", locator) { it.hookAfter(hooker) != null }
 
-    /** 直接替换方法返回值；成功返回 true。 */
     fun replace(locator: MethodLocator, replacer: ResultReplacement): Boolean =
-        replace(method(locator), replacer, locator)
+        install(method(locator), "replace", locator) { it.replace(replacer) != null }
 
-    /** 给某个类的所有构造器装前置 hook；返回装上的数量。 */
+    // HookInterceptors reports installation failures. Keep setup errors local to this method.
+    private inline fun install(
+        method: Method?, action: String, locator: MethodLocator? = null, run: (Method) -> Boolean,
+    ): Boolean {
+        if (method == null) return false
+        return runCatching { run(method) }
+            .onFailure { Log.w("HostApi：$action ${locator?.describe() ?: method.name} 失败 ${it.message}") }
+            .getOrDefault(false)
+    }
+
+    fun hookBefore(method: Method?, hooker: HookCallback): Boolean =
+        install(method, "hookBefore") { it.hookBefore(hooker) != null }
+
+    fun hookAfter(method: Method?, hooker: HookCallback): Boolean =
+        install(method, "hookAfter") { it.hookAfter(hooker) != null }
+
+    fun replace(method: Method?, replacer: ResultReplacement): Boolean =
+        install(method, "replace") { it.replace(replacer) != null }
+
     fun hookAllConstructors(locator: ClassLocator, hooker: HookCallback): Int {
         val owner = clazz(locator) ?: return 0
-        return runCatching {
-            owner.hookBeforeAllConstructors(hooker).size
-        }.onFailure {
-            Log.w("HostApi：hookAllConstructors ${locator.anchor} 失败  ${it.message}")
-        }.getOrDefault(0)
+        return runCatching { owner.hookBeforeAllConstructors(hooker).size }
+            .onFailure { Log.w("HostApi：hookAllConstructors ${locator.anchor} 失败 ${it.message}") }
+            .getOrDefault(0)
     }
 
-    // ------------------------------------------------------------------ 直接给 Method / Class
+    fun hookAfterConstructor(owner: Class<*>?, paramTypes: Array<out Any?>, hooker: HookCallback): Boolean =
+        owner?.hookAfterConstructor(*paramTypes, hooker = hooker) != null
 
-    /** 前置 hook（已经拿到 Method 的场合，比如 DexKit 解析出来的）。 */
-    fun hookBefore(method: Method?, hooker: HookCallback): Boolean =
-        hookBefore(method, hooker, null)
-
-    private fun hookBefore(method: Method?, hooker: HookCallback, locator: MethodLocator?): Boolean {
-        if (method == null) return false
-        return runCatching { method.hookBefore(hooker) != null }
-            .onFailure { Log.w("HostApi：hookBefore ${locator?.describe() ?: method.name} 失败 ${it.message}") }
-            .getOrDefault(false)
-    }
-
-    /** 后置 hook。 */
-    fun hookAfter(method: Method?, hooker: HookCallback): Boolean =
-        hookAfter(method, hooker, null)
-
-    private fun hookAfter(method: Method?, hooker: HookCallback, locator: MethodLocator?): Boolean {
-        if (method == null) return false
-        return runCatching { method.hookAfter(hooker) != null }
-            .onFailure { Log.w("HostApi：hookAfter ${locator?.describe() ?: method.name} 失败 ${it.message}") }
-            .getOrDefault(false)
-    }
-
-    /** 直接替换返回值。 */
-    fun replace(method: Method?, replacer: ResultReplacement): Boolean =
-        replace(method, replacer, null)
-
-    private fun replace(method: Method?, replacer: ResultReplacement, locator: MethodLocator?): Boolean {
-        if (method == null) return false
-        return runCatching { method.replace(replacer) != null }
-            .onFailure { Log.w("HostApi：replace ${locator?.describe() ?: method.name} 失败 ${it.message}") }
-            .getOrDefault(false)
-    }
-
-    /** 给指定签名的构造器挂后置 hook（带回调）。 */
-    fun hookAfterConstructor(
-        owner: Class<*>?,
-        paramTypes: Array<out Any?>,
-        hooker: HookCallback,
-    ): Boolean {
-        if (owner == null) return false
-        val ctor = runCatching {
-            me.kofua.qmhelper.utils.findConstructorOrNull(owner, *paramTypes)
-        }.getOrNull()
-        if (ctor == null) {
-            HookReporter.noteMiss(
-                HookStatus.METHOD_NOT_FOUND,
-                "${owner.name}#<init>(${paramTypes.joinToString(", ")})",
-            )
-            return false
-        }
-        return runCatching { ctor.hookAfter(hooker) != null }
-            .onFailure { Log.w("HostApi：hookAfterConstructor ${owner.simpleName} 失败 ${it.message}") }
-            .getOrDefault(false)
-    }
-
-    /**
-     * 用 DexKit 解析好的 [me.kofua.qmhelper.data.Method] 描述去找方法。
-     *
-     * 找不到时按「类可能变、方法签名可能变」记 METHOD_NOT_FOUND，锚点带上名字和参数个数。
-     */
-    fun methodOf(owner: Class<*>?, spec: me.kofua.qmhelper.data.Method): Method? {
-        if (owner == null) return null
-        val found = me.kofua.qmhelper.utils.findMethodExactOrNull(owner, spec.name, *spec.paramTypes)
-        if (found == null) {
-            HookReporter.noteMiss(
-                HookStatus.METHOD_NOT_FOUND,
-                "${owner.name}#${spec.name}(${spec.paramTypes.joinToString(", ")})",
-            )
-        }
-        return found
-    }
+    fun methodOf(owner: Class<*>?, spec: me.kofua.qmhelper.data.Method): Method? =
+        owner?.let { findMethodExactOrNull(it, spec.name, *spec.paramTypes) }
 }

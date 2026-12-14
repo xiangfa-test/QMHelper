@@ -103,4 +103,23 @@ class HostLocatorTest {
         assertTrue(described.contains("withArgs"))
         assertTrue(described.contains("说明文字"))
     }
+
+    @Test fun annotatedLookupReportsOnlyTheDescriptiveAnchor() {
+        val spec = MethodLocator(Target::class.java.name, "missing", listOf("int"), "optional label")
+        val result = HookReporter.run("label") { assertNull(locator.method(spec)) }
+        assertEquals(spec.describe(), result.misses.single().locator)
+        assertEquals(HookStatus.METHOD_NOT_FOUND, result.status)
+    }
+
+    @Test fun missingMetadataAndConstructorStayDistinct() {
+        val api = me.kofua.qmhelper.host.HostApi(Target::class.java.classLoader)
+        val spec = me.kofua.qmhelper.data.Method(arrayOf("int")).apply { name = "missing" }
+        val result = HookReporter.run("metadata") {
+            assertNull(api.methodOf(Target::class.java, spec))
+            assertTrue(!api.hookAfterConstructor(Target::class.java, arrayOf("int")) {})
+        }
+        assertEquals(2, result.misses.size)
+        assertTrue(result.misses[0].locator.endsWith("#missing(int)"))
+        assertTrue(result.misses[1].locator.endsWith("#<init>(int)"))
+    }
 }

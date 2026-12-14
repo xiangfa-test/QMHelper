@@ -3,7 +3,8 @@ package me.kofua.qmhelper.host
 import me.kofua.qmhelper.hook.HookReporter
 import me.kofua.qmhelper.hook.HookStatus
 import me.kofua.qmhelper.utils.findFieldOrNull
-import me.kofua.qmhelper.utils.findMethodExactOrNull
+import me.kofua.qmhelper.utils.lookupExactMethod
+import me.kofua.qmhelper.utils.from
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 
@@ -47,13 +48,7 @@ data class MethodLocator(
 class HostLocator(private val classLoader: ClassLoader?) {
 
     /** 定位类；找不到记 TARGET_NOT_FOUND。 */
-    fun clazz(locator: ClassLocator): Class<*>? {
-        val found = runCatching { Class.forName(locator.anchor, false, classLoader) }.getOrNull()
-        if (found == null) {
-            HookReporter.noteMiss(HookStatus.TARGET_NOT_FOUND, locator.anchor)
-        }
-        return found
-    }
+    fun clazz(locator: ClassLocator): Class<*>? = locator.anchor.from(classLoader)
 
     /** 只按类名定位（给框架类用，走宿主 classloader 的父委派即可）。 */
     fun clazz(anchor: String): Class<*>? = clazz(ClassLocator(anchor))
@@ -62,7 +57,7 @@ class HostLocator(private val classLoader: ClassLoader?) {
     fun method(locator: MethodLocator): Method? {
         val owner = clazz(locator.owner) ?: return null
         if (locator.methodName == null) return null
-        val found = findMethodExactOrNull(owner, locator.methodName, *locator.parameterTypes.toTypedArray())
+        val found = owner.lookupExactMethod(locator.methodName, locator.parameterTypes.toTypedArray())
         if (found == null) {
             HookReporter.noteMiss(HookStatus.METHOD_NOT_FOUND, locator.describe())
         }
@@ -70,12 +65,5 @@ class HostLocator(private val classLoader: ClassLoader?) {
     }
 
     /** 定位字段；找不到记 FIELD_NOT_FOUND。 */
-    fun field(owner: Class<*>?, name: String): Field? {
-        if (owner == null) return null
-        val found = owner.findFieldOrNull(name)
-        if (found == null) {
-            HookReporter.noteMiss(HookStatus.FIELD_NOT_FOUND, "${owner.name}#$name")
-        }
-        return found
-    }
+    fun field(owner: Class<*>?, name: String): Field? = owner?.findFieldOrNull(name)
 }
