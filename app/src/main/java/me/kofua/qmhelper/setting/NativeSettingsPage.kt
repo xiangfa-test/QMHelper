@@ -88,7 +88,7 @@ object NativeSettingsPage {
             val event = Proxy.newProxyInstance(classLoader, arrayOf(eventClass)) { _, method, args ->
                 eventTarget?.let { method.invoke(it, *(args ?: emptyArray())) }
             }
-            val settingsToDisplay = settings ?: SettingPack().apply { this.activity = activity }.getSettings()
+            val settingsToDisplay = settings ?: SettingPack.forActivity(activity).getSettings()
             if (settingsToDisplay.any { !it.enabled } && !rendersDisabledRows) return false
             val providers = buildProviders(activity, event, providerConstructor, settingsToDisplay)
             check(providers.isNotEmpty()) { "未能构建任何原生设置项" }

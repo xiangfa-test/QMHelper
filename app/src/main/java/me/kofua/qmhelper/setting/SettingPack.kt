@@ -28,8 +28,9 @@ import me.kofua.qmhelper.ui.ModuleSettingsDialog
 import me.kofua.qmhelper.utils.*
 import kotlin.system.exitProcess
 
-class SettingPack {
-    var activity by Weak<Activity> { null }
+class SettingPack private constructor(host: Activity) {
+    private val hostRef = java.lang.ref.WeakReference(host)
+    private val activity get() = hostRef.get()
 
     private val diagnostics = SettingsDiagnostics { activity }
     private val fileActions = SettingsFileActions({ activity }, ::restartApplication)
@@ -37,6 +38,12 @@ class SettingPack {
     private var clickCounter = 0
 
     companion object {
+        // Host callbacks and both settings UIs must share the pending actions of this window.
+        private val windows = java.util.WeakHashMap<Activity, SettingPack>()
+
+        @androidx.annotation.MainThread
+        fun forActivity(host: Activity): SettingPack = windows.getOrPut(host) { SettingPack(host) }
+
         @JvmStatic
         fun restartApplication(activity: Activity) {
             val pm = activity.packageManager

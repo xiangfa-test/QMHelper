@@ -58,7 +58,6 @@ object SettingsHook : BaseHook("SettingsHook") {
     private val drawerPreferences by lazy { sPrefs }
     private val purifyMoreItems: Set<String>
         get() = drawerPreferences.getStringSet(PREF_MORE_ITEMS, null) ?: MORE_PAGE_DEFAULT_HIDDEN
-    private val settingPack by lazy { SettingPack() }
 
     private val settingViewTextFields by lazy {
         hookInfo.settingView.clazz.from(classLoader)
@@ -97,7 +96,8 @@ object SettingsHook : BaseHook("SettingsHook") {
                 },
             )
             if (host.hookAfter(onActivityResult) { param ->
-                    settingPack.onActivityResult(
+                    val hostActivity = param.thisObject as? Activity ?: return@hookAfter
+                    SettingPack.forActivity(hostActivity).onActivityResult(
                         param.args.getOrNull(0) as? Int ?: 0,
                         param.args.getOrNull(1) as? Int ?: 0,
                         param.args.getOrNull(2) as? Intent,
@@ -113,7 +113,8 @@ object SettingsHook : BaseHook("SettingsHook") {
                 },
             )
             if (host.hookAfter(onPermission) { param ->
-                    settingPack.onRequestPermissionsResult(
+                    val hostActivity = param.thisObject as? Activity ?: return@hookAfter
+                    SettingPack.forActivity(hostActivity).onRequestPermissionsResult(
                         param.args.getOrNull(0) as? Int ?: 0,
                         param.args.getOrNull(1) as? Array<String> ?: emptyArray(),
                         param.args.getOrNull(2) as? IntArray ?: IntArray(0),
@@ -130,8 +131,7 @@ object SettingsHook : BaseHook("SettingsHook") {
     private fun onHostCreated(activity: Activity?) {
         if (activity == null) return
         activity.addModuleAssets()
-        settingPack.activity = activity
-        settingPack.checkUpdate(dialog = false)
+        SettingPack.forActivity(activity).checkUpdate(dialog = false)
         if (uiMode == UiMode.NORMAL && !sPrefs.getBoolean("ui_mode_hint", false)) {
             handler.post(2000L) {
                 activity.showMessageDialog(

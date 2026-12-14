@@ -22,8 +22,6 @@ import me.kofua.qmhelper.utils.string
 /** 模块设置的对话框，由各页面共用，供宿主原生设置页不可用时使用。 */
 object ModuleSettingsDialog {
 
-    private val settingPack = SettingPack()
-
     @Volatile
     private var dialog: AlertDialog? = null
 
@@ -38,12 +36,11 @@ object ModuleSettingsDialog {
      */
     fun show(activity: android.app.Activity): Boolean {
         return try {
-            settingPack.activity = activity
             if (dialog?.isShowing == true) {
                 dialog?.dismiss()
                 dialog = null
             }
-            val settings = settingPack.getSettings()
+            val settings = SettingPack.forActivity(activity).getSettings()
             val d = buildDialog(activity, string(R.string.app_name), settings, android.R.string.cancel)
             d.setOnDismissListener { dialog = null }
             d.show()
