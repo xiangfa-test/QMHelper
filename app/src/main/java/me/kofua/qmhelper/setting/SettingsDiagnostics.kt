@@ -4,6 +4,8 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import kotlinx.coroutines.launch
+import me.kofua.qmhelper.utils.DiagnosticSessionLog
+import me.kofua.qmhelper.utils.currentContext
 import me.kofua.qmhelper.utils.ModuleDiagnostics
 import me.kofua.qmhelper.utils.mainScope
 import me.kofua.qmhelper.R
@@ -24,7 +26,58 @@ import java.io.File
 internal class SettingsDiagnostics(private val currentActivity: () -> Activity?) {
     private val activity get() = currentActivity()
 
-    fun showHookStatus() {
+    fun settings() = buildList {
+        add(Setting.category(R.string.prefs_category_dev))
+        add(Setting.switch(StartupDiagnostics.KEY, R.string.prefs_startup_diagnostics_title,
+            R.string.prefs_startup_diagnostics_summary))
+        add(Setting.button(R.string.prefs_share_startup_diagnostics_title) { shareStartupDiagnostics() })
+        add(Setting.switch(ModuleDiagnostics.KEY, R.string.prefs_module_diagnostics_title,
+            R.string.prefs_module_diagnostics_summary) { ModuleDiagnostics.setEnabled(currentContext, it) })
+        add(Setting.button(R.string.prefs_share_module_diagnostics_title) { shareModuleDiagnostics() })
+        add(Setting.button(string(R.string.prefs_log_level_title), string(R.string.prefs_log_level_summary),
+            rightDesc = Log.levelName()) { showLogLevel() })
+        add(Setting.switch(Log.KEY_TO_XPOSED, R.string.prefs_log_to_xposed_title,
+            R.string.prefs_log_to_xposed_summary, defValue = true) { Log.refresh() })
+
+        add(recordingSwitch(AdCgiDump.KEY, AdCgiDump.log, R.string.prefs_dump_ad_cgi_title,
+            R.string.prefs_dump_ad_cgi_summary, R.string.ad_cgi_recording_started, R.string.ad_cgi_recording_stopped))
+        add(shareSession(AdCgiDump.log, "ad_cgi.txt", R.string.prefs_share_ad_cgi_title,
+            R.string.ad_cgi_not_found, R.string.ad_cgi_share_failed))
+        add(recordingSwitch(WebTraffic.KEY, WebTraffic.log, R.string.prefs_dump_web_traffic_title,
+            R.string.prefs_dump_web_traffic_summary, R.string.web_traffic_recording_started, R.string.web_traffic_recording_stopped))
+        add(shareSession(WebTraffic.log, "web_traffic.txt", R.string.prefs_share_web_traffic_title,
+            R.string.web_traffic_not_found, R.string.web_traffic_share_failed))
+
+        add(Setting.button(R.string.prefs_hook_status_title, R.string.prefs_hook_status_summary) { showHookStatus() })
+        add(Setting.switch(
+            string(R.string.prefs_save_log_title),
+            string(R.string.prefs_save_log_summary, FileLog.currentFile.absolutePath),
+            isSwitchOn = { FileLog.isEnabled },
+            onSwitchChanged = FileLog::updateEnabled,
+        ))
+        add(Setting.button(R.string.prefs_share_log_title) { shareLog() })
+    }
+
+    // The recorder can stop at its size limit while the saved preference stays on.
+    private fun recordingSwitch(
+        key: String, log: DiagnosticSessionLog, title: Int, summary: Int, started: Int, stopped: Int,
+    ) = Setting.switch(title, summary, isSwitchOn = { log.recording }) { enabled ->
+        sPrefs.edit { putBoolean(key, enabled) }
+        log.setRecording(enabled)
+        BannerTips.success(if (enabled) string(started, log.sessionFile?.absolutePath.orEmpty())
+            else string(stopped, log.lines))
+    }.requiresHost(SettingCompatibility.switch(key))
+
+    private fun shareSession(
+        log: DiagnosticSessionLog, name: String, title: Int, missing: Int, failure: Int,
+    ) = Setting.button(title) {
+        val host = activity ?: return@button
+        val file = log.latestSession()
+        if (file == null || !file.isFile || file.length() == 0L) BannerTips.failed(missing)
+        else shareDiagnosticFile(host, file, name, "text/plain", title, failure)
+    }
+
+    private fun showHookStatus() {
         AlertDialog.Builder(activity, themeIdForDialog)
             .setTitle(string(R.string.prefs_hook_status_title))
             .setMessage(HookReporter.summary())
@@ -32,7 +85,7 @@ internal class SettingsDiagnostics(private val currentActivity: () -> Activity?)
             .show()
     }
 
-    fun showLogLevel() {
+    private fun showLogLevel() {
         val levels = arrayOf(Log.LEVEL_WARN, Log.LEVEL_NORMAL, Log.LEVEL_FULL)
         val labels = levels.map { Log.levelName(it) }.toTypedArray()
         val current = levels.indexOf(sPrefs.getInt("log_level", Log.LEVEL_NORMAL)).coerceAtLeast(0)
@@ -47,33 +100,7 @@ internal class SettingsDiagnostics(private val currentActivity: () -> Activity?)
             .show()
     }
 
-    fun shareAdCgi() {
-        val host = activity ?: return
-        val file = AdCgiDump.latestSession()
-        if (file == null || !file.isFile || file.length() == 0L) {
-            BannerTips.failed(R.string.ad_cgi_not_found)
-            return
-        }
-        shareDiagnosticFile(
-            host, file, "ad_cgi.txt", "text/plain",
-            R.string.prefs_share_ad_cgi_title, R.string.ad_cgi_share_failed,
-        )
-    }
-
-    fun shareWebTraffic() {
-        val host = activity ?: return
-        val file = WebTraffic.latestSession()
-        if (file == null || !file.isFile || file.length() == 0L) {
-            BannerTips.failed(R.string.web_traffic_not_found)
-            return
-        }
-        shareDiagnosticFile(
-            host, file, "web_traffic.txt", "text/plain",
-            R.string.prefs_share_web_traffic_title, R.string.web_traffic_share_failed,
-        )
-    }
-
-    fun shareStartupDiagnostics() {
+    private fun shareStartupDiagnostics() {
         val host = activity ?: return
         val file = StartupDiagnostics.file(host)
         if (!file.isFile || file.length() == 0L) {
@@ -86,7 +113,7 @@ internal class SettingsDiagnostics(private val currentActivity: () -> Activity?)
         )
     }
 
-    fun shareModuleDiagnostics() {
+    private fun shareModuleDiagnostics() {
         val host = activity ?: return
         mainScope.launch {
             runCatching {
@@ -106,7 +133,7 @@ internal class SettingsDiagnostics(private val currentActivity: () -> Activity?)
         }
     }
 
-    fun shareLog() {
+    private fun shareLog() {
         val host = activity ?: return
         val current = FileLog.currentFile
         val previous = FileLog.previousFile

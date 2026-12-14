@@ -54,16 +54,9 @@ class SettingPack {
         switchWithNotice(key, title, R.string.prefs_restart_required, summary, defValue)
 
     private fun switchWithNotice(key: String, title: Int, notice: Int, summary: Int? = null, defValue: Boolean = false) =
-        Setting.switch(
-            title,
-            summary,
-            isSwitchOn = { sPrefs.getBoolean(key, defValue) },
-            onSwitchChanged = { enabled ->
-                sPrefs.edit { putBoolean(key, enabled) }
-                if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.event("setting", "$key=$enabled")
-                BannerTips.success(notice)
-            },
-        ).requiresHost(SettingCompatibility.switch(key))
+        Setting.switch(key, title, summary, defValue) {
+            BannerTips.success(notice)
+        }.requiresHost(SettingCompatibility.switch(key))
 
     private fun pageEntry(title: Int, settings: () -> List<Setting>) = Setting.button(title) {
         val host = activity ?: return@button
@@ -206,7 +199,7 @@ class SettingPack {
         addPlayerSettings()
         addLocalMusicSettings()
         addHiddenSettings()
-        addDiagnosticSettings()
+        addAll(diagnostics.settings())
         addManagementSettings()
         addAboutSettings()
     }
@@ -326,14 +319,10 @@ class SettingPack {
             R.string.prefs_allow_save_to_sdcard_extern_summary,
         ))
         add(Setting.switch(
+            CoverSweeper.KEY_SWITCH,
             R.string.prefs_auto_cover_download_title,
             R.string.prefs_auto_cover_download_summary,
-            isSwitchOn = { sPrefs.getBoolean("auto_cover_download", false) },
-            onSwitchChanged = { enabled ->
-                sPrefs.edit { putBoolean("auto_cover_download", enabled) }
-                if (enabled) CoverSweeper.onHostResumed()
-            },
-        ))
+        ) { enabled -> if (enabled) CoverSweeper.onHostResumed() })
 
         add(Setting.button(
             R.string.prefs_scan_local_covers_title,
@@ -345,18 +334,9 @@ class SettingPack {
     private fun MutableList<Setting>.addHiddenSettings() {
         if (sPrefs.getBoolean("hidden", false)) {
             add(Setting.category(R.string.prefs_category_hidden))
-            add(Setting.switch(
-                R.string.prefs_hidden_title,
-                isSwitchOn = { sPrefs.getBoolean("hidden", false) },
-                onSwitchChanged = { enabled ->
-                    sPrefs.edit { putBoolean("hidden", enabled) }
-                    if (enabled) {
-                        BannerTips.success(R.string.hidden_enabled)
-                    } else {
-                        BannerTips.success(R.string.hidden_disabled)
-                    }
-                }
-            ))
+            add(Setting.switch("hidden", R.string.prefs_hidden_title) { enabled ->
+                BannerTips.success(if (enabled) R.string.hidden_enabled else R.string.hidden_disabled)
+            })
             add(Setting.button(
                 string(R.string.prefs_decrypt_downloads_title),
                 FeatureAvailability.note("EKeyHook").takeIf { it.isNotEmpty() },
@@ -377,105 +357,6 @@ class SettingPack {
                 R.string.prefs_unlock_lyric_kinetic_title
             ))
         }
-    }
-
-    private fun MutableList<Setting>.addDiagnosticSettings() {
-        add(Setting.category(R.string.prefs_category_dev))
-        add(Setting.switch(
-            string(R.string.prefs_startup_diagnostics_title),
-            string(R.string.prefs_startup_diagnostics_summary),
-            isSwitchOn = { sPrefs.getBoolean(StartupDiagnostics.KEY, false) },
-            onSwitchChanged = { enabled -> sPrefs.edit { putBoolean(StartupDiagnostics.KEY, enabled) } },
-        ))
-        add(Setting.button(string(R.string.prefs_share_startup_diagnostics_title)) {
-            diagnostics.shareStartupDiagnostics()
-        })
-        add(Setting.switch(
-            R.string.prefs_module_diagnostics_title,
-            R.string.prefs_module_diagnostics_summary,
-            isSwitchOn = { sPrefs.getBoolean(ModuleDiagnostics.KEY, false) },
-            onSwitchChanged = { enabled ->
-                sPrefs.edit { putBoolean(ModuleDiagnostics.KEY, enabled) }
-                ModuleDiagnostics.setEnabled(currentContext, enabled)
-            },
-        ))
-        add(Setting.button(R.string.prefs_share_module_diagnostics_title) {
-            diagnostics.shareModuleDiagnostics()
-        })
-        add(Setting.button(
-            string(R.string.prefs_log_level_title),
-            string(R.string.prefs_log_level_summary),
-            rightDesc = Log.levelName(),
-        ) {
-            diagnostics.showLogLevel()
-        })
-        add(Setting.switch(
-            R.string.prefs_log_to_xposed_title,
-            R.string.prefs_log_to_xposed_summary,
-            isSwitchOn = { sPrefs.getBoolean("log_to_xposed", true) },
-            onSwitchChanged = { enabled ->
-                sPrefs.edit { putBoolean("log_to_xposed", enabled) }
-                Log.refresh()
-            }
-        ))
-        add(Setting.switch(
-            string(R.string.prefs_dump_ad_cgi_title),
-            string(R.string.prefs_dump_ad_cgi_summary),
-            isSwitchOn = { AdCgiDump.recording },
-            onSwitchChanged = { enabled ->
-                sPrefs.edit { putBoolean(AdCgiDump.KEY, enabled) }
-                AdCgiDump.setRecording(enabled)
-                if (enabled) {
-                    BannerTips.success(
-                        string(R.string.ad_cgi_recording_started, AdCgiDump.sessionFile?.absolutePath ?: "")
-                    )
-                } else {
-                    BannerTips.success(string(R.string.ad_cgi_recording_stopped, AdCgiDump.lines))
-                }
-            }
-        ).requiresHost(SettingCompatibility.switch(AdCgiDump.KEY)))
-        add(Setting.button(
-            string(R.string.prefs_share_ad_cgi_title),
-        ) {
-            diagnostics.shareAdCgi()
-        })
-        add(Setting.switch(
-            string(R.string.prefs_dump_web_traffic_title),
-            string(R.string.prefs_dump_web_traffic_summary),
-            isSwitchOn = { WebTraffic.recording },
-            onSwitchChanged = { enabled ->
-                sPrefs.edit { putBoolean(WebTraffic.KEY, enabled) }
-                WebTraffic.setRecording(enabled)
-                if (enabled) {
-                    BannerTips.success(
-                        string(R.string.web_traffic_recording_started, WebTraffic.sessionFile?.absolutePath ?: "")
-                    )
-                } else {
-                    BannerTips.success(string(R.string.web_traffic_recording_stopped, WebTraffic.lines))
-                }
-            }
-        ).requiresHost(SettingCompatibility.switch(WebTraffic.KEY)))
-        add(Setting.button(
-            string(R.string.prefs_share_web_traffic_title),
-        ) {
-            diagnostics.shareWebTraffic()
-        })
-        add(Setting.button(
-            string(R.string.prefs_hook_status_title),
-            string(R.string.prefs_hook_status_summary),
-        ) {
-            diagnostics.showHookStatus()
-        })
-
-        add(Setting.switch(
-            string(R.string.prefs_save_log_title),
-            string(R.string.prefs_save_log_summary, FileLog.currentFile.absolutePath),
-            isSwitchOn = { FileLog.isEnabled },
-            onSwitchChanged = FileLog::updateEnabled,
-        ))
-        add(Setting.button(R.string.prefs_share_log_title) {
-            diagnostics.shareLog()
-        })
     }
 
     private fun MutableList<Setting>.addManagementSettings() {

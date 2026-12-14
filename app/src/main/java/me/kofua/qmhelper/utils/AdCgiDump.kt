@@ -4,13 +4,9 @@ import java.io.File
 
 object AdCgiDump {
     const val KEY = "dump_ad_cgi"
-    private val log = DiagnosticSessionLog("ad_cgi", "广告 CGI 记录", ::dir, ::diagnosticHeader)
+    internal val log = DiagnosticSessionLog("ad_cgi", "广告 CGI 记录", ::dir, ::diagnosticHeader)
     val recording get() = log.recording
-    val sessionFile get() = log.sessionFile
-    val lines get() = log.lines
-    fun startIfEnabled() { if (sPrefs.getBoolean(KEY, false)) setRecording(true) }
-    fun setRecording(enabled: Boolean) = log.setRecording(enabled)
-    fun latestSession() = log.latestSession()
+    fun startIfEnabled() { if (sPrefs.getBoolean(KEY, false)) log.setRecording(true) }
     fun dir() = diagnosticDir("cgi")
     fun record(path: String?, payload: String?) {
         if (recording && path != null) log.record(format(path, payload.orEmpty()))

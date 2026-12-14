@@ -2,13 +2,9 @@ package me.kofua.qmhelper.utils
 
 object WebTraffic {
     const val KEY = "dump_web_traffic"
-    private val log = DiagnosticSessionLog("web", "网页抓包", ::dir, ::diagnosticHeader)
+    internal val log = DiagnosticSessionLog("web", "网页抓包", ::dir, ::diagnosticHeader)
     val recording get() = log.recording
-    val sessionFile get() = log.sessionFile
-    val lines get() = log.lines
-    fun startIfEnabled() { if (sPrefs.getBoolean(KEY, false)) setRecording(true) }
-    fun setRecording(enabled: Boolean) = log.setRecording(enabled)
-    fun latestSession() = log.latestSession()
+    fun startIfEnabled() { if (sPrefs.getBoolean(KEY, false)) log.setRecording(true) }
     fun dir() = diagnosticDir("web")
 
     fun page(url: String?, from: String? = null) {

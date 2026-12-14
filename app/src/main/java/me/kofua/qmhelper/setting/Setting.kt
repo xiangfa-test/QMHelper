@@ -64,6 +64,7 @@ class Setting {
             summary: String? = null,
             defValue: Boolean = false,
             prefs: SharedPreferences = sPrefs,
+            afterChange: OnSwitchChanged? = null,
         ) = switch(
             title,
             summary,
@@ -73,6 +74,7 @@ class Setting {
             if (me.kofua.qmhelper.utils.ModuleDiagnostics.isRecording()) {
                 me.kofua.qmhelper.utils.ModuleDiagnostics.event("setting", "$key=$it")
             }
+            afterChange?.invoke(it)
         }
 
         fun switch(
@@ -81,7 +83,8 @@ class Setting {
             @StringRes summary: Int? = null,
             defValue: Boolean = false,
             prefs: SharedPreferences = sPrefs,
-        ) = switch(key, string(title), summary?.let { string(it) }, defValue, prefs)
+            afterChange: OnSwitchChanged? = null,
+        ) = switch(key, string(title), summary?.let { string(it) }, defValue, prefs, afterChange)
 
         fun button(
             title: String,

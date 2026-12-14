@@ -25,7 +25,7 @@ import java.util.concurrent.TimeUnit
  */
 object CoverSweeper {
 
-    private const val KEY_SWITCH = "auto_cover_download"
+    internal const val KEY_SWITCH = "auto_cover_download"
 
     private val supportedExts = setOf("flac", "mp3")
     private const val SETTLE_MS = 5_000L

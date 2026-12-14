@@ -27,7 +27,7 @@ object Log {
     const val LEVEL_FULL = 2
 
     private const val keyLevel = "log_level"
-    private const val keyToXposed = "log_to_xposed"
+    internal const val KEY_TO_XPOSED = "log_to_xposed"
     @Volatile
     internal var consentEntryOnly = false
 
@@ -69,7 +69,7 @@ object Log {
         val ok = runCatching {
             val prefs = sPrefs
             level = prefs.getInt(keyLevel, LEVEL_NORMAL).coerceIn(LEVEL_WARN, LEVEL_FULL)
-            toXposed = prefs.getBoolean(keyToXposed, true)
+            toXposed = prefs.getBoolean(KEY_TO_XPOSED, true)
         }.isSuccess
         if (ok) ready = true
         return ok

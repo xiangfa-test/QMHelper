@@ -3,6 +3,7 @@ package me.kofua.qmhelper.setting
 import me.kofua.qmhelper.hook.*
 import me.kofua.qmhelper.utils.AdCgiDump
 import me.kofua.qmhelper.utils.GlassSelectionColorPreference
+import me.kofua.qmhelper.utils.CoverSweeper
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.ModuleDiagnostics
 import me.kofua.qmhelper.utils.StartupDiagnostics
@@ -38,7 +39,7 @@ internal object BackupPreferences {
         VipStationSignIn.PREF_ENABLED,
         WebViewPreloadHook.PREF_SKIP_WEBVIEW_PRELOAD,
         "allow_save_to_sdcard_extern",
-        "auto_cover_download",
+        CoverSweeper.KEY_SWITCH,
         "block_bottom_tips",
         "block_comment_banners",
         "block_live",
@@ -68,7 +69,7 @@ internal object BackupPreferences {
         ModuleDiagnostics.KEY,
         StartupDiagnostics.KEY,
         WebTraffic.KEY,
-        "log_to_xposed",
+        Log.KEY_TO_XPOSED,
         "save_log",
     )
 
