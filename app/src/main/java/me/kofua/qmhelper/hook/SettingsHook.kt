@@ -21,7 +21,6 @@ import me.kofua.qmhelper.setting.SettingPack
 import me.kofua.qmhelper.ui.ModuleSettingsDialog
 import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.data.method
-import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.ClassLocator
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.utils.*
@@ -67,7 +66,7 @@ object SettingsHook : BaseHook("SettingsHook") {
             .onEach { it.isAccessible = true }
     }
 
-    override fun install(host: HostApi): AdapterResult {
+    override fun install(host: HostApi) {
         var installed = 0
         installed += hookAppStarter(host)
         installed += hookSettingView(host)
@@ -77,7 +76,6 @@ object SettingsHook : BaseHook("SettingsHook") {
         installed += hookRedDots(host)
 
         if (installed > 0) Log.done("设置页：已接管 $installed 处")
-        return AdapterResult.ok(installed)
     }
 
     // ------------------------------------------------------------------ 启动与签到

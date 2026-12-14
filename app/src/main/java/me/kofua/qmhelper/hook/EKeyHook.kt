@@ -1,6 +1,5 @@
 package me.kofua.qmhelper.hook
 
-import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.utils.EKeyStore
 
@@ -16,25 +15,20 @@ import me.kofua.qmhelper.utils.EKeyStore
  */
 object EKeyHook : BaseHook("EKeyHook") {
 
-    override fun install(host: HostApi): AdapterResult {
-        var installed = 0
-        installed += host.hookAllConstructors(QmLocators.eKeyDecryptor) { param ->
+    override fun install(host: HostApi) {
+        host.hookAllConstructors(QmLocators.eKeyDecryptor) { param ->
             EKeyStore.record(null, param.args.getOrNull(0) as? String)
         }
-        if (host.hookBefore(QmLocators.eKeyDecryptFile) { param ->
-                EKeyStore.record(param.args.getOrNull(0) as? String, param.args.getOrNull(2) as? String)
-            }
-        ) installed++
+        host.hookBefore(QmLocators.eKeyDecryptFile) { param ->
+            EKeyStore.record(param.args.getOrNull(0) as? String, param.args.getOrNull(2) as? String)
+        }
 
-        if (host.hookAfter(QmLocators.eKeyTableQuery) { param ->
-                EKeyStore.record(param.args.getOrNull(0) as? String, param.result as? String)
-            }
-        ) installed++
-        if (host.hookBefore(QmLocators.eKeyTableInsert) { param ->
-                EKeyStore.record(param.args.getOrNull(0) as? String, param.args.getOrNull(1) as? String)
-            }
-        ) installed++
+        host.hookAfter(QmLocators.eKeyTableQuery) { param ->
+            EKeyStore.record(param.args.getOrNull(0) as? String, param.result as? String)
+        }
+        host.hookBefore(QmLocators.eKeyTableInsert) { param ->
+            EKeyStore.record(param.args.getOrNull(0) as? String, param.args.getOrNull(1) as? String)
+        }
 
-        return AdapterResult.ok(installed)
     }
 }

@@ -2,7 +2,6 @@ package me.kofua.qmhelper.hook
 
 import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.hookInfo
-import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.sPrefs
@@ -14,19 +13,18 @@ object WebViewPreloadHook : BaseHook("WebViewPreloadHook") {
 
     fun isSupported() = hookInfo.featureMethods.containsKey(FeatureMethod.WEBVIEW_POOL)
 
-    override fun install(host: HostApi): AdapterResult {
+    override fun install(host: HostApi) {
         if (!isSupported() || !sPrefs.getBoolean(PREF_SKIP_WEBVIEW_PRELOAD, false)) {
-            return AdapterResult.skipped()
+            return
         }
 
-        val preload = host.featureMethod(FeatureMethod.WEBVIEW_POOL) ?: return AdapterResult.ok(0)
-        if (preload.returnType != Void.TYPE) return AdapterResult.failed("WebView 预建方法签名不匹配")
+        val preload = host.featureMethod(FeatureMethod.WEBVIEW_POOL) ?: return
+        if (preload.returnType != Void.TYPE) return failed("WebView 预建方法签名不匹配")
 
         val logged = AtomicBoolean(false)
         val installed = host.hookBefore(preload) { param ->
             param.result = null
             if (logged.compareAndSet(false, true)) Log.i("网页预建：已跳过备用 WebView 创建")
         }
-        return AdapterResult.ok(if (installed) 1 else 0)
     }
 }

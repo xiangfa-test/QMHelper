@@ -7,7 +7,6 @@ import android.os.Bundle
 import me.kofua.qmhelper.from
 import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.data.FeatureMethod
-import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.host.RobustReflection
 import me.kofua.qmhelper.utils.Log
@@ -29,7 +28,7 @@ object CommonAdsHook : BaseHook("CommonAdsHook") {
 
     private const val FREE_LISTEN_PROMO_PAGE = "dialog_advip_countdown"
 
-    override fun install(host: HostApi): AdapterResult {
+    override fun install(host: HostApi) {
         val prefs = sPrefs
 
         var installed = 0
@@ -62,7 +61,6 @@ object CommonAdsHook : BaseHook("CommonAdsHook") {
             }
         }
         if (installed > 0) Log.done("推广：已接管 $installed 处")
-        return AdapterResult.ok(installed)
     }
 
     private fun hookSeparatePromotions(host: HostApi, prefs: SharedPreferences): Int {

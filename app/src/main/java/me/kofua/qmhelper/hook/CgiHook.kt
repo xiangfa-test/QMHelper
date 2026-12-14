@@ -3,7 +3,6 @@ package me.kofua.qmhelper.hook
 import me.kofua.qmhelper.BuildConfig
 import me.kofua.qmhelper.from
 import me.kofua.qmhelper.hookInfo
-import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.qmPackage
 import me.kofua.qmhelper.utils.AdCgiDump
@@ -22,7 +21,7 @@ import org.json.JSONObject
 
 object CgiHook : BaseHook("CgiHook") {
 
-    override fun install(host: HostApi): AdapterResult {
+    override fun install(host: HostApi) {
         val prefs = sPrefs
         val hidden = prefs.getBoolean("hidden", false)
         val unlockTheme = prefs.getBoolean("unlock_theme", false)
@@ -31,7 +30,7 @@ object CgiHook : BaseHook("CgiHook") {
 
         val owner = hookInfo.jsonRespParser.clazz.from(classLoader)
         val method = host.methodOf(owner, hookInfo.jsonRespParser.parseModuleItem)
-        val installed = host.hookBefore(method) out@{ param ->
+        host.hookBefore(method) out@{ param ->
             val path = param.args[1] as? String
             if (AdCgiDump.recording && path != null) {
                 // 诊断文件记录原始响应，与日志级别无关。
@@ -168,7 +167,6 @@ object CgiHook : BaseHook("CgiHook") {
                 }
             }
         }
-        return AdapterResult.ok(if (installed) 1 else 0)
     }
 
     private inline fun rewriteData(param: HookCall, path: String, edit: (JSONObject) -> Unit) {

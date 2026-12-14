@@ -7,7 +7,6 @@ import android.view.View
 import android.view.ViewGroup
 import me.kofua.qmhelper.from
 import me.kofua.qmhelper.hookInfo
-import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.ClassLocator
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.host.MethodLocator
@@ -27,7 +26,7 @@ object DebugHook : BaseHook("DebugHook") {
     private const val CLS_MLOG = "com.tencent.qqmusiccommon.util.MLog"
     private const val CLS_HIPPY = "com.tencent.qqmusiccommon.hippy.bridge.WebApiHippyBridge"
 
-    override fun install(host: HostApi): AdapterResult {
+    override fun install(host: HostApi) {
         var installed = 0
 
         installed += if (host.hookBefore(
@@ -74,7 +73,6 @@ object DebugHook : BaseHook("DebugHook") {
         installed += hookMLog(host)
         installed += hookHippy(host)
 
-        return AdapterResult.ok(installed)
     }
 
     /** MLog → logcat。 */

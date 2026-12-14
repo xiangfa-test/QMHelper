@@ -2,7 +2,6 @@ package me.kofua.qmhelper.hook
 
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
-import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.ClassLocator
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.utils.Log
@@ -47,15 +46,14 @@ object WebTrafficHook : BaseHook("WebTrafficHook") {
         ThreadPoolExecutor.DiscardPolicy(),
     ).apply { allowCoreThreadTimeOut(true) }
 
-    override fun install(host: HostApi): AdapterResult {
-        if (!sPrefs.getBoolean(WebTraffic.KEY, false)) return AdapterResult.skipped()
+    override fun install(host: HostApi) {
+        if (!sPrefs.getBoolean(WebTraffic.KEY, false)) return
 
         var installed = 0
         installed += hookLoadUrl(host)
         installed += hookClients(host)
-        if (installed == 0) return AdapterResult.failed("网页抓包锚点全部未命中")
+        if (installed == 0) return failed("网页抓包锚点全部未命中")
         Log.done("网页抓包：已接管 $installed 处")
-        return AdapterResult.ok(installed)
     }
 
     private fun hookLoadUrl(host: HostApi): Int {

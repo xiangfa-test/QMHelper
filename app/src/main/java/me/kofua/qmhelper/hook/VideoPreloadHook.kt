@@ -2,7 +2,6 @@ package me.kofua.qmhelper.hook
 
 import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.hookInfo
-import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.sPrefs
@@ -14,14 +13,14 @@ object VideoPreloadHook : BaseHook("VideoPreloadHook") {
 
     fun isSupported() = hookInfo.featureMethods.containsKey(FeatureMethod.VIDEO_BOOT_TASK)
 
-    override fun install(host: HostApi): AdapterResult {
+    override fun install(host: HostApi) {
         if (!isSupported() || !sPrefs.getBoolean(PREF_SKIP_VIDEO_PRELOAD, false)) {
-            return AdapterResult.skipped()
+            return
         }
 
-        val initializer = host.featureMethod(FeatureMethod.VIDEO_INIT) ?: return AdapterResult.ok(0)
-        val startup = host.featureMethod(FeatureMethod.VIDEO_BOOT_TASK) ?: return AdapterResult.ok(0)
-        if (initializer.returnType != Void.TYPE) return AdapterResult.failed("ThumbPlayer 初始化方法签名不匹配")
+        val initializer = host.featureMethod(FeatureMethod.VIDEO_INIT) ?: return
+        val startup = host.featureMethod(FeatureMethod.VIDEO_BOOT_TASK) ?: return
+        if (initializer.returnType != Void.TYPE) return failed("ThumbPlayer 初始化方法签名不匹配")
 
         val startupClass = startup.declaringClass.name
         val startupMethod = startup.name
@@ -36,6 +35,5 @@ object VideoPreloadHook : BaseHook("VideoPreloadHook") {
                 if (logged.compareAndSet(false, true)) Log.i("视频预加载：已跳过启动任务")
             }
         }
-        return AdapterResult.ok(if (installed) 1 else 0)
     }
 }

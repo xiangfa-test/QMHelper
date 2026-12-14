@@ -126,4 +126,26 @@ class HookResultTest {
         assertTrue(summary.contains("B：METHOD_NOT_FOUND"))
         assertTrue(summary.contains("C：SKIPPED"))
     }
+
+    @Test
+    fun exceptionAfterPartialInstallKeepsCountAndFirstMiss() {
+        val result = HookReporter.run("partial") {
+            HookReporter.noteInstalled()
+            HookReporter.noteMiss(HookStatus.METHOD_NOT_FOUND, "optional")
+            HookReporter.noteException(IllegalStateException("broken"))
+        }
+        assertEquals(HookStatus.EXCEPTION, result.status)
+        assertEquals(1, result.installed)
+        assertEquals("optional", result.misses.single().locator)
+        assertTrue(result.detail.contains("broken"))
+    }
+
+    @Test
+    fun childProcessReportDoesNotReplaceMainSummary() {
+        val main = HookReporter.run("main") { HookReporter.noteInstalled() }
+        HookReporter.remember(listOf(main))
+        val child = HookReporter.run("child") { }
+        assertEquals(HookStatus.SKIPPED, child.status)
+        assertEquals(listOf(main), HookReporter.lastResults)
+    }
 }

@@ -8,7 +8,6 @@ import me.kofua.qmhelper.from
 import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.data.method
 import me.kofua.qmhelper.data.FeatureMethod
-import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.ModuleDiagnostics
@@ -117,7 +116,7 @@ object HomePageHook : BaseHook("HomePageHook") {
     var supportsMinePullEntrance = false
         private set
 
-    override fun install(host: HostApi): AdapterResult {
+    override fun install(host: HostApi) {
         var installed = 0
         installed += hookSearchBarEntrances(host)
         installed += hookDesktopFreeEntry(host)
@@ -135,7 +134,6 @@ object HomePageHook : BaseHook("HomePageHook") {
         installed += hookUserGuide(host)
 
         if (installed > 0) Log.done("首页净化：已接管 $installed 处")
-        return AdapterResult.ok(installed)
     }
 
     private fun hookSearchBarEntrances(host: HostApi): Int {

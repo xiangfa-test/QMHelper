@@ -3,7 +3,6 @@ package me.kofua.qmhelper.hook
 import me.kofua.qmhelper.R
 import me.kofua.qmhelper.from
 import me.kofua.qmhelper.hookInfo
-import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.sPrefs
@@ -22,19 +21,19 @@ object HomeTopTabHook : BaseHook("HomeTopTabHook") {
 
     internal fun options(): List<HomeTopTabOption> = tabs.snapshot()
 
-    override fun install(host: HostApi): AdapterResult {
+    override fun install(host: HostApi) {
         val hidden = sPrefs.getStringSet(PREF_HIDDEN_TABS, null).orEmpty()
         val topTab = hookInfo.homeTopTab
-        val owner = topTab.clazz.from(classLoader) ?: return AdapterResult.failed("首页标签容器未定位")
+        val owner = topTab.clazz.from(classLoader) ?: return failed("首页标签容器未定位")
         val addTab = host.methodOf(owner, topTab.addTab)
-            ?: return AdapterResult.failed("首页标签过滤方法未定位")
+            ?: return failed("首页标签过滤方法未定位")
         val dataClass = addTab.parameterTypes.singleOrNull()
-            ?: return AdapterResult.failed("首页标签配置类型未定位")
+            ?: return failed("首页标签配置类型未定位")
         val tabId = host.methodOf(dataClass, topTab.tabId)
         val nativeId = topTab.nativeId.takeIf { it.name.isNotEmpty() }?.let { host.methodOf(dataClass, it) }
         val title = topTab.title.takeIf { it.name.isNotEmpty() }?.let { host.methodOf(dataClass, it) }
         if (tabId == null && nativeId == null && title == null) {
-            return AdapterResult.failed("首页标签信息未定位")
+            return failed("首页标签信息未定位")
         }
 
         if (!host.hookBefore(addTab) { param ->
@@ -48,9 +47,8 @@ object HomeTopTabHook : BaseHook("HomeTopTabHook") {
                     )
                 }.getOrDefault(false)
                 if (blocked) param.result = false
-            }) return AdapterResult.failed("首页标签 Hook 安装失败")
+            }) return failed("首页标签 Hook 安装失败")
 
         Log.done("首页顶部标签：已接管栏目定位")
-        return AdapterResult.ok(1)
     }
 }

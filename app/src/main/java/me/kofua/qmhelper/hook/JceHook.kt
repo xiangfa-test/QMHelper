@@ -2,7 +2,6 @@ package me.kofua.qmhelper.hook
 
 import me.kofua.qmhelper.from
 import me.kofua.qmhelper.hookInfo
-import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.host.RobustReflection
 import me.kofua.qmhelper.utils.Log
@@ -26,7 +25,7 @@ object JceHook : BaseHook("JceHook") {
     private const val TYPE_LYRIC_FONT =
         "com.tencent.qqmusic.business.playernew.view.playerlyric.model.QueryLyricFontRsp"
 
-    override fun install(host: HostApi): AdapterResult {
+    override fun install(host: HostApi) {
         val converter = hookInfo.jceRespConverter
         val parser = converter.parse
         if (converter.clazz.name.isBlank() || parser.name.isBlank() ||
@@ -38,20 +37,20 @@ object JceHook : BaseHook("JceHook") {
                     "，method=${parser.name.ifBlank { "空" }}" +
                     "，参数=${parser.paramTypes.joinToString(",") { it.ifBlank { "空" } }}）",
             )
-            return AdapterResult.ok(0)
+            return
         }
 
         val owner = converter.clazz.from(classLoader)
         if (owner == null) {
             HookReporter.noteMiss(HookStatus.TARGET_NOT_FOUND, "JCE 响应转换目标不可用")
-            return AdapterResult.ok(0)
+            return
         }
-        val method = host.methodOf(owner, parser) ?: return AdapterResult.ok(0)
+        val method = host.methodOf(owner, parser) ?: return
 
         val hidden = sPrefs.getBoolean("hidden", false)
         val unlockTheme = sPrefs.getBoolean("unlock_theme", false)
         val unlockFont = sPrefs.getBoolean("unlock_font", false)
-        if (!hidden || (!unlockTheme && !unlockFont)) return AdapterResult.skipped()
+        if (!hidden || (!unlockTheme && !unlockFont)) return
         // 排查用：每种响应类型第一次出现时记一条，默认关，避免每次启动刷屏
         val traceTypes = sPrefs.getBoolean("jce_trace_types", false)
         val installed = if (host.hookAfter(method) { param ->
@@ -96,8 +95,7 @@ object JceHook : BaseHook("JceHook") {
             }
         ) 1 else 0
 
-        return if (installed > 0) AdapterResult.ok(installed)
-        else AdapterResult.failed("JCE 响应转换挂载失败")
+        if (installed == 0) failed("JCE 响应转换挂载失败")
     }
 
     /** 把 [holder] 的某个字段读出来、改成 [value]，返回「字段名=旧→新」或失败原因。 */

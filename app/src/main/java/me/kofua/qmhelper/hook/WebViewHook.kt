@@ -8,7 +8,6 @@ import me.kofua.qmhelper.BuildConfig
 import me.kofua.qmhelper.utils.HookEnv
 import me.kofua.qmhelper.qmPackage
 import me.kofua.qmhelper.data.method
-import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.utils.HookCallback
 import me.kofua.qmhelper.utils.Log
@@ -56,7 +55,7 @@ object WebViewHook : BaseHook("WebViewHook") {
         } ?: ""
     }
 
-    override fun install(host: HostApi): AdapterResult {
+    override fun install(host: HostApi) {
         if (BuildConfig.DEBUG) {
             runCatching { WebView.setWebContentsDebuggingEnabled(true) }
         }
@@ -66,7 +65,6 @@ object WebViewHook : BaseHook("WebViewHook") {
         installed += hookX5WebView(host)
 
         if (installed > 0) Log.done("网页解锁：已接管 $installed 个 WebView")
-        return AdapterResult.ok(installed)
     }
 
     /** 系统 WebView。 */

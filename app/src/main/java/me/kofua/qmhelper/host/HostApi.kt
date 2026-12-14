@@ -132,22 +132,3 @@ class HostApi(val classLoader: ClassLoader?) {
         return found
     }
 }
-
-/**
- * 一次功能安装的结果（业务层视角）。
- *
- * @param installed 装上的 hook 数量
- * @param skipped   功能开关没开、主动跳过
- * @param notes     失败点说明（会并进 HookResult.detail）
- */
-data class AdapterResult(
-    val installed: Int,
-    val skipped: Boolean = false,
-    val notes: List<String> = emptyList(),
-) {
-    companion object {
-        fun ok(installed: Int) = AdapterResult(installed)
-        fun skipped() = AdapterResult(0, skipped = true)
-        fun failed(note: String) = AdapterResult(0, notes = listOf(note))
-    }
-}

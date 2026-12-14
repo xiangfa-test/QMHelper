@@ -4,7 +4,6 @@ import android.content.SharedPreferences
 import me.kofua.qmhelper.from
 import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.data.FeatureMethod
-import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.sPrefs
@@ -25,11 +24,11 @@ object VipPromoHook : BaseHook("VipPromoHook") {
         FeatureMethod.LONG_AUDIO_BANNER, FeatureMethod.LONG_AUDIO_DIALOG, FeatureMethod.MINIBAR_SHOW,
     ).any(hookInfo.featureMethods::containsKey)
 
-    override fun install(host: HostApi): AdapterResult {
+    override fun install(host: HostApi) {
         val prefs = sPrefs
         val homeSupported = supportsHomeBanner()
         val hidePlayerReminder = prefs.getBoolean(PREF_HIDE_VIP_REMINDER, true)
-        if (!homeSupported && !hidePlayerReminder) return AdapterResult.skipped()
+        if (!homeSupported && !hidePlayerReminder) return
 
         var installed = 0
         if (homeSupported && host.hookBefore(host.featureMethod(FeatureMethod.HOME_VIP_PLACE)) { param ->
@@ -56,7 +55,7 @@ object VipPromoHook : BaseHook("VipPromoHook") {
             if (hookMinibarPromo(host, prefs)) installed++
         }
         if (hidePlayerReminder && blockPlayerReminder(host)) installed++
-        return if (installed > 0) AdapterResult.ok(installed) else AdapterResult.failed("会员推广锚点未安装")
+        if (installed == 0) failed("会员推广锚点未安装")
     }
 
     private fun logHomeBlock() {

@@ -3,7 +3,6 @@ package me.kofua.qmhelper.hook
 import android.view.View
 import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.hookInfo
-import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.host.MethodLocator
 import me.kofua.qmhelper.host.RobustReflection
@@ -51,12 +50,11 @@ object SplashHook : BaseHook("SplashHook") {
             warmGate(host, FeatureMethod.SPLASH_WARM_ACTIVITY) != null ||
             warmGate(host, FeatureMethod.SPLASH_WARM_OVERLAY) != null
 
-    override fun install(host: HostApi): AdapterResult {
-        if (!sPrefs.getBoolean(KEY, false)) return AdapterResult.skipped()
+    override fun install(host: HostApi) {
+        if (!sPrefs.getBoolean(KEY, false)) return
 
-        val adapter = installAdapter(host)
-        var installed = adapter.installed
-        val notes = adapter.notes.toMutableList()
+        val notes = mutableListOf<String>()
+        var installed = installAdapter(host, notes)
         val gate = coldEligibility(host)
         if (gate != null) {
             val reported = AtomicBoolean(false)
@@ -86,27 +84,33 @@ object SplashHook : BaseHook("SplashHook") {
             if (host.replace(gate) { false }) installed++ else notes += "回前台开屏 Hook 安装失败 $feature"
         }
         if (installed > 0) Log.done("净化开屏：已接管 $installed 处广告入口")
-        return AdapterResult(installed, notes = notes)
+        if (installed == 0) notes.firstOrNull()?.let(::failed)
     }
 
-    private fun installAdapter(host: HostApi): AdapterResult {
+    private fun installAdapter(host: HostApi, notes: MutableList<String>): Int {
+        fun miss(reason: String): Int {
+            notes += reason
+            return 0
+        }
 
-        val select = selectionTarget(host) ?: return AdapterResult.failed("开屏广告选择方法未定位或签名不兼容")
-        val publish = publishTarget(host) ?: return AdapterResult.failed("开屏广告结果发布方法未定位或签名不兼容")
+
+        val select = selectionTarget(host) ?: return miss("开屏广告选择方法未定位或签名不兼容")
+        val publish = publishTarget(host) ?: return miss("开屏广告结果发布方法未定位或签名不兼容")
         val showType = publish.returnType
         val noAd = RobustReflection.staticField(showType, "NO_AD")?.takeIf(showType::isInstance)
-            ?: return AdapterResult.failed("开屏广告无广告类型未定位")
+            ?: return miss("开屏广告无广告类型未定位")
         // 用宿主自己的 Triple，供 postSplashResult 继续执行 handleNoAd 并通知首页。
         val noAdSelection = runCatching {
             select.returnType.getConstructor(Any::class.java, Any::class.java, Any::class.java)
                 .newInstance(noAd, NO_AD_CODE, "已隐藏开屏推广")
-        }.getOrElse { return AdapterResult.failed("无法构造宿主的开屏选择结果：${it.message}") }
+        }.getOrElse { return miss("无法构造宿主的开屏选择结果：${it.message}") }
 
-        if (!host.replace(select) { noAdSelection }) return AdapterResult.failed("开屏广告选择 Hook 安装失败")
+        if (!host.replace(select) { noAdSelection }) return miss("开屏广告选择 Hook 安装失败")
         // 特性开屏可跳过权重选择。让它走同一条无广告分支，发布方法负责收尾。
         if (!host.hookBefore(publish) { it.args[1] = false }) {
-            return AdapterResult(1, notes = listOf("特性开屏 Hook 安装失败"))
+            notes += "特性开屏 Hook 安装失败"
+            return 1
         }
-        return AdapterResult.ok(2)
+        return 2
     }
 }

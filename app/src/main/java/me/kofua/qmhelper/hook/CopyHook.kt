@@ -14,7 +14,6 @@ import android.widget.TextView
 import me.kofua.qmhelper.R
 import me.kofua.qmhelper.from
 import me.kofua.qmhelper.hookInfo
-import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.ClassLocator
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.host.RobustReflection
@@ -67,8 +66,8 @@ object CopyHook : BaseHook("CopyHook") {
         ).filter(String::isNotEmpty).any { it.loadHostClass(classLoader) != null }
     }
 
-    override fun install(host: HostApi): AdapterResult {
-        if (!sPrefs.getBoolean(KEY, false)) return AdapterResult.skipped()
+    override fun install(host: HostApi) {
+        if (!sPrefs.getBoolean(KEY, false)) return
 
         val installed = listOf(
             hookCommentCopy(host),
@@ -81,9 +80,8 @@ object CopyHook : BaseHook("CopyHook") {
                 host, ALBUM_DETAILS, "onCreate", Bundle::class.java, "introduceTextView", "recommendTextView",
             ),
         ).count { it }
-        if (installed == 0) return AdapterResult.failed("长按自由复制未挂载")
+        if (installed == 0) return failed("长按自由复制未挂载")
         Log.done("长按复制：已接管 $installed 处")
-        return AdapterResult.ok(installed)
     }
 
     private fun hookCommentCopy(host: HostApi): Boolean {

@@ -2,7 +2,6 @@ package me.kofua.qmhelper.hook
 
 import android.app.Activity
 import android.os.Bundle
-import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.ClassLocator
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.utils.Log
@@ -24,8 +23,8 @@ object AdPageHook : BaseHook("AdPageHook") {
 
     const val PREF_BLOCK_AD_PAGE = "block_ad_page"
 
-    override fun install(host: HostApi): AdapterResult {
-        if (!sPrefs.getBoolean(PREF_BLOCK_AD_PAGE, true)) return AdapterResult.skipped()
+    override fun install(host: HostApi) {
+        if (!sPrefs.getBoolean(PREF_BLOCK_AD_PAGE, true)) return
 
         var installed = 0
         for ((locator, note) in pages()) {
@@ -34,9 +33,8 @@ object AdPageHook : BaseHook("AdPageHook") {
                 Log.step("广告页拦截：已接管「$note」")
             }
         }
-        if (installed == 0) return AdapterResult.failed("广告页锚点全部未命中")
+        if (installed == 0) return failed("广告页锚点全部未命中")
         Log.done("广告页拦截：已接管 $installed 个页面")
-        return AdapterResult.ok(installed)
     }
 
     private fun blockPage(host: HostApi, anchor: ClassLocator, note: String): Boolean {

@@ -9,7 +9,6 @@ import android.widget.EditText
 import me.kofua.qmhelper.R
 import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.hookInfo
-import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.utils.getObjectFieldOrNull
 import me.kofua.qmhelper.utils.sPrefs
@@ -18,7 +17,7 @@ import java.lang.reflect.Modifier
 import java.util.WeakHashMap
 
 object SearchPageHook : BaseHook("SearchPageHook") {
-    override fun install(host: HostApi): AdapterResult {
+    override fun install(host: HostApi) {
         val prefs = sPrefs
         fun enabled(option: String) = option in prefs.getStringSet("purify_search", null).orEmpty()
 
@@ -33,48 +32,42 @@ object SearchPageHook : BaseHook("SearchPageHook") {
             return true
         }
 
-        var installed = clearSearchInputHint(host) { enabled("blank_hint") }
+        clearSearchInputHint(host) { enabled("blank_hint") }
         val desktopHint by lazy { string(R.string.search_input_default_hint) }
         val searchPageHint by lazy { string(R.string.search_page_default_hint) }
-        if (host.hookBefore(QmLocators.searchAnimatedHint) { param ->
-                val blank = enabled("blank_hint")
-                if (!blank && !enabled("scroll")) return@hookBefore
-                // An empty string can trigger the host's built-in placeholder.
-                // This is display-only; initData below strips the suggested query.
-                param.args[0] = if (blank) "\u200B" else desktopHint
-                param.args[1] = null
-                param.args[2] = false
+        host.hookBefore(QmLocators.searchAnimatedHint) { param ->
+            val blank = enabled("blank_hint")
+            if (!blank && !enabled("scroll")) return@hookBefore
+            // An empty string can trigger the host's built-in placeholder.
+            // This is display-only; initData below strips the suggested query.
+            param.args[0] = if (blank) "\u200B" else desktopHint
+            param.args[1] = null
+            param.args[2] = false
+        }
+        host.hookBefore(QmLocators.searchInitialData) { param ->
+            if (!enabled("scroll") && !enabled("blank_hint")) return@hookBefore
+            val args = param.args[0] as? Bundle ?: return@hookBefore
+            // 防止入口传入的推荐词成为空输入时提交的查询。
+            param.args[0] = Bundle(args).apply {
+                remove("BUNDLE_CURRENT_INPUT_HINTS")
+                remove("BUNDLE_AI_AGENT_SEARCH_HINT")
             }
-        ) installed++
-        if (host.hookBefore(QmLocators.searchInitialData) { param ->
-                if (!enabled("scroll") && !enabled("blank_hint")) return@hookBefore
-                val args = param.args[0] as? Bundle ?: return@hookBefore
-                // 防止入口传入的推荐词成为空输入时提交的查询。
-                param.args[0] = Bundle(args).apply {
-                    remove("BUNDLE_CURRENT_INPUT_HINTS")
-                    remove("BUNDLE_AI_AGENT_SEARCH_HINT")
-                }
-            }
-        ) installed++
-        if (host.hookBefore(host.featureMethod(FeatureMethod.SEARCH_HINT)) { param ->
-                if (enabled("blank_hint")) param.result = SpannableString("")
-                else if (enabled("scroll")) param.result = SpannableString(searchPageHint)
-            }
-        ) installed++
-        if (host.hookBefore(QmLocators.searchShortcuts) { param ->
-                val shortcuts = param.thisObject as? View ?: return@hookBefore
-                if (hideIfEnabled(shortcuts, "shortcuts")) param.result = null
-            }
-        ) installed++
-        if (host.hookBefore(host.featureMethod(FeatureMethod.SEARCH_YUANBAO)) { param ->
-                val entrance = param.thisObject
-                    ?.getObjectFieldOrNull(hookInfo.searchYuanbaoView) as? View
-                    ?: return@hookBefore
-                if (hideIfEnabled(entrance, "yuanbao")) param.result = null
-            }
-        ) installed++
-        if (enabled("yuanbao") && host.replace(host.featureMethod(FeatureMethod.DESKTOP_YUANBAO)) { null }) installed++
-        return AdapterResult.ok(installed)
+        }
+        host.hookBefore(host.featureMethod(FeatureMethod.SEARCH_HINT)) { param ->
+            if (enabled("blank_hint")) param.result = SpannableString("")
+            else if (enabled("scroll")) param.result = SpannableString(searchPageHint)
+        }
+        host.hookBefore(QmLocators.searchShortcuts) { param ->
+            val shortcuts = param.thisObject as? View ?: return@hookBefore
+            if (hideIfEnabled(shortcuts, "shortcuts")) param.result = null
+        }
+        host.hookBefore(host.featureMethod(FeatureMethod.SEARCH_YUANBAO)) { param ->
+            val entrance = param.thisObject
+                ?.getObjectFieldOrNull(hookInfo.searchYuanbaoView) as? View
+                ?: return@hookBefore
+            if (hideIfEnabled(entrance, "yuanbao")) param.result = null
+        }
+        if (enabled("yuanbao")) host.replace(host.featureMethod(FeatureMethod.DESKTOP_YUANBAO)) { null }
     }
 
     internal fun hasSearchInput(host: HostApi): Boolean =

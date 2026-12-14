@@ -2,7 +2,6 @@ package me.kofua.qmhelper.hook
 
 import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.hookInfo
-import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.sPrefs
@@ -16,8 +15,8 @@ object HomeFeedRefreshHook : BaseHook("HomeFeedRefreshHook") {
         FeatureMethod.HOME_AD_REFRESH, FeatureMethod.HOME_RADIO_REFRESH, FeatureMethod.HOME_SEARCH_REFRESH_EVENT,
     ).any(hookInfo.featureMethods::containsKey)
 
-    override fun install(host: HostApi): AdapterResult {
-        if (!isSupported()) return AdapterResult.skipped()
+    override fun install(host: HostApi) {
+        if (!isSupported()) return
 
         val prefs = sPrefs
         val logged = ConcurrentHashMap.newKeySet<String>()
@@ -73,6 +72,6 @@ object HomeFeedRefreshHook : BaseHook("HomeFeedRefreshHook") {
             }
         ) installed++
 
-        return if (installed > 0) AdapterResult.ok(installed) else AdapterResult.failed("首页自动刷新锚点未安装")
+        if (installed == 0) failed("首页自动刷新锚点未安装")
     }
 }

@@ -2,7 +2,6 @@ package me.kofua.qmhelper.hook
 
 import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.hookInfo
-import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.sPrefs
@@ -18,13 +17,13 @@ object PushNotificationHook : BaseHook("PushNotificationHook") {
 
     fun isSupported() = targets.keys.any(hookInfo.featureMethods::containsKey)
 
-    override fun install(host: HostApi): AdapterResult {
-        if (!isSupported()) return AdapterResult.skipped()
+    override fun install(host: HostApi) {
+        if (!isSupported()) return
 
         val prefs = sPrefs
-        val installed = targets.count { (target, label) ->
+        targets.forEach { (target, label) ->
             val method = host.featureMethod(target)
-            if (method?.returnType != Void.TYPE) return@count false
+            if (method?.returnType != Void.TYPE) return@forEach
             host.hookBefore(method) { param ->
                 if (prefs.getBoolean(PREF_BLOCK_PROMOTIONAL_PUSH, false)) {
                     param.result = null
@@ -32,6 +31,5 @@ object PushNotificationHook : BaseHook("PushNotificationHook") {
                 }
             }
         }
-        return AdapterResult.ok(installed)
     }
 }

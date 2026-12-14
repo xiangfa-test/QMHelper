@@ -1,7 +1,6 @@
 package me.kofua.qmhelper.hook
 
 import me.kofua.qmhelper.data.FeatureMethod
-import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.sPrefs
@@ -24,7 +23,7 @@ object MusicPetHook : BaseHook("MusicPetHook") {
 
     private val hiddenLogged = AtomicBoolean(false)
 
-    override fun install(host: HostApi): AdapterResult {
+    override fun install(host: HostApi) {
         val prefs = sPrefs
         val installed = listOf(
             FeatureMethod.PET_ENABLED to false,
@@ -37,7 +36,6 @@ object MusicPetHook : BaseHook("MusicPetHook") {
                 if (hiddenLogged.compareAndSet(false, true)) Log.i("播放页净化：已隐藏音乐宠物")
             }
         }
-        if (installed == 0) return AdapterResult.failed("播放页音乐宠物锚点全部未命中")
-        return AdapterResult.ok(installed)
+        if (installed == 0) return failed("播放页音乐宠物锚点全部未命中")
     }
 }

@@ -2,7 +2,6 @@ package me.kofua.qmhelper.hook
 
 import android.content.Context
 import android.content.SharedPreferences
-import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.currentContext
@@ -24,10 +23,10 @@ object LockScreenHook : BaseHook("LockScreenHook") {
     /** 是否允许写宿主偏好；子进程里关掉，避免整份文件回写覆盖主进程的改动。 */
     private var writePrefs = true
 
-    override fun install(host: HostApi): AdapterResult {
+    override fun install(host: HostApi) {
         if (!sPrefs.getBoolean(KEY_MODULE_SWITCH, true)) {
             Log.step("锁屏图片：模块开关已关闭，不干预")
-            return AdapterResult.skipped()
+            return
         }
         // 先复位再装钩子，否则下面那条读取闸门会短路掉复位时的取值。
         if (writePrefs) resetStoredSwitch()
@@ -53,7 +52,6 @@ object LockScreenHook : BaseHook("LockScreenHook") {
         ) installed++
 
         if (installed > 0) Log.done("锁屏图片：已接管 enableLockScreen")
-        return AdapterResult.ok(installed)
     }
 
     /** 子进程入口：不写 prefs，避免整份文件回写覆盖主进程的改动。 */

@@ -6,7 +6,6 @@ import android.annotation.SuppressLint
 import android.net.http.SslError
 import android.webkit.SslErrorHandler
 import android.webkit.WebView
-import me.kofua.qmhelper.host.AdapterResult
 import me.kofua.qmhelper.host.ClassLocator
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.utils.*
@@ -31,11 +30,10 @@ object SSLHook : BaseHook("SSLHook") {
         "android.webkit.WebViewClient",
     )
 
-    override fun install(host: HostApi): AdapterResult {
+    override fun install(host: HostApi) {
         val resolved = anchors.count { host.clazz(ClassLocator(it, "SSL 放行锚点")) != null }
-        if (resolved == 0) return AdapterResult.failed("SSL 锚点全部缺失")
+        if (resolved == 0) return failed("SSL 锚点全部缺失")
         applyAll()
-        return AdapterResult.ok(resolved)
     }
 
     private fun applyAll() {
