@@ -3,10 +3,17 @@ package me.kofua.qmhelper.setting
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.Application
+import android.os.Bundle
+import android.os.Process
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.provider.Settings
 import android.provider.DocumentsContract
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -26,14 +33,97 @@ internal class SettingsFileActions(
         get() = activityProvider()?.takeUnless { it.isFinishing || it.isDestroyed }
 
     private companion object {
+        private const val CODE_COVER_WRITE = 2337
         private const val CODE_EXPORT = 2333
         private const val CODE_IMPORT = 2334
         private const val CODE_STORAGE = 2335
         private const val CODE_CHOOSE_DECRYPT_DIR = 2336
     }
 
+    private var pendingCovers: CoverReturn? = null
+
+    @Suppress("DEPRECATION")
     fun scanLocalCovers() {
-        val started = CoverSweeper.scanLocalMusic { result ->
+        if (pendingCovers != null) return BannerTips.error("请先完成系统授权")
+        val host = activity ?: return
+        if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) {
+            val declared = runCatching {
+                host.packageManager.getPackageInfo(host.packageName, android.content.pm.PackageManager.GET_PERMISSIONS)
+                    .requestedPermissions?.contains("android.permission.MANAGE_EXTERNAL_STORAGE") == true
+            }.getOrDefault(false)
+            if (declared) {
+                Log.i("补封面：打开 QQ 音乐的所有文件访问权限设置")
+                BannerTips.success("开启后返回自动扫描，也可不开启并按歌曲授权")
+                val pending = CoverReturn(host, null)
+                try {
+                    pending.watch()
+                    host.startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                        Uri.fromParts("package", host.packageName, null)))
+                    return
+                } catch (e: Exception) {
+                    pending.clear()
+                    Log.w("补封面：系统设置不可用，改用媒体授权 ${e.javaClass.simpleName}")
+                }
+            } else Log.i("补封面：宿主未声明所有文件访问权限，改用媒体授权")
+        }
+        scanCovers(null)
+    }
+
+    // The initiating Activity may not be the host's launcher. Listen only for this trip.
+    @androidx.annotation.RequiresApi(30)
+    private inner class CoverReturn(
+        val host: Activity,
+        val files: Map<Uri, File>?,
+    ) : Application.ActivityLifecycleCallbacks {
+        fun watch() {
+            host.registerActivityLifecycleCallbacks(this)
+            pendingCovers = this
+        }
+
+        fun clear() {
+            if (pendingCovers === this) pendingCovers = null
+            host.unregisterActivityLifecycleCallbacks(this)
+        }
+
+        fun finish(result: Int?) {
+            if (pendingCovers !== this) return
+            clear()
+            if (files == null) {
+                Log.i("补封面：从设置返回，所有文件访问=${Environment.isExternalStorageManager()}")
+                scanCovers(null)
+                return
+            }
+            if (result != null && result != Activity.RESULT_OK) {
+                BannerTips.error("已取消，未重试受限歌曲")
+                return
+            }
+            val allowed = if (result == Activity.RESULT_OK) files else files.filterKeys { uri ->
+                runCatching {
+                    host.checkUriPermission(uri, Process.myPid(), Process.myUid(),
+                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION) == PERMISSION_GRANTED
+                }.getOrDefault(false)
+            }
+            Log.i("补封面：授权返回 result=$result，重试 ${allowed.size}/${files.size} 首")
+            if (allowed.isEmpty()) BannerTips.error("未检测到歌曲写入权限，未修改原曲")
+            else scanCovers(allowed)
+        }
+
+        override fun onActivityResumed(activity: Activity) {
+            if (activity === host) handler.postDelayed({ finish(null) }, 350L)
+        }
+        override fun onActivityDestroyed(activity: Activity) {
+            if (activity === host) clear()
+        }
+        override fun onActivityCreated(activity: Activity, state: Bundle?) = Unit
+        override fun onActivityStarted(activity: Activity) = Unit
+        override fun onActivityPaused(activity: Activity) = Unit
+        override fun onActivityStopped(activity: Activity) = Unit
+        override fun onActivitySaveInstanceState(activity: Activity, state: Bundle) = Unit
+    }
+
+    private fun scanCovers(retry: Map<Uri, File>?) {
+        if (pendingCovers != null) return BannerTips.error("请先完成系统授权")
+        val started = CoverSweeper.scanLocalMusic(retry) { result ->
             if (result == null) BannerTips.error(R.string.prefs_scan_local_covers_failed)
             else BannerTips.success(string(
                 R.string.prefs_scan_local_covers_result,
@@ -43,14 +133,47 @@ internal class SettingsFileActions(
                 result.noImage,
                 result.writeFailed,
             ))
+            if (result != null && result.denied > 0) {
+                if (retry == null && result.requests.isNotEmpty()) requestCovers(result.requests)
+                else explainStorageLimit(result.denied)
+            }
         }
         BannerTips.success(
             if (started) R.string.prefs_scan_local_covers_started else R.string.prefs_scan_local_covers_running,
         )
     }
 
+    private fun requestCovers(files: Map<Uri, File>) {
+        val host = activity ?: return
+        if (Build.VERSION.SDK_INT < 30) return
+        host.showMessageDialog(
+            "允许补写封面？",
+            "已找到封面，但需要系统允许 QQ 音乐修改这批 ${files.size} 首歌曲。确认后只重试本批，其他歌曲可稍后重新扫描。",
+            "申请授权", "取消",
+        ) {
+            if (pendingCovers == null && activity === host) {
+                runCatching {
+                    val request = MediaStore.createWriteRequest(host.contentResolver, files.keys)
+                    CoverReturn(host, files).watch()
+                    host.startIntentSenderForResult(request.intentSender, CODE_COVER_WRITE, null, 0, 0, 0)
+                }.onFailure {
+                    pendingCovers?.clear()
+                    Log.w("补封面：无法发起媒体授权 ${it.javaClass.simpleName}")
+                    explainStorageLimit(files.size)
+                }
+            }
+        }
+    }
+
+    private fun explainStorageLimit(count: Int) {
+        BannerTips.error("仍有 $count 首受存储权限限制，未覆盖原曲。可将歌曲复制到 QQ 音乐可写的目录后重试。")
+    }
+
     fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         when (requestCode) {
+            CODE_COVER_WRITE -> if (Build.VERSION.SDK_INT >= 30) {
+                pendingCovers?.takeIf { it.files != null }?.finish(resultCode)
+            }
             CODE_EXPORT, CODE_IMPORT -> {
                 val uri = data?.data
                 if (uri == null || resultCode != Activity.RESULT_OK) return

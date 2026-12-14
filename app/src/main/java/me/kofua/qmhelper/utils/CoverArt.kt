@@ -2,6 +2,7 @@ package me.kofua.qmhelper.utils
 
 import android.database.sqlite.SQLiteDatabase
 import java.io.File
+import java.io.IOException
 import java.io.FileOutputStream
 import java.io.RandomAccessFile
 import java.net.HttpURLConnection
@@ -95,8 +96,11 @@ object CoverArt {
     fun attach(target: File, sourcePath: String, ext: String, strictMatch: Boolean = false): Boolean =
         attachResult(target, sourcePath, ext, strictMatch) == Result.ADDED
 
-    internal fun attachResult(target: File, sourcePath: String, ext: String, strictMatch: Boolean): Result {
-        if (!target.isFile || !target.canWrite()) return Result.NOT_WRITABLE
+    internal fun attachResult(target: File, sourcePath: String, ext: String, strictMatch: Boolean,
+        mediaWritable: Boolean = false,
+        report: (String) -> Unit = { Log.w("封面：写入失败 $it") },
+    ): Result {
+        if (!target.isFile) return Result.CHANGED
         if (target.length() < 10 || (ext != "flac" && ext != "mp3")) return Result.UNSUPPORTED
         if (ext == "flac" && !isFlac(target)) return Result.UNSUPPORTED
         if (ext == "mp3" && !isMp3(target) && head(target, 3)?.let {
@@ -111,13 +115,39 @@ object CoverArt {
             raw?.artist.orEmpty().ifBlank { fromName.artist }, raw?.album.orEmpty())
         val cover = sidecar(target) ?: resolveCover(sourcePath, tags, strictMatch) ?: return Result.NO_IMAGE
         if (target.length() != originalSize || target.lastModified() != originalModified) return Result.CHANGED
+        if (!mediaWritable && !target.canWrite()) {
+            report("原曲不可写")
+            return Result.NOT_WRITABLE
+        }
         return try {
             val written = if (ext == "flac") embedFlac(target, cover.first, cover.second)
                 else embedMp3(target, cover.first, cover.second, tags)
-            if (written && hasCover(target, ext)) Result.ADDED else Result.WRITE_FAILED
+            when {
+                !written -> {
+                    report("标签格式不支持或音频不完整")
+                    Result.UNSUPPORTED
+                }
+                hasCover(target, ext) -> Result.ADDED
+                else -> {
+                    report("写后封面校验失败")
+                    Result.WRITE_FAILED
+                }
+            }
         } catch (e: Exception) {
-            Log.w("封面：写入失败 ${e.javaClass.simpleName}")
-            Result.WRITE_FAILED
+            if (e is SourceChanged) return Result.CHANGED
+            val cause = e.cause ?: e
+            val stage = (e as? WriteFailure)?.stage ?: "读取标签或校验"
+            val code = generateSequence<Throwable>(e) { it.cause }.mapNotNull {
+                when {
+                    it is SecurityException || it is java.nio.file.AccessDeniedException -> "拒绝访问"
+                    it.message?.contains("Operation not permitted", true) == true -> "EPERM"
+                    it.message?.contains("Permission denied", true) == true -> "EACCES"
+                    it.message?.contains("No space left", true) == true -> "ENOSPC"
+                    else -> null
+                }
+            }.firstOrNull().orEmpty()
+            report("$stage ${cause.javaClass.simpleName} $code".trim())
+            if (code in setOf("EPERM", "EACCES", "拒绝访问")) Result.NOT_WRITABLE else Result.WRITE_FAILED
         }
     }
 
@@ -399,7 +429,7 @@ object CoverArt {
             }
         }
 
-        return writeWithCover(file, audioStart) { out ->
+        return writeWithCover(file, audioStart, "flac") { out ->
             out.write("fLaC".toByteArray())
             blocks.forEach { (type, body) ->
                 out.write(type and 0x7F)
@@ -465,7 +495,7 @@ object CoverArt {
         }
         val padding = ByteArray(512)
         val size = frameEnd + textFrames.sumOf { it.size } + apic.size + padding.size
-        return writeWithCover(file, audioStart) { out ->
+        return writeWithCover(file, audioStart, "mp3") { out ->
             out.write(byteArrayOf('I'.code.toByte(), 'D'.code.toByte(), '3'.code.toByte(), version.toByte(), 0, 0))
             out.write(syncSafeBytes(size))
             out.write(frames, 0, frameEnd)
@@ -555,22 +585,57 @@ object CoverArt {
             ((this[offset + 2].toInt() and 0xFF) shl 16) or
             ((this[offset + 3].toInt() and 0xFF) shl 24)
 
-    private fun writeWithCover(target: File, audioStart: Long, writeTags: (FileOutputStream) -> Unit): Boolean {
+    private class SourceChanged : IOException()
+
+    private class WriteFailure(val stage: String, cause: Exception) : IOException(stage, cause)
+
+    private inline fun <T> atStage(stage: String, action: () -> T): T = try {
+        action()
+    } catch (e: WriteFailure) {
+        throw e
+    } catch (e: Exception) {
+        throw WriteFailure(stage, e)
+    }
+
+    private const val AUDIO_TEMP_PREFIX = "qmhelper-cover-work-"
+
+    internal fun isCoverTemp(file: File) = file.name.startsWith(AUDIO_TEMP_PREFIX) &&
+        file.nameWithoutExtension.removePrefix(AUDIO_TEMP_PREFIX).toULongOrNull() != null
+
+    // Some music directories reject non-media entries even when the track is writable.
+    internal fun createCoverTemp(dir: File, ext: String,
+        create: (String, String, File) -> File = File::createTempFile,
+    ): File {
+        require(ext == "flac" || ext == "mp3")
+        return try {
+            create(".qm-cover-", ".tmp", dir)
+        } catch (e: IOException) {
+            create(AUDIO_TEMP_PREFIX, ".$ext", dir)
+        }
+    }
+
+    internal fun writeWithCover(target: File, audioStart: Long, ext: String, writeTags: (FileOutputStream) -> Unit): Boolean {
         val size = target.length()
         val modified = target.lastModified()
         if (audioStart !in 0 until size) return false
-        val temp = File.createTempFile(".qm-cover-", ".tmp", target.parentFile)
+        val temp = atStage("创建同目录临时文件") { createCoverTemp(target.absoluteFile.parentFile!!, ext) }
         try {
-            FileOutputStream(temp).use { out ->
-                writeTags(out)
-                target.inputStream().use { input ->
-                    input.channel.position(audioStart)
-                    if (input.copyTo(out) != size - audioStart) return false
+            atStage("写入临时文件") {
+                FileOutputStream(temp).use { out ->
+                    writeTags(out)
+                    atStage("复制音频") {
+                        target.inputStream().use { input ->
+                            input.channel.position(audioStart)
+                            if (input.copyTo(out) != size - audioStart) throw IOException("short copy")
+                        }
+                    }
+                    atStage("同步临时文件") { out.fd.sync() }
                 }
-                out.fd.sync()
             }
-            if (target.length() != size || target.lastModified() != modified) return false
-            Files.move(temp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            if (target.length() != size || target.lastModified() != modified) throw SourceChanged()
+            atStage("原子替换原曲") {
+                Files.move(temp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            }
             return true
         } finally {
             temp.delete()

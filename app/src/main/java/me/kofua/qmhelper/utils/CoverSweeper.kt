@@ -1,5 +1,8 @@
 package me.kofua.qmhelper.utils
 
+import android.content.ContentUris
+import android.net.Uri
+import android.os.Build
 import android.media.MediaScannerConnection
 import android.os.Environment
 import android.os.SystemClock
@@ -41,17 +44,24 @@ object CoverSweeper {
     private var manualScanRunning = false
 
     data class ScanResult(val added: Int, val alreadyCovered: Int, val skipped: Int,
-        val noImage: Int, val writeFailed: Int)
+        val noImage: Int, val writeFailed: Int, val denied: Int,
+        val requests: Map<Uri, File>)
 
     /** 在同一工作线程执行，避免与自动补封面同时改写同一文件。 */
     @Synchronized
-    fun scanLocalMusic(onComplete: (ScanResult?) -> Unit): Boolean {
+    fun scanLocalMusic(retry: Map<Uri, File>? = null, onComplete: (ScanResult?) -> Unit): Boolean {
         if (manualScanRunning) return false
         manualScanRunning = true
         worker.execute {
             var result: ScanResult? = null
             try {
-                result = sweep("手动扫描", manual = true)
+                result = if (retry == null) sweep("手动扫描", manual = true)
+                else {
+                    val verified = retry.filter { (uri, file) -> mediaUri(file) == uri }
+                    Log.i("补封面：授权后核对媒体记录 ${verified.size}/${retry.size} 首")
+                    if (verified.isEmpty()) return@execute
+                    sweep("授权重试", manual = true, downloads = verified.values.toList(), grants = verified.entries.associate { it.value to it.key })
+                }
             } finally {
                 synchronized(this) { manualScanRunning = false }
                 handler.post { onComplete(result) }
@@ -157,7 +167,7 @@ object CoverSweeper {
         return hooked
     }
 
-    private fun sweep(reason: String, manual: Boolean = false, downloads: List<File>? = null): ScanResult? {
+    private fun sweep(reason: String, manual: Boolean = false, downloads: List<File>? = null, grants: Map<File, Uri> = emptyMap()): ScanResult? {
         if (!manual && !sPrefs.getBoolean(KEY_SWITCH, false)) return null
         try {
             if (!loaded) {
@@ -169,25 +179,60 @@ object CoverSweeper {
             var skipped = 0
             var noImage = 0
             var writeFailed = 0
-            val songs = if (manual) localSongs() else downloads?.asSequence() ?: downloadSongs()
+            val failures = mutableMapOf<String, Int>()
+            val report: (String) -> Unit = { failures[it] = (failures[it] ?: 0) + 1 }
+            var denied = 0
+            var unsupported = 0
+            var changed = 0
+            val requests = linkedMapOf<Uri, File>()
+            val songs = downloads?.asSequence() ?: if (manual) localSongs() else downloadSongs()
             for (file in songs) {
                 if (!manual && !sPrefs.getBoolean(KEY_SWITCH, false)) break
-                when (attach(file, manual)) {
+                when (attach(file, manual, report, grants[file])) {
                     CoverArt.Result.ADDED -> added++
                     CoverArt.Result.COVERED -> alreadyCovered++
                     CoverArt.Result.NO_IMAGE -> { noImage++; skipped++ }
-                    CoverArt.Result.WRITE_FAILED, CoverArt.Result.NOT_WRITABLE -> { writeFailed++; skipped++ }
-                    else -> skipped++
+                    CoverArt.Result.NOT_WRITABLE -> {
+                        denied++
+                        skipped++
+                        if (manual && downloads == null && requests.size < 200 && Build.VERSION.SDK_INT >= 30) {
+                            mediaUri(file)?.let { requests[it] = file }
+                        }
+                    }
+                    CoverArt.Result.WRITE_FAILED -> { writeFailed++; skipped++ }
+                    CoverArt.Result.UNSUPPORTED -> { unsupported++; skipped++ }
+                    CoverArt.Result.CHANGED -> { changed++; skipped++ }
                 }
             }
-            if (manual || added > 0) Log.done("补封面（$reason）：已添加 $added，已有封面 $alreadyCovered，未添加 $skipped")
-            return ScanResult(added, alreadyCovered, skipped, noImage, writeFailed)
+            if (writeFailed + denied > 0 || failures.isNotEmpty()) {
+                val details = failures.entries.joinToString { "${it.key} ×${it.value}" }
+                Log.w("补封面（$reason）：权限受限 $denied，写入失败 $writeFailed，可申请 ${requests.size} $details".trim())
+            }
+            if (manual || added > 0) Log.done("补封面（$reason）：已添加 $added，已有封面 $alreadyCovered，未添加 $skipped，缺图 $noImage，格式不支持 $unsupported，文件变化 $changed")
+            return ScanResult(added, alreadyCovered, skipped, noImage, writeFailed + denied, denied, requests)
         } catch (e: Exception) {
             Log.w("补封面（$reason）异常：${e.message}")
             return null
         } finally {
             if (dirty) saveDone()
         }
+    }
+
+    // Ask for the exact audio row only. Recheck its identity after the system dialog.
+    @Suppress("DEPRECATION")
+    private fun mediaUri(file: File): Uri? {
+        if (Build.VERSION.SDK_INT < 30) return null
+        return runCatching {
+            currentContext.contentResolver.query(
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                arrayOf(MediaStore.Audio.Media._ID, MediaStore.MediaColumns.VOLUME_NAME),
+                "${MediaStore.MediaColumns.DATA} = ?", arrayOf(file.absolutePath), null,
+            )?.use { cursor ->
+                if (cursor.count != 1 || !cursor.moveToFirst()) return@use null
+                val collection = MediaStore.Audio.Media.getContentUri(cursor.getString(1))
+                ContentUris.withAppendedId(collection, cursor.getLong(0))
+            }
+        }.getOrNull()
     }
 
     private fun downloadSongs(): Sequence<File> = Decryptor.songDirs().asSequence()
@@ -219,13 +264,18 @@ object CoverSweeper {
     }.filterNot { Files.isSymbolicLink(it.toPath()) }
         .distinctBy { runCatching { it.canonicalPath }.getOrDefault(it.absolutePath) }
 
-    private fun attach(file: File, manual: Boolean): CoverArt.Result {
+    private fun attach(file: File, manual: Boolean, report: (String) -> Unit, grant: Uri?): CoverArt.Result {
         val ext = extOf(file) ?: return CoverArt.Result.UNSUPPORTED
         if (!file.isFile || Files.isSymbolicLink(file.toPath())) return CoverArt.Result.UNSUPPORTED
         val fingerprint = fingerprint(file)
         if (!manual && fingerprint in done) return CoverArt.Result.COVERED
         if (System.currentTimeMillis() - file.lastModified() < SETTLE_MS) return CoverArt.Result.CHANGED
-        val result = CoverArt.attachResult(file, file.absolutePath, ext, strictMatch = true)
+        // Probe the granted URI without truncating. Still commit via a same-directory atomic move.
+        val granted = grant != null && runCatching {
+            currentContext.contentResolver.openFileDescriptor(grant, "rw")?.use { true } == true
+        }.getOrDefault(false)
+        val result = CoverArt.attachResult(file, file.absolutePath, ext, strictMatch = true,
+            mediaWritable = granted, report = report)
         if (result == CoverArt.Result.ADDED || result == CoverArt.Result.COVERED) remember(fingerprint(file))
         if (result == CoverArt.Result.ADDED) {
             runCatching { MediaScannerConnection.scanFile(currentContext, arrayOf(file.absolutePath), null, null) }
@@ -238,6 +288,7 @@ object CoverSweeper {
     private fun fingerprint(file: File) = "${file.absolutePath}|${file.length()}|${file.lastModified()}"
 
     private fun extOf(file: File): String? {
+        if (CoverArt.isCoverTemp(file)) return null
         val ext = file.name.substringAfterLast('.', "").lowercase()
         return ext.takeIf { it in supportedExts }
     }

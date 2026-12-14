@@ -58,6 +58,59 @@ class CoverArtTest {
         }
     }
 
+    @Test fun mediaOnlyDirectoryFallsBackToMatchingAudioSuffix() {
+        for (ext in listOf("mp3", "flac")) {
+            val temp = CoverArt.createCoverTemp(folder.root, ext) { prefix, suffix, dir ->
+                if (suffix == ".tmp") throw java.io.IOException("Operation not permitted")
+                java.io.File.createTempFile(prefix, suffix, dir)
+            }
+            assertTrue(temp.parentFile == folder.root && temp.extension == ext)
+            assertTrue(CoverArt.isCoverTemp(temp))
+        }
+    }
+
+    @Test fun writeFailureKeepsOriginalAndRemovesTemporaryFile() {
+        val track = folder.newFile("original.mp3").apply { writeText("original audio") }
+        val error = runCatching {
+            CoverArt.writeWithCover(track, 0, "mp3") {
+                it.write(42)
+                throw java.io.IOException("Operation not permitted")
+            }
+        }.exceptionOrNull()
+        org.junit.Assert.assertEquals("写入临时文件", error?.message)
+        org.junit.Assert.assertEquals("original audio", track.readText())
+        org.junit.Assert.assertEquals(track, folder.root.listFiles()!!.single())
+    }
+
+    @Test fun existingCoverDoesNotNeedWriteAccess() {
+        val file = folder.newFile("covered.flac")
+        file.writeBytes("fLaC".toByteArray() + byteArrayOf(0x86.toByte(), 0, 0, 2, 42, 43))
+        val readOnly = object : java.io.File(file.path) {
+            override fun canWrite() = false
+        }
+        org.junit.Assert.assertEquals(CoverArt.Result.COVERED,
+            CoverArt.attachResult(readOnly, file.path, "flac", true))
+    }
+
+    @Test fun deniedTrackWithImageIsReportedWithoutChangingAudio() {
+        val file = folder.newFile("denied.mp3")
+        val original = "ID3".toByteArray() + byteArrayOf(3, 0, 0) + syncSafe(0) + ByteArray(1024)
+        file.writeBytes(original)
+        folder.newFile("denied.png").writeBytes(java.util.Base64.getDecoder().decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j6uoAAAAASUVORK5CYII="))
+        val readOnly = object : java.io.File(file.path) {
+            override fun canWrite() = false
+        }
+        val reports = mutableListOf<String>()
+        org.junit.Assert.assertEquals(CoverArt.Result.NOT_WRITABLE,
+            CoverArt.attachResult(readOnly, file.path, "mp3", true) { reports.add(it) })
+        org.junit.Assert.assertEquals(listOf("原曲不可写"), reports)
+        org.junit.Assert.assertArrayEquals(original, file.readBytes())
+        org.junit.Assert.assertEquals(CoverArt.Result.ADDED,
+            CoverArt.attachResult(readOnly, file.path, "mp3", true, mediaWritable = true))
+        assertTrue(CoverArt.hasCover(file, "mp3"))
+    }
+
     private fun mp3(version: Int, body: ByteArray) = folder.newFile().apply {
         writeBytes("ID3".toByteArray() + byteArrayOf(version.toByte(), 0, 0) + syncSafe(body.size) + body)
     }
