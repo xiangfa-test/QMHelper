@@ -15,7 +15,17 @@ object FeatureAvailability {
     fun resultOf(feature: String): HookResult? =
         HookReporter.lastResults.firstOrNull { it.feature == feature }
 
-    /** 本机是否已确认可用。没有记录时为 true（未确认 ≠ 已失效）。 */
+    /** 仅用于一个安装结果对应一个开关的功能。没有完整安装记录时保留宿主条件检查。 */
+    internal fun supports(feature: String, probe: () -> Boolean): Boolean {
+        val result = resultOf(feature) ?: return probe()
+        return when (result.status) {
+            HookStatus.SKIPPED -> probe()
+            HookStatus.SUCCESS -> result.misses.isEmpty() || probe()
+            else -> false
+        }
+    }
+
+    /** 未安装或主动跳过时不禁用入口。 */
     fun isHealthy(feature: String): Boolean {
         val result = resultOf(feature) ?: return true
         return result.ok

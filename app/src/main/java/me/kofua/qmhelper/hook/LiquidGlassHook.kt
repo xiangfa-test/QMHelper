@@ -7,9 +7,7 @@ import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.host.HostApi
 import io.github.liuran001.mmliquidglass.MusicNavigation
 import me.kofua.qmhelper.utils.GlassSelectionColorPreference
-import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.ModuleDiagnostics
-import me.kofua.qmhelper.utils.StartupDiagnostics
 import me.kofua.qmhelper.utils.sPrefs
 
 object LiquidGlassHook : BaseHook("LiquidGlassHook") {
@@ -36,7 +34,7 @@ object LiquidGlassHook : BaseHook("LiquidGlassHook") {
             return
         }
         updateSelectionContentColor(sPrefs.getString(GlassSelectionColorPreference.KEY, "").orEmpty())
-        return installNavigationHook(host)
+        installNavigationHook(host)
     }
 
     @RequiresApi(Build.VERSION_CODES.S)
@@ -50,25 +48,7 @@ object LiquidGlassHook : BaseHook("LiquidGlassHook") {
             it.name == "setSelectedItem" && it.returnType == Void.TYPE &&
                 it.parameterTypes.contentEquals(arrayOf(Int::class.javaPrimitiveType))
         }
-        var measuredInitialLayout = false
-        val onRefresh: me.kofua.qmhelper.utils.HookCallback = callback@{ call ->
-            val bar = call.thisObject as? ViewGroup ?: return@callback
-            // The host updates labels and icons first. Selection and drawing stay on the UI thread.
-            bar.post {
-                runCatching {
-                    if (StartupDiagnostics.isRecording && !measuredInitialLayout
-                        && bar.isAttachedToWindow && bar.width > 0
-                    ) {
-                        measuredInitialLayout = true
-                        StartupDiagnostics.measure("布局", "液态玻璃底栏首次绑定", logcat = true) {
-                            MusicNavigation.refresh(bar)
-                        }
-                    } else {
-                        MusicNavigation.refresh(bar)
-                    }
-                }.onFailure { Log.w("液态玻璃：底部导航初始化失败 ${it.message}") }
-            }
-        }
+        val onRefresh = navigationRefreshCallback()
         if (!host.hookAfter(refresh, onRefresh)) return failed("底部导航 Hook 安装失败")
         val tracksSelection = setter != null && host.hookAfter(setter, onRefresh)
         if (ModuleDiagnostics.isRecording()) {

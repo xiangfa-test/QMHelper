@@ -27,64 +27,57 @@ object DebugHook : BaseHook("DebugHook") {
     private const val CLS_HIPPY = "com.tencent.qqmusiccommon.hippy.bridge.WebApiHippyBridge"
 
     override fun install(host: HostApi) {
-        var installed = 0
-
-        installed += if (host.hookBefore(
+        host.hookBefore(
             MethodLocator("android.view.View", "setOnLongClickListener", listOf("android.view.View\$OnLongClickListener")),
         ) { param ->
-                val listener = param.args.getOrNull(0) as? View.OnLongClickListener ?: return@hookBefore
-                param.args[0] = View.OnLongClickListener { view ->
-                    Log.d("kofua, onLongClicked, view: $view, listener: ${listener.javaClass.name}")
-                    listener.onLongClick(view)
-                }
+            val listener = param.args.getOrNull(0) as? View.OnLongClickListener ?: return@hookBefore
+            param.args[0] = View.OnLongClickListener { view ->
+                Log.d("kofua, onLongClicked, view: $view, listener: ${listener.javaClass.name}")
+                listener.onLongClick(view)
             }
-        ) 1 else 0
+        }
 
-        installed += if (host.hookBefore(
+        host.hookBefore(
             MethodLocator("android.view.View", "setOnClickListener", listOf("android.view.View\$OnClickListener")),
         ) { param ->
-                val listener = param.args.getOrNull(0) as? View.OnClickListener ?: return@hookBefore
-                param.args[0] = View.OnClickListener { view ->
-                    Log.d("kofua, onClicked, view: $view, listener: ${listener.javaClass.name}")
-                    listener.onClick(view)
-                }
+            val listener = param.args.getOrNull(0) as? View.OnClickListener ?: return@hookBefore
+            param.args[0] = View.OnClickListener { view ->
+                Log.d("kofua, onClicked, view: $view, listener: ${listener.javaClass.name}")
+                listener.onClick(view)
             }
-        ) 1 else 0
+        }
 
-        installed += if (host.hookBefore(
+        host.hookBefore(
             MethodLocator("android.app.Activity", "onCreate", listOf("android.os.Bundle")),
         ) { param -> Log.d("kofua, creating activity: ${param.thisObject}") }
-        ) 1 else 0
 
         val baseFragment = hookInfo.baseFragment.clazz.from(classLoader)
         baseFragment?.let { owner ->
-            installed += if (host.hookAfter(
+            host.hookAfter(
                 MethodLocator(
                     owner.name,
                     "onCreateView",
                     listOf("android.view.LayoutInflater", "android.view.ViewGroup", "android.os.Bundle"),
                 ),
             ) { param ->
-                    Log.d("kofua, creating fragment: ${param.thisObject}, view: ${param.result}")
-                }
-            ) 1 else 0
+                Log.d("kofua, creating fragment: ${param.thisObject}, view: ${param.result}")
+            }
         }
 
-        installed += hookMLog(host)
-        installed += hookHippy(host)
-
+        hookMLog(host)
+        hookHippy(host)
     }
 
     /** MLog → logcat。 */
-    private fun hookMLog(host: HostApi): Int {
-        val owner = host.clazz(ClassLocator(CLS_MLOG, "宿主日志入口")) ?: return 0
+    private fun hookMLog(host: HostApi) {
+        val owner = host.clazz(ClassLocator(CLS_MLOG, "宿主日志入口")) ?: return
         val methods = owner.declaredMethods.filter { m ->
             java.lang.reflect.Modifier.isPublic(m.modifiers) && java.lang.reflect.Modifier.isStatic(m.modifiers) &&
                 m.returnType == Void.TYPE && m.parameterTypes.let {
                     it.size >= 2 && it[0] == String::class.java && it[1] == String::class.java
                 }
         }
-        return methods.count { m ->
+        methods.forEach { m ->
             host.hookBefore(m) { param -> forward(param.executable.name, param.args) }
         }
     }
@@ -103,13 +96,12 @@ object DebugHook : BaseHook("DebugHook") {
     }
 
     /** Hippy 桥调用。 */
-    private fun hookHippy(host: HostApi): Int {
-        val owner = host.clazz(ClassLocator(CLS_HIPPY, "Hippy 桥")) ?: return 0
-        val invoke = owner.declaredMethods.firstOrNull { it.name == "invoke" } ?: return 0
-        return if (host.hookAfter(invoke) { param ->
-                val datas = param.args.getOrNull(0)?.getObjectField("mDatas") as? Map<*, *>
-                Log.d("kofua, invoke, hippyMapJson: ${JSONObject(datas ?: emptyMap<String, Any>())}")
-            }
-        ) 1 else 0
+    private fun hookHippy(host: HostApi) {
+        val owner = host.clazz(ClassLocator(CLS_HIPPY, "Hippy 桥")) ?: return
+        val invoke = owner.declaredMethods.firstOrNull { it.name == "invoke" } ?: return
+        host.hookAfter(invoke) { param ->
+            val datas = param.args.getOrNull(0)?.getObjectField("mDatas") as? Map<*, *>
+            Log.d("kofua, invoke, hippyMapJson: ${JSONObject(datas ?: emptyMap<String, Any>())}")
+        }
     }
 }

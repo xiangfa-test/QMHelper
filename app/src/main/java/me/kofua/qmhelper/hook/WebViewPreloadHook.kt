@@ -22,7 +22,7 @@ object WebViewPreloadHook : BaseHook("WebViewPreloadHook") {
         if (preload.returnType != Void.TYPE) return failed("WebView 预建方法签名不匹配")
 
         val logged = AtomicBoolean(false)
-        val installed = host.hookBefore(preload) { param ->
+        host.hookBefore(preload) { param ->
             param.result = null
             if (logged.compareAndSet(false, true)) Log.i("网页预建：已跳过备用 WebView 创建")
         }

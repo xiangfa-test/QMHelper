@@ -97,4 +97,22 @@ class FeatureAvailabilityTest {
         val onlyNote = FeatureAvailability.appendNote(null, "BrokenFeature")
         assertTrue(onlyNote!!.contains("METHOD_NOT_FOUND"))
     }
+
+    @Test
+    fun probeOnlyWhenInstallationIsInconclusive() {
+        assertFalse(FeatureAvailability.supports("unknown") { false })
+        remember("off", HookStatus.SKIPPED)
+        assertTrue(FeatureAvailability.supports("off") { true })
+        assertFalse(FeatureAvailability.supports("off") { false })
+        remember("ok", HookStatus.SUCCESS)
+        assertTrue(FeatureAvailability.supports("ok") { error("unexpected lookup") })
+        remember("broken", HookStatus.EXCEPTION)
+        assertFalse(FeatureAvailability.supports("broken") { error("unexpected lookup") })
+        val partial = HookReporter.run("partial") {
+            HookReporter.noteInstalled()
+            HookReporter.noteMiss(HookStatus.METHOD_NOT_FOUND, "alternative")
+        }
+        HookReporter.remember(listOf(partial))
+        assertFalse(FeatureAvailability.supports("partial") { false })
+    }
 }

@@ -93,7 +93,6 @@ object SplashHook : BaseHook("SplashHook") {
             return 0
         }
 
-
         val select = selectionTarget(host) ?: return miss("开屏广告选择方法未定位或签名不兼容")
         val publish = publishTarget(host) ?: return miss("开屏广告结果发布方法未定位或签名不兼容")
         val showType = publish.returnType

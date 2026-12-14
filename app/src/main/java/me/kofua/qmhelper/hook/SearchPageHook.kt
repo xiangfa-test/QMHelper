@@ -77,9 +77,9 @@ object SearchPageHook : BaseHook("SearchPageHook") {
         EditText::class.java.isAssignableFrom(it.type) && !Modifier.isStatic(it.modifiers)
     }
 
-    private fun clearSearchInputHint(host: HostApi, enabled: () -> Boolean): Int {
-        val initView = host.method(QmLocators.searchInitView) ?: return 0
-        val inputField = searchInputField(initView.declaringClass)?.apply { isAccessible = true } ?: return 0
+    private fun clearSearchInputHint(host: HostApi, enabled: () -> Boolean) {
+        val initView = host.method(QmLocators.searchInitView) ?: return
+        val inputField = searchInputField(initView.declaringClass)?.apply { isAccessible = true } ?: return
         val boundInputs = WeakHashMap<EditText, Unit>()
 
         fun clearHint(input: EditText) {
@@ -100,10 +100,9 @@ object SearchPageHook : BaseHook("SearchPageHook") {
                 })
             }
         }
-        if (!initHook) return 0
-        val skinHook = host.hookAfter(QmLocators.searchFitSkin) { call ->
+        if (!initHook) return
+        host.hookAfter(QmLocators.searchFitSkin) { call ->
             (inputField.get(call.thisObject) as? EditText)?.let(::clearHint)
         }
-        return if (skinHook) 2 else 1
     }
 }

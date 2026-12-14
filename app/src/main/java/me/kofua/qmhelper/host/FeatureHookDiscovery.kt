@@ -13,13 +13,14 @@ import org.luckypray.dexkit.result.FieldUsingType
 import org.luckypray.dexkit.result.MethodData
 import java.lang.reflect.Modifier
 
+internal const val QQ = "com.tencent.qqmusic."
+internal const val SONG = "com.tencent.qqmusicplayerprocess.songinfo.SongInfo"
+internal const val VIEW = "android.view.View"
+internal const val STRING = "java.lang.String"
+
 /** Obfuscated host methods identified through strings, signatures, and call relationships. */
-internal class FeatureHookDiscovery(private val dex: DexHelper) {
+internal class FeatureHookDiscovery(internal val dex: DexHelper) {
     private companion object {
-        const val QQ = "com.tencent.qqmusic."
-        const val SONG = "com.tencent.qqmusicplayerprocess.songinfo.SongInfo"
-        const val VIEW = "android.view.View"
-        const val STRING = "java.lang.String"
         const val ARRAY_LIST = "java.util.ArrayList"
         const val LIST = "java.util.List"
         const val CELL_ADAPTER = QQ + "modular.module.musichall.views.CellRecyclerViewAdapter"
@@ -71,9 +72,6 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
         const val PUSH_CAR = "null cannot be cast to non-null type android.app.NotificationManager"
         const val VIDEO = "setProxyMaxStorageSizeMB size ="
         const val WEBVIEW = "[preloadWebView] wait tbs preload finish"
-        const val EARNING = "show EARNING_MODE entrance,type ="
-        const val SHARE_GUIDE = "showShareGuide: isHit = "
-        const val SKIN_UPDATE = "updateTopRecordStyleDefinedSettingButtonVisible true"
         const val CARD_LIST_MARKER = "CardList(["
         const val SPLASH_SELECT_LOG = "handleSplashWeightSort 最终结果"
         const val SPLASH_PUBLISH_LOG = "postSplashResult ad_fetch"
@@ -85,11 +83,7 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
         const val AUDIO_COUNT = "[getMaxPreloadNextSongCount] isWifi="
         const val AUDIO_NEXT = "preloadNextNextSong songName ="
         const val TAB_MODEL = "TabSettingItem(content="
-        const val VIDEO_SWIPE = "[isCanSlideToVideoPage]"
-        const val LIGHT_EFFECT_KEY = "KEY_GLOBAL_LIGHT_EFFECT_SWITCH"
         const val DOWNLOAD_SONG = "[getDownloadSongName] songInfo is null"
-        const val LIVE_DATA = "androidx.lifecycle.LiveData"
-        const val MUTABLE_LIVE_DATA = "androidx.lifecycle.MutableLiveData"
     }
 
     private val anchors by lazy {
@@ -159,14 +153,14 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
         locateHookGroup("搜索") { info.resolveSearch() }
         locateHookGroup("首页刷新") { info.resolveHomeRefresh() }
         locateHookGroup("通知与预加载") { info.resolveNotificationsAndPreload() }
-        locateHookGroup("播放页") { info.resolvePlayer() }
+        locateHookGroup("播放页") { resolvePlayer(info) }
         locateHookGroup("运势牌") { info.resolveFortune() }
         locateHookGroup("红点") { info.resolveBadges() }
         locateHookGroup("开屏") { info.resolveSplash() }
         locateHookGroup("歌曲预取") { info.resolveAudio() }
         locateHookGroup("首页标签") { info.resolveHomeTabs() }
-        locateHookGroup("播放页上滑") { info.resolveVideoSwipe() }
-        locateHookGroup("律动光效") { info.resolveLightEffect() }
+        locateHookGroup("播放页上滑") { resolveVideoSwipe(info) }
+        locateHookGroup("律动光效") { resolveLightEffect(info) }
         locateHookGroup("下载文件名") { info.resolveDownloadFilename() }
         Log.i("DexKit 功能定位：${info.featureMethods.size} 个方法已确认")
         if (Log.level >= Log.LEVEL_FULL) {
@@ -466,38 +460,6 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
         })
     }
 
-    private fun HookInfo.resolvePlayer() {
-        record(PLAYER_SHARE_GUIDE, anchor(SHARE_GUIDE) {
-            belongsTo("business.playernew.view.") && signature("void", "int")
-        })
-        record(PLAYER_EARNING, anchor(EARNING) { signature("boolean", "int") })
-        val update = anchor(SKIN_UPDATE) {
-            belongsTo("business.playernew.view.") && (signature("void") || signature("void", "boolean"))
-        }
-        if (update != null) {
-            val bind = update.declaredClass?.methods?.unique { signature("void") && "onBind" in usingStrings }
-            val shared = bind?.invokes.orEmpty().mapTo(mutableSetOf()) { it.descriptor }
-            val view = update.invokes.unique {
-                declaredClassName == update.declaredClassName && signature(VIEW) && descriptor in shared
-            }
-            if (view != null) {
-                record(PLAYER_SKIN_VIEW, view)
-                record(PLAYER_SKIN_GUIDE, update.invokes.unique {
-                    declaredClassName == update.declaredClassName && signature(QQ + "pag.QQMusicPAGView") &&
-                        descriptor in shared
-                })
-                record(PLAYER_SKIN_UPDATE, update)
-                record(PLAYER_SKIN_BIND, bind)
-            }
-        }
-
-        val label = dex.classData(QQ + "business.currentlisten.model.SongLabel")
-        val canShow = label?.methods?.unique { name == "getShow" && signature("int") }
-        record(CURRENT_LISTEN, canShow?.callers?.unique {
-            signature("boolean", SONG) && belongsTo("business.currentlisten.")
-        })
-    }
-
     private fun HookInfo.resolveFortune() {
         val cardList = anchor(CARD_LIST_MARKER) {
             signature(STRING) && belongsTo("modular.module.musichall.beans.")
@@ -642,61 +604,6 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
         getter(3)?.let { homeTopTab.nativeId = dataMethod(it) }
     }
 
-    private fun HookInfo.resolveVideoSwipe() {
-        val refresh = anchor(VIDEO_SWIPE) {
-            belongsTo("business.playernew.view.musicvideomode.") &&
-                signature("void") && invokes.any { it.name == "setScrollable" && it.signature("void", "boolean") }
-        } ?: return
-        val reader = refresh.invokes.unique {
-            belongsTo("business.playernew.viewmodel.") && signature(LIVE_DATA)
-        } ?: return
-        val implementations = dex.implementations(reader.declaredClassName, QQ + "business.playernew.viewmodel")
-        val publisher = implementations.asSequence().flatMap { model ->
-            val read = model.methods.unique { name == reader.name && signature(LIVE_DATA) }
-                ?: return@flatMap emptySequence()
-            val exposed = read.usingFields.map { it.field }.distinctBy { it.descriptor }.singleOrNull {
-                it.declaredClassName == model.name && it.typeName == LIVE_DATA
-            } ?: return@flatMap emptySequence()
-            // The constructor stores the same MutableLiveData in two adjacent fields.
-            val sources = model.methods.asSequence().filter { it.isConstructor }.flatMap { ctor ->
-                ctor.usingFields.asSequence().filter { it.usingType == FieldUsingType.Write }
-                    .map { it.field }.zipWithNext().filter { (source, publicView) ->
-                        source.declaredClassName == model.name && source.typeName == MUTABLE_LIVE_DATA &&
-                            publicView.descriptor == exposed.descriptor
-                    }.map { it.first.descriptor }
-            }.distinct().toSet()
-            model.methods.asSequence().filter { update ->
-                update.signature("void", "boolean") &&
-                    update.usingFields.any { it.field.descriptor in sources } &&
-                    update.invokes.any {
-                        it.declaredClassName == MUTABLE_LIVE_DATA && it.name == "postValue"
-                    }
-            }
-        }.distinctBy { it.descriptor }.singleOrNull()
-        record(VIDEO_SWIPE_UPDATE, publisher)
-    }
-
-    private fun HookInfo.resolveLightEffect() {
-        val readEffect = anchor(LIGHT_EFFECT_KEY) { belongsTo("business.playernew.fxeffect.") && signature("boolean") }
-            ?: return
-        val writeEffect = anchor(LIGHT_EFFECT_KEY) {
-            declaredClassName == readEffect.declaredClassName && signature("void", "boolean")
-        } ?: return
-        val read = readEffect.invokes.unique {
-            belongsTo("sharedfileaccessor.") && signature("boolean", STRING, "boolean")
-        } ?: return
-        val write = writeEffect.invokes.unique {
-            declaredClassName == read.declaredClassName && signature("void", STRING, "boolean")
-        } ?: return
-        val store = readEffect.invokes.unique {
-            declaredClassName == read.declaredClassName && signature(read.declaredClassName) &&
-                writeEffect.invokes.any { candidate -> candidate.descriptor == descriptor }
-        } ?: return
-        record(LIGHT_EFFECT_STORE, store)
-        record(LIGHT_EFFECT_READ, read)
-        record(LIGHT_EFFECT_WRITE, write)
-    }
-
     private fun HookInfo.resolveDownloadFilename() {
         val download = anchor(DOWNLOAD_SONG) {
             declaredClassName.startsWith("com.tencent.qqmusiccommon.storage.") && signature(STRING, SONG, STRING)
@@ -714,18 +621,18 @@ internal class FeatureHookDiscovery(private val dex: DexHelper) {
         paramTypes = target.paramTypeNames.toTypedArray()
     }
 
-    private fun anchor(text: String, predicate: MethodData.() -> Boolean) =
+    internal fun anchor(text: String, predicate: MethodData.() -> Boolean) =
         anchors[text]?.unique(predicate)
 
-    private fun Iterable<MethodData>.unique(predicate: MethodData.() -> Boolean) =
+    internal fun Iterable<MethodData>.unique(predicate: MethodData.() -> Boolean) =
         filter(predicate).distinctBy { it.descriptor }.singleOrNull()
 
-    private fun MethodData.signature(result: String, vararg params: String) =
+    internal fun MethodData.signature(result: String, vararg params: String) =
         returnTypeName == result && paramTypeNames == params.asList()
 
-    private fun MethodData.belongsTo(packagePrefix: String) = declaredClassName.startsWith(QQ + packagePrefix)
+    internal fun MethodData.belongsTo(packagePrefix: String) = declaredClassName.startsWith(QQ + packagePrefix)
 
-    private fun HookInfo.record(target: FeatureMethod, match: MethodData?) {
+    internal fun HookInfo.record(target: FeatureMethod, match: MethodData?) {
         if (match == null) return
         featureMethods[target] = LocatedHostMethod(match.declaredClassName, match.name, match.paramTypeNames)
     }

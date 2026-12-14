@@ -46,7 +46,8 @@ internal object SettingCompatibility {
         HomePageHook.PREF_MINE_CALENDAR -> HomePageHook.supportsMineCalendar()
         HomePageHook.PREF_MINE_SKIN -> HomePageHook.supportsMineSkin()
         HomePageHook.PREF_DESKTOP_FREE_ENTRY -> HomePageHook.supportsDesktopFreeEntry(host)
-        LiquidGlassHook.PREF_ENABLED -> LiquidGlassHook.isSupported(host) && reported(LiquidGlassHook)
+        LiquidGlassHook.PREF_ENABLED ->
+            FeatureAvailability.supports(LiquidGlassHook.feature) { LiquidGlassHook.isSupported(host) }
         "hide_mine_profile_vip", "hide_mine_profile_cash", "hide_mine_profile_coin",
         "hide_mine_profile_streak", "hide_mine_card_art" -> MineProfileCard.supports(key)
         "block_live", "remove_mine_kol", "hide_song_list_guide", "block_comment_banners",
@@ -69,8 +70,10 @@ internal object SettingCompatibility {
                 (any(HOME_RADIO_REFRESH) && hookInfo.homeRadioRefreshPending.isNotEmpty()) ||
                 all(HOME_SEARCH_REFRESH_EVENT, HOME_REFRESH_MESSAGE_TYPE)
             )
-        VideoPreloadHook.PREF_SKIP_VIDEO_PRELOAD -> all(VIDEO_INIT, VIDEO_BOOT_TASK) && reported(VideoPreloadHook)
-        WebViewPreloadHook.PREF_SKIP_WEBVIEW_PRELOAD -> any(WEBVIEW_POOL) && reported(WebViewPreloadHook)
+        VideoPreloadHook.PREF_SKIP_VIDEO_PRELOAD ->
+            FeatureAvailability.supports(VideoPreloadHook.feature) { all(VIDEO_INIT, VIDEO_BOOT_TASK) }
+        WebViewPreloadHook.PREF_SKIP_WEBVIEW_PRELOAD ->
+            FeatureAvailability.supports(WebViewPreloadHook.feature) { any(WEBVIEW_POOL) }
         AudioPreloadHook.PREF_LIMIT_AUDIO_PRELOAD -> all(AUDIO_MAX_PRELOAD, AUDIO_NEXT_NEXT) ||
             (HostProfile.hostVersionCode == QmLocators.AUDIO_PRELOAD_HOST_VERSION &&
                 host.method(QmLocators.nextSongPreloadCount) != null &&
@@ -100,9 +103,11 @@ internal object SettingCompatibility {
         else -> true
     }
 
-    fun homeTabs() = hookInfo.homeTopTab.run {
-        has(addTab) && listOf(tabId, nativeId, title).any { it.name.isNotEmpty() }
-    } && reported(HomeTopTabHook)
+    fun homeTabs() = FeatureAvailability.supports(HomeTopTabHook.feature) {
+        hookInfo.homeTopTab.run {
+            has(addTab) && listOf(tabId, nativeId, title).any { it.name.isNotEmpty() }
+        }
+    }
 
     fun search(value: String) = when (value) {
         "scroll" -> cgi() || any(SEARCH_HINT) || host.method(QmLocators.searchAnimatedHint) != null ||

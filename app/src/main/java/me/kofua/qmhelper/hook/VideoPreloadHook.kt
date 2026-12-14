@@ -25,7 +25,7 @@ object VideoPreloadHook : BaseHook("VideoPreloadHook") {
         val startupClass = startup.declaringClass.name
         val startupMethod = startup.name
         val logged = AtomicBoolean(false)
-        val installed = host.hookBefore(initializer) { param ->
+        host.hookBefore(initializer) { param ->
             // The same initializer is called on demand by video and download paths.
             val fromStartup = Throwable().stackTrace.any { frame ->
                 frame.className == startupClass && frame.methodName == startupMethod
