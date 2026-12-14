@@ -42,6 +42,9 @@ class SettingPack private constructor(host: Activity) {
         private val windows = java.util.WeakHashMap<Activity, SettingPack>()
 
         @androidx.annotation.MainThread
+        internal fun existing(host: Activity): SettingPack? = windows[host]
+
+        @androidx.annotation.MainThread
         fun forActivity(host: Activity): SettingPack = windows.getOrPut(host) { SettingPack(host) }
 
         @JvmStatic

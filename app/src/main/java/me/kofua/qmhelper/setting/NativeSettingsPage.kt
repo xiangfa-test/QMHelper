@@ -19,6 +19,12 @@ import java.lang.reflect.Proxy
 import java.util.WeakHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
+// 两参数重载可能把页名传给新 Activity，其 PathClassLoader 无法加载 DexMaker 代理。
+internal fun openLocalSettingsPage(host: Any, method: String?, page: Class<*>) {
+    host.javaClass.getMethod(requireNotNull(method), Class::class.java, Bundle::class.java, Boolean::class.javaPrimitiveType)
+        .invoke(host, page, null, true)
+}
+
 /** 使用宿主的 Fragment、设置包和条目渲染模块设置。 */
 object NativeSettingsPage {
 
@@ -70,7 +76,7 @@ object NativeSettingsPage {
      * 在宿主当前窗口打开模块的原生设置页。
      *
      * @param addSecondFragment 宿主的打开方法（`BaseFragmentActivity#addSecondFragment`）
-     * @return true = 已走原生通道；false = 框架不可用（调用方退回 Dialog 兜底）
+     * @return true = 已走原生通道；false = 调用方使用当前窗口的 Dialog
      */
     fun openInHost(
         activity: Activity,
@@ -107,17 +113,20 @@ object NativeSettingsPage {
                 when (method.name) {
                     nativeUi.titleMethod -> title
                     nativeUi.settingPackageMethod -> {
+                        ModuleDiagnostics.event("settingsPackage", "requested page=" + fragment.javaClass.name)
                         if (eventClass.isInstance(fragment)) eventTarget = fragment
                         pack
                     }
                     else -> null
                 }
             }) {
-                activity.callMethod(addSecondFragment.name, fragClass, null)
+                ModuleDiagnostics.event("settingsRoute", "local activity=" + System.identityHashCode(activity) + " page=" + fragClass.name)
+                openLocalSettingsPage(activity, addSecondFragment.name, fragClass)
             }
-            Log.d("模块设置：已打开原生设置页（${fragClass.name}）")
+            Log.d("模块设置：原生设置页跳转调用已返回（${fragClass.name}）")
             true
         }.onFailure {
+            ModuleDiagnostics.event("settingsRoute", "fallback=" + (it.cause ?: it).javaClass.name)
             Log.e("模块设置：原生页打开失败")
             Log.e(it)
         }.getOrDefault(false)
@@ -184,7 +193,11 @@ object NativeSettingsPage {
 
     private fun installHandler(constructor: Constructor<*>, slot: ThreadLocal<InvocationHandler>) =
         checkNotNull(constructor.hookBefore { call ->
-            slot.get()?.let { call.thisObject?.invocationHandler(it) }
+            val handler = slot.get()
+            if (slot === fragmentHandler) {
+                ModuleDiagnostics.event("settingsConstructor", "handler=" + (handler != null))
+            }
+            handler?.let { call.thisObject?.invocationHandler(it) }
         })
 
     private fun <T> withHandler(

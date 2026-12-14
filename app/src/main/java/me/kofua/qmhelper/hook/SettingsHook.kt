@@ -13,14 +13,13 @@ import android.widget.TextView
 import me.kofua.qmhelper.R
 import me.kofua.qmhelper.from
 import me.kofua.qmhelper.hookInfo
-import me.kofua.qmhelper.qmPackage
 import me.kofua.qmhelper.setting.ModuleConsent
 import me.kofua.qmhelper.setting.NativeSettingsPage
 import me.kofua.qmhelper.setting.Setting
 import me.kofua.qmhelper.setting.SettingPack
 import me.kofua.qmhelper.ui.ModuleSettingsDialog
 import me.kofua.qmhelper.data.FeatureMethod
-import me.kofua.qmhelper.data.method
+import java.lang.reflect.Method
 import me.kofua.qmhelper.host.ClassLocator
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.utils.*
@@ -85,47 +84,39 @@ object SettingsHook : BaseHook("SettingsHook") {
         val doOnCreate = host.methodOf(appStarter, hookInfo.appStarterActivity.doOnCreate)
         if (host.hookAfter(doOnCreate) { param -> onHostCreated(param.thisObject as? Activity) }) count++
 
-        val starterName = qmPackage.appStarterActivityClass?.name
-            ?: hookInfo.appStarterActivity.clazz.name
-        if (starterName.isNotEmpty()) {
-            val onActivityResult = host.methodOf(
-                appStarter,
-                method {
-                    name = "onActivityResult"
-                    paramTypes = arrayOf("int", "int", "android.content.Intent")
-                },
-            )
-            if (host.hookAfter(onActivityResult) { param ->
-                    val hostActivity = param.thisObject as? Activity ?: return@hookAfter
-                    SettingPack.forActivity(hostActivity).onActivityResult(
-                        param.args.getOrNull(0) as? Int ?: 0,
-                        param.args.getOrNull(1) as? Int ?: 0,
-                        param.args.getOrNull(2) as? Intent,
-                    )
-                }
-            ) count++
-
-            val onPermission = host.methodOf(
-                appStarter,
-                method {
-                    name = "onRequestPermissionsResult"
-                    paramTypes = arrayOf("int", "[Ljava.lang.String;", "[I")
-                },
-            )
-            if (host.hookAfter(onPermission) { param ->
-                    val hostActivity = param.thisObject as? Activity ?: return@hookAfter
-                    SettingPack.forActivity(hostActivity).onRequestPermissionsResult(
-                        param.args.getOrNull(0) as? Int ?: 0,
-                        param.args.getOrNull(1) as? Array<String> ?: emptyArray(),
-                        param.args.getOrNull(2) as? IntArray ?: IntArray(0),
-                    )
-                }
-            ) count++
-        }
-
         val uiModeOwner = hookInfo.uiModeManager.clazz.from(classLoader)
         if (host.replace(host.methodOf(uiModeOwner, hookInfo.uiModeManager.isThemeForbid)) { false }) count++
         return count
+    }
+
+    // 平板的文件选择器由 FragmentActivityWithMinibar 发起，结果只返回发起窗口。
+    private val resultMethods = mutableSetOf<Method>()
+
+    private fun installWindowResults(host: HostApi, owner: Class<*>) {
+        fun bind(name: String, types: Array<Class<*>>, deliver: (SettingPack, Array<out Any?>) -> Unit) {
+            val method = runCatching { windowCallback(owner, name, types) }.getOrNull()
+            if (method == null) {
+                Log.w("设置回调：未找到 $owner.$name")
+                return
+            }
+            if (method in resultMethods) return
+            val installed = host.hookAfter(method) { param ->
+                val window = param.thisObject as? Activity ?: return@hookAfter
+                val pack = SettingPack.existing(window) ?: return@hookAfter
+                // 子类调用 super 时，只由最具体的实现分发一次。
+                if (windowCallback(window.javaClass, name, types) == method) deliver(pack, param.args)
+            }
+            if (installed) resultMethods.add(method)
+            ModuleDiagnostics.event("settingsCallback", "$method installed=$installed")
+        }
+        bind("onActivityResult", arrayOf(Integer.TYPE, Integer.TYPE, Intent::class.java)) { pack, args ->
+            pack.onActivityResult(args[0] as Int, args[1] as Int, args[2] as? Intent)
+        }
+        bind("onRequestPermissionsResult", arrayOf(Integer.TYPE, Array<String>::class.java, IntArray::class.java)) { pack, args ->
+            @Suppress("UNCHECKED_CAST")
+            pack.onRequestPermissionsResult(args[0] as Int, args[1] as? Array<String> ?: emptyArray(),
+                args[2] as? IntArray ?: intArrayOf())
+        }
     }
 
     private fun onHostCreated(activity: Activity?) {
@@ -248,6 +239,7 @@ object SettingsHook : BaseHook("SettingsHook") {
                 } else if (hidden == null) {
                     ModuleConsent.showRequired(activity)
                 } else {
+                    installWindowResults(host, activity.javaClass)
                     openModuleSettings(activity)
                 }
             }.toHostEntry(settingClass, model.with).also {
@@ -419,3 +411,12 @@ object SettingsHook : BaseHook("SettingsHook") {
         }
     }
 }
+
+internal fun windowCallback(owner: Class<*>, name: String, types: Array<Class<*>>): Method? =
+    generateSequence(owner) { it.superclass }.firstNotNullOfOrNull {
+        try {
+            it.getDeclaredMethod(name, *types)
+        } catch (_: NoSuchMethodException) {
+            null
+        }
+    }

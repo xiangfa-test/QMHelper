@@ -176,6 +176,9 @@ internal class SettingsFileActions(
             }
             CODE_EXPORT, CODE_IMPORT -> {
                 val uri = data?.data
+                if (requestCode == CODE_IMPORT) {
+                    ModuleDiagnostics.event("importResult", "code=$resultCode hasUri=" + (uri != null))
+                }
                 if (uri == null || resultCode != Activity.RESULT_OK) return
                 if (requestCode == CODE_IMPORT) previewImport(uri) else exportPreferences(uri)
             }
@@ -199,6 +202,7 @@ internal class SettingsFileActions(
                 }
             }
             result.onSuccess { backup ->
+                ModuleDiagnostics.event("importPreview", "count=" + backup.count + " skipped=" + backup.skipped)
                 if (backup.skipped > 0) Log.w("配置导入：跳过 ${backup.skipped} 个无效或不支持的设置项")
                 if (backup.count == 0) {
                     BannerTips.error(R.string.prefs_import_empty)
@@ -220,6 +224,7 @@ internal class SettingsFileActions(
                 runCatching { backup.applyTo(sPrefs) }
             }
             result.onSuccess {
+                ModuleDiagnostics.event("importEnd", "applied=" + backup.count)
                 Log.i("配置导入：已写入 ${backup.count} 个设置项")
                 activity?.showMessageDialog(
                     R.string.tips_title,
@@ -233,6 +238,7 @@ internal class SettingsFileActions(
 
     private fun showImportError(error: Throwable) {
         // A backup can contain private or untrusted text. Keep it out of diagnostics.
+        ModuleDiagnostics.event("importEnd", "failed=" + error.javaClass.simpleName)
         Log.w("配置导入失败（${error.javaClass.simpleName}）")
         BannerTips.error(R.string.prefs_import_failed)
     }
@@ -300,6 +306,7 @@ internal class SettingsFileActions(
     }
 
     fun onImportClicked() {
+        ModuleDiagnostics.event("importStart", "activity=" + activity?.javaClass?.name)
         val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
             type = "text/xml"
             addCategory(Intent.CATEGORY_OPENABLE)

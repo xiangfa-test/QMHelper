@@ -24,7 +24,11 @@ object ModuleDiagnostics {
     private const val MAX_DETAIL_LENGTH = 6000
 
     private val INITIAL_STAGES = setOf("recording", "binding", "hookPlan", "hookMiss", "startup")
-    private val NAVIGATION_STAGES = setOf("layout", "width", "insets", "selection", "selectionSource", "theme")
+    private val NAVIGATION_STAGES = setOf(
+        "layout", "width", "insets", "selection", "selectionSource", "theme",
+        "settingsRoute", "settingsConstructor", "settingsPackage",
+        "importStart", "importResult", "importPreview", "importEnd",
+    )
     @Volatile private var active: Session? = null
     @Volatile private var latest: Session? = null
     private val pending = Channel<Unit>(Channel.CONFLATED)
