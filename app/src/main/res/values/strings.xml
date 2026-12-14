@@ -206,7 +206,7 @@
     <string name="prefs_skip_video_preload_title">减少视频组件预加载</string>
     <string name="prefs_skip_video_preload_summary">跳过启动时的视频组件预加载，打开相关内容时按需初始化。</string>
     <string name="prefs_block_common_ads_title">屏蔽第三方推广</string>
-    <string name="prefs_block_common_ads_summary">同时隐藏「首页」推荐流广告、「我的」页短剧广告和看广告领奖弹窗。</string>
+    <string name="prefs_block_common_ads_summary">隐藏首页推荐流和「我的」页短剧广告，阻止云端运营弹窗请求及展示。部分活动提醒也会被屏蔽。</string>
     <string name="prefs_block_promotional_push_title">拦截推广通知</string>
     <string name="prefs_block_promotional_push_summary">拦截通知栏的免费听到期引导和车载广告。</string>
     <string name="prefs_global_light_effect_title">关闭律动光效</string>

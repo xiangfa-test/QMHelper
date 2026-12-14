@@ -3,21 +3,19 @@ package me.kofua.qmhelper.hook
 import android.os.Bundle
 import org.json.JSONObject
 
+internal fun isPromotionPage(page: String): Boolean =
+    page == "dialog_advip_countdown" || page == "dialog_song_popup"
+
+internal inline fun suppressServerPopup(blockAds: Boolean, payload: () -> String?): Boolean =
+    blockAds || payload()?.let { GreenTrialOffer.matches(it) } == true
+
 /** Match the reward in the host's popup data, independent of the displayed ad creative. */
 internal object GreenTrialOffer {
     private const val REWARD_MARKER = "is_reward_one_day_vip"
     private const val BLOCKING_POPUP = "vip_blocking_popup"
     private const val MAX_ENVELOPE_DEPTH = 6
     private val envelopes = listOf("exp_ext", "extParam", "popupData", "params", "rsp", "data", "config", "HIPPY_EXT")
-    private val titleKeys = listOf("title_text", "title")
-    private val oneDayTitle = Regex("(?<![\\p{Nd}])1天豪华绿钻体验卡|一天豪华绿钻体验卡")
-
-    fun matches(raw: String): Boolean {
-        if (REWARD_MARKER !in raw && "绿钻" !in raw && !raw.contains("\\u", ignoreCase = true)) {
-            return false
-        }
-        return matchesObject(raw, depth = 0, requireBlockingPopup = false)
-    }
+    fun matches(raw: String): Boolean = matchesObject(raw, depth = 0, requireBlockingPopup = false)
 
     fun matches(bundle: Bundle): Boolean = matchesObject(bundle, depth = 0, requireBlockingPopup = false)
 
@@ -37,7 +35,6 @@ internal object GreenTrialOffer {
         if (isEnabled(read(REWARD_MARKER)) && (!requireBlockingPopup || isEnabled(read(BLOCKING_POPUP)))) {
             return true
         }
-        if (!requireBlockingPopup && titleKeys.any { isTrialTitle(read(it) as? String ?: "") }) return true
         return envelopes.any { matchesObject(read(it), depth + 1, requireBlockingPopup) }
     }
 
@@ -45,10 +42,5 @@ internal object GreenTrialOffer {
         is Number -> value.toDouble() == 1.0
         is String -> value == "1" || value.equals("true", ignoreCase = true)
         else -> value == true
-    }
-
-    private fun isTrialTitle(title: String): Boolean {
-        val normalized = title.filterNot { it.isWhitespace() || it == '\u200B' }.replace('１', '1')
-        return oneDayTitle.containsMatchIn(normalized)
     }
 }

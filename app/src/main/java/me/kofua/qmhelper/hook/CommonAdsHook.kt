@@ -26,8 +26,6 @@ object CommonAdsHook : BaseHook("CommonAdsHook") {
     const val PREF_BLOCK_COMMON_ADS = "block_common_ads"
     const val PREF_HIDE_MINE_PROFILE_PROMOTION = "hide_mine_profile_promotion"
 
-    private const val FREE_LISTEN_PROMO_PAGE = "dialog_advip_countdown"
-
     override fun install(host: HostApi) {
         val prefs = sPrefs
 
@@ -92,6 +90,18 @@ object CommonAdsHook : BaseHook("CommonAdsHook") {
                         call.result = if (spec.returns == "boolean") false else null
                 }) installed++
         }
+        // void 请求直接跳过。排期返回 null 表示没有任务，false 会让宿主等待重试。
+        for (target in listOf(FeatureMethod.SERVER_POPUP_QUERY, FeatureMethod.SERVER_POPUP_SCHEDULED,
+            FeatureMethod.SERVER_POPUP_KUIKLY, FeatureMethod.POPUP_REWARD_FETCH)) {
+            val method = host.featureMethod(target) ?: continue
+            Log.i("推广：定位到 $target -> $method")
+            if (host.hookBefore(method) { call ->
+                    if (prefs.getBoolean(PREF_BLOCK_COMMON_ADS, false)) {
+                        call.result = null
+                        Log.i("推广：已阻断 $target")
+                    }
+                }) installed++
+        }
         installed += hookGreenVipTrialAd(host)
         if (hookUniversalTrialOffer(host)) installed++
         if (hookNativeTrialOffer(host)) installed++
@@ -109,11 +119,12 @@ object CommonAdsHook : BaseHook("CommonAdsHook") {
                 }
             }) installed++
 
-        // 同一个免费试听推广页也可由服务端配置通过 Kuikly 路由打开。
+        // 缓存或深链可跳过通用弹窗管理器，直接打开 Kuikly 页面。
         if (host.hookBefore(host.featureMethod(FeatureMethod.FREE_LISTEN_ROUTE)) { param ->
                 val route = param.args.getOrNull(1) as? String ?: return@hookBefore
-                if (FREE_LISTEN_PROMO_PAGE in route && prefs.getBoolean(PREF_BLOCK_COMMON_ADS, false) && isFreeListenPromo(route)) {
+                if (prefs.getBoolean(PREF_BLOCK_COMMON_ADS, false) && isPopupRoute(route)) {
                     param.result = null
+                    Log.i("推广：已阻断 Kuikly 推广弹窗路由")
                 }
             }
         ) installed++
@@ -131,16 +142,17 @@ object CommonAdsHook : BaseHook("CommonAdsHook") {
                     runCatching { a.getMethod("value").invoke(annotation) == wire }.getOrDefault(false)
             }
         }?.apply { isAccessible = true }
-        val params = field("params", String::class.java) ?: return false
+        val params = field("params", String::class.java)
         val enable = field("enable", Integer.TYPE) ?: return false
         return host.hookBefore(parse) { call ->
             val response = call.args.firstOrNull() ?: return@hookBefore
             if (enable.getInt(response) == 0) return@hookBefore
-            val raw = params.get(response) as? String ?: return@hookBefore
-            if (!GreenTrialOffer.matches(raw)) return@hookBefore
+            if (!suppressServerPopup(sPrefs.getBoolean(PREF_BLOCK_COMMON_ADS, false)) {
+                    params?.get(response) as? String
+                }) return@hookBefore
             // Preserve queue completion by letting the host process a disabled offer.
             enable.setInt(response, 0)
-            Log.i("推广：已过滤通用弹窗中的一天绿钻广告体验卡")
+            Log.i("推广：已禁用云端弹窗响应")
         }
     }
 
@@ -266,13 +278,13 @@ object CommonAdsHook : BaseHook("CommonAdsHook") {
         return installed
     }
 
-    private fun isFreeListenPromo(route: String): Boolean = runCatching {
+    private fun isPopupRoute(route: String): Boolean = runCatching {
         val uri = Uri.parse(route)
         if (uri.scheme != "qqmusic" || uri.host != "qq.com" || uri.path != "/ui/openKuikly") {
             return false
         }
         val pageOptions = uri.getQueryParameter("p") ?: return false
-        JSONObject(pageOptions).optString("page_name") == FREE_LISTEN_PROMO_PAGE
+        isPromotionPage(JSONObject(pageOptions).optString("page_name"))
     }.getOrDefault(false)
 
     /** 从广告列表里摘掉带标记的条目。 */

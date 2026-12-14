@@ -42,9 +42,12 @@ internal class FeatureHookDiscovery(internal val dex: DexHelper) {
         const val FREE_MODE_HEADER = "[showFreeModeView] from="
         const val FREE_MODE_VIEW = QQ + "business.ad.freemode.view.FreeModeTimeView"
         const val FREE_DIALOG = "[showAdVipBlockDialog]scene:"
+        const val POPUP_QUERY = "popup_query_start"
+        const val POPUP_SCHEDULED = "enqueueServerDialog"
+        const val POPUP_KUIKLY = "query_popup"
         const val GREEN_DIALOG = "[showAdGreenVipOpenDialog] set needStopPlayingBlockDialog = true"
         const val GREEN_NATIVE_RESPONSE = "popupData"
-        const val GREEN_REWARD_TITLE = "送你1天豪华绿钻体验卡"
+        const val REWARD_TASK_FIELD = "vip_blocking_popup"
         const val HYBRID_VIEW = "com.tencent.qqmusiccommon.hybrid.HybridView"
         const val HYBRID_ENTRY = "com.tencent.qqmusiccommon.hybrid.HybridViewEntry"
         const val HYBRID_VIEW_ERROR = "[onViewError] hasShow == false. code: "
@@ -90,7 +93,8 @@ internal class FeatureHookDiscovery(internal val dex: DexHelper) {
         dex.findStringAnchors(
             listOf(
                 "show menulist but song is null", PET_UPDATE, HOME_AD_LOAD, COMMENT_VIEW_EMPTY, COMMENT_MANAGER_EMPTY, MINE_AD, MINE_BANNER, MINE_PROFILE, FREE_MODE_HEADER, FREE_DIALOG, BOTTOM_NAV_REFRESH_LOG,
-                GREEN_DIALOG, GREEN_RESET, GREEN_NATIVE_RESPONSE, GREEN_REWARD_TITLE, CLOSE_POPUP_PAGER, HYBRID_VIEW_ERROR,
+                POPUP_QUERY, POPUP_SCHEDULED, POPUP_KUIKLY,
+                GREEN_DIALOG, GREEN_RESET, GREEN_NATIVE_RESPONSE, REWARD_TASK_FIELD, CLOSE_POPUP_PAGER, HYBRID_VIEW_ERROR,
                 HYBRID_LAUNCH, HYBRID_ACTIVITY_ENTRY,
                 "popup_query_on_parsed", ROUTE, VIP_PLACE, VIP_INSERT, VIP_DIALOG,
                 LONG_AUDIO, LONG_AUDIO_BANNER_UPDATE, MINIBAR, MINIBAR_MANAGER,
@@ -120,6 +124,7 @@ internal class FeatureHookDiscovery(internal val dex: DexHelper) {
             })
         }
         locateHookGroup("音乐宠物") { info.resolvePet() }
+        locateHookGroup("云端运营弹窗") { info.resolveServerPopups() }
         locateHookGroup("广告推广") {
             info.resolveAds()
             val readInteractiveAds = anchor(INTERACTIVE_AD_KEY) {
@@ -321,8 +326,31 @@ internal class FeatureHookDiscovery(internal val dex: DexHelper) {
         record(GREEN_TRIAL_HYBRID_ERROR, errorCallback)
     }
 
+    private fun HookInfo.resolveServerPopups() {
+        record(SERVER_POPUP_QUERY, anchor(POPUP_QUERY) {
+            belongsTo("dialog.universal.") && signature("void", "int", STRING, "boolean") &&
+                "popup.query" in usingStrings && "music.yiflow.Nexus:GetAds" in usingStrings
+        })
+        record(SERVER_POPUP_SCHEDULED, anchor(POPUP_SCHEDULED) {
+            belongsTo("dialog.universal.") && returnTypeName == "java.lang.Boolean" && paramCount == 3 &&
+                paramTypeNames.take(2) == listOf(QQ + "activity.AppStarterActivity", STRING) &&
+                "UniversalDialogManager" in usingStrings
+        })
+        record(SERVER_POPUP_KUIKLY, anchor(POPUP_KUIKLY) {
+            belongsTo("dialog.kuikly.") && paramCount == 4 && paramTypeNames[0] == STRING &&
+                paramTypeNames[1].startsWith(QQ + "dialog.universal.response.") &&
+                returnTypeName.startsWith("com.tme.qqmusic.knative.core.feat.popup.") &&
+                "[KK]DialogManager-postUniversalDialog" in usingStrings
+        })
+        val component = dex.classData(SONG_POPUP + "components.popupbanner.MultiAdBannerView")
+        record(POPUP_REWARD_FETCH, component?.methods?.unique {
+            signature("void") && invokes.any { it.declaredClassName.endsWith(".CgiCase") } &&
+                invokes.any { it.name == "<init>" && it.declaredClassName.startsWith(declaredClassName + "\$fetchTaskInfo\$") }
+        })
+    }
+
     private fun HookInfo.resolveGreenRewardPopup() {
-        val callback = anchor(GREEN_REWARD_TITLE) {
+        val callback = anchor(REWARD_TASK_FIELD) {
             declaredClassName.startsWith(SONG_POPUP) && signature("void", "com.tencent.kuiklyx.bridge.ext.a") &&
                 "is_reward_one_day_vip" in usingStrings && "vip_blocking_popup" in usingStrings
         } ?: return
