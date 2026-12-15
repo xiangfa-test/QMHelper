@@ -1,0 +1,141 @@
+package me.kofua.qmhelper.host
+
+import me.kofua.qmhelper.data.FeatureMethod.*
+import me.kofua.qmhelper.data.HookInfo
+import me.kofua.qmhelper.data.clazz
+import me.kofua.qmhelper.data.method
+import org.luckypray.dexkit.result.FieldUsingType
+import org.luckypray.dexkit.result.MethodData
+
+private const val DESKTOP_HEADER = QQ + "ui.desktopheader.BaseDesktopHeaderNew"
+private const val EARNING_VIEW = QQ + "business.ad.vipearningmode.VipEarningModeEntranceView"
+private const val EARNING_PAG_VIEW = QQ + "business.ad.vipearningmode.VipEarningModeEntrancePagView"
+private const val FREE_MODE_HEADER = "[showFreeModeView] from="
+private const val FREE_MODE_VIEW = QQ + "business.ad.freemode.view.FreeModeTimeView"
+private const val HOME_REFRESH_AD = "triggerFakeRefreshForBgAd"
+private const val HOME_REFRESH_ON_SHOW = "[onShow]:needRefreshOnShow:"
+private const val HOME_REFRESH_EVENT = "recommend quality free trial changed"
+private const val CARD_LIST_MARKER = "CardList(["
+private const val TAB_MODEL = "TabSettingItem(content="
+
+internal val homeAnchors = listOf(
+    FREE_MODE_HEADER, HOME_REFRESH_AD, HOME_REFRESH_ON_SHOW, HOME_REFRESH_EVENT, CARD_LIST_MARKER,
+    TAB_MODEL,
+)
+
+internal fun FeatureHookDiscovery.resolveHomeEarning(info: HookInfo) {
+    val header = dex.classData(DESKTOP_HEADER) ?: return
+    val init = header.methods.unique {
+        if (!signature("void", "int", "boolean")) return@unique false
+        val calls = invokes
+        calls.any {
+            it.declaredClassName == "android.view.ViewStub" && it.name == "inflate" && it.signature(VIEW)
+        } && calls.any {
+            it.declaredClassName == EARNING_VIEW && it.name == "setFakeView" && it.signature("void", "boolean")
+        } && calls.any {
+            it.declaredClassName == EARNING_PAG_VIEW && it.name == "setFakeView" && it.signature("void", "boolean")
+        }
+    }
+    info.record(HOME_EARNING_INIT, init)
+}
+
+internal fun FeatureHookDiscovery.resolveDesktopFreeEntry(info: HookInfo) {
+    val update = anchor(FREE_MODE_HEADER) {
+        belongsTo("ui.desktopheader.") && signature("void", "int", "boolean")
+    } ?: return
+    val view = update.invokes.unique {
+        declaredClassName == update.declaredClassName && signature(FREE_MODE_VIEW)
+    } ?: return
+    val refresh = update.invokes.unique {
+        declaredClassName == FREE_MODE_VIEW && signature("void") &&
+            invokes.any { it.name == "setVisibility" && it.signature("void", "int") }
+    } ?: return
+    info.record(DESKTOP_FREE_ENTRY_UPDATE, update)
+    info.record(DESKTOP_FREE_ENTRY_VIEW, view)
+    info.record(DESKTOP_FREE_ENTRY_REFRESH, refresh)
+}
+
+internal fun FeatureHookDiscovery.resolveHomeRefresh(info: HookInfo) {
+    info.record(HOME_AD_REFRESH, anchor(HOME_REFRESH_AD) {
+        signature("void") && belongsTo("modular.module.musichall.frames.")
+    })
+    val shown = anchor(HOME_REFRESH_ON_SHOW) { belongsTo("modular.module.musichall.frames.") }
+    val radio = shown?.invokes?.unique {
+        signature("void") && declaredClassName == shown.declaredClassName && invokes.any {
+            it.declaredClassName == "androidx.recyclerview.widget.RecyclerView" && it.name == "smoothScrollToPosition"
+        }
+    }
+    val pending = radio?.usingFields.orEmpty().filter {
+        it.usingType == FieldUsingType.Write &&
+            it.field.declaredClassName == radio?.declaredClassName && it.field.typeName == "boolean"
+    }.map { it.field }.distinctBy { it.descriptor }.singleOrNull()
+    if (radio != null && pending != null) {
+        info.record(HOME_RADIO_REFRESH, radio)
+        info.homeRadioRefreshPending = pending.name
+    }
+    val event = anchor(HOME_REFRESH_EVENT) {
+        returnTypeName == "void" && paramCount == 1 && belongsTo("modular.module.musichall.frames.")
+    }
+    val messageType = event?.invokes?.unique {
+        signature("int") && declaredClassName == event.paramTypeNames.single()
+    }
+    if (event != null && messageType != null) {
+        info.record(HOME_SEARCH_REFRESH_EVENT, event)
+        info.record(HOME_REFRESH_MESSAGE_TYPE, messageType)
+    }
+}
+
+internal fun FeatureHookDiscovery.resolveFortune(info: HookInfo) {
+    val cardList = anchor(CARD_LIST_MARKER) {
+        signature(STRING) && belongsTo("modular.module.musichall.beans.")
+    }?.declaredClass ?: return
+    val holder = dex.classData(QQ + "modular.module.musichall.views.viewholders.cell.BlockListViewHolder")
+    val bind = holder?.methods?.unique {
+        if (name != "onBindViewHolder" || returnTypeName != "void" || paramCount != 5) return@unique false
+        val model = paramTypeNames.first()
+        paramTypeNames == listOf(model, "int", "int", model, model)
+    }
+    val children = cardList.methods.unique { name == "getChildModels" && signature(LIST) }
+    val copy = cardList.methods.unique { signature(cardList.name, cardList.name, "boolean") }
+    val card = dex.classData(CARD)
+    val style = card?.methods?.unique { name == "getStyle" && signature("int") }
+    val extra = card?.methods?.unique { name == "getMiscellany" && signature(STRING, STRING) }
+    if (bind == null || children == null || copy == null || style == null || extra == null) return
+    info.record(FORTUNE_BIND, bind)
+    info.record(FORTUNE_CHILDREN, children)
+    info.record(FORTUNE_COPY, copy)
+    info.record(FORTUNE_STYLE, style)
+    info.record(FORTUNE_EXTRA, extra)
+}
+
+internal fun FeatureHookDiscovery.resolveHomeTabs(info: HookInfo) {
+    val describe = anchor(TAB_MODEL) {
+        name == "toString" && signature(STRING) && belongsTo("fragment.mainpage.data.") &&
+            listOf(", tabId=", ", tabType=", ", nativeLoadId=").all(usingStrings::contains)
+    } ?: return
+    val ownFields = describe.usingFields.map { it.field }
+        .filter { it.declaredClassName == describe.declaredClassName }
+        .distinctBy { it.descriptor }
+    val fields = ownFields.take(4)
+    if (fields.map { it.typeName } != listOf(STRING, STRING, "int", "int")) return
+
+    val model = describe.declaredClass ?: return
+    fun getter(index: Int): MethodData? = model.methods.unique {
+        val field = fields[index]
+        signature(field.typeName) && usingFields.map { it.field.descriptor }.distinct() == listOf(field.descriptor)
+    }
+
+    val home = dex.classData(QQ + "business.timeline.ui.HomePageFragment") ?: return
+    val add = home.methods.unique { signature("boolean", model.name) } ?: return
+    val id = getter(1) ?: return
+    info.homeTopTab.clazz = clazz { name = add.declaredClassName }
+    info.homeTopTab.addTab = dataMethod(add)
+    info.homeTopTab.tabId = dataMethod(id)
+    getter(0)?.let { info.homeTopTab.title = dataMethod(it) }
+    getter(3)?.let { info.homeTopTab.nativeId = dataMethod(it) }
+}
+
+private fun dataMethod(target: MethodData) = method {
+    name = target.name
+    paramTypes = target.paramTypeNames.toTypedArray()
+}

@@ -28,20 +28,19 @@ val gitCommitHash = "git rev-parse --verify --short HEAD".execute()
 
 // Changes to discovery or its serialized model invalidate cached host method signatures.
 val locatorRevision = MessageDigest.getInstance("SHA-256").apply {
-    listOf(
+    val discovery = fileTree("src/main/java/me/kofua/qmhelper/host") {
+        include("*Discovery.kt")
+    }.files.sortedBy { it.name }
+    (discovery + files(
         "src/main/java/me/kofua/qmhelper/QMPackage.kt",
-        "src/main/java/me/kofua/qmhelper/host/HookInfoDiscovery.kt",
-        "src/main/java/me/kofua/qmhelper/host/NativeSettingsDiscovery.kt",
-        "src/main/java/me/kofua/qmhelper/host/OnDemandHookDiscovery.kt",
-        "src/main/java/me/kofua/qmhelper/host/FeatureHookDiscovery.kt",
         "src/main/java/me/kofua/qmhelper/host/PromotionPlacements.kt",
         "src/main/java/me/kofua/qmhelper/data/hookinfo.kt",
         "src/main/java/me/kofua/qmhelper/utils/DexHelper.kt",
         "src/main/java/me/kofua/qmhelper/utils/HookInterceptors.kt",
         "src/main/java/me/kofua/qmhelper/utils/Reflection.kt",
         "proguard-rules.pro",
-    ).forEach { path ->
-        update(file(path).readText().replace("\r\n", "\n").toByteArray())
+    ).files.sortedBy { it.name }).forEach { source ->
+        update(source.readText().replace("\r\n", "\n").toByteArray())
         update(0.toByte())
     }
     update(libs.dexkit.get().version.toString().toByteArray())
