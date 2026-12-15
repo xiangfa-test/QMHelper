@@ -66,8 +66,7 @@ android {
             "preview" -> "Q 音助手 CI 预览"
             else -> "@string/app_name"
         }
-        // libxposed API 102 只支持 Android 8.0+（LSPosed 更是 9+），minSdk 跟着提上来，
-        // 顺带避免在 API 23 上误用 java.lang.reflect.Executable 这类 26+ 的 API
+        // libxposed API 102 与 LSPosed 要求 Android 8.0+，minSdk 随之提升。
         minSdk = 26
         targetSdk = 34
 
@@ -143,11 +142,7 @@ android {
 
     packaging {
         resources {
-            // META-INF/xposed/* 承载现代（libxposed）模块元数据：
-            //   module.prop     —— 版本与目标 API
-            //   java_init.list  —— 模块入口类（必须是 io.github.libxposed.api.XposedModule 的子类）
-            //   scope.list      —— 作用域包名
-            // 打包时绝对不能把这些排掉，否则框架根本不认这个模块。
+            // META-INF/xposed/* 是 libxposed 模块元数据，绝不能排除，否则框架不认模块。
             excludes += "/META-INF/*.version"
             excludes += "/META-INF/*.kotlin_module"
             excludes += "/META-INF/DEPENDENCIES"
@@ -163,8 +158,7 @@ android {
             useLegacyPackaging = true
         }
         jniLibs {
-            // DexKit 的 libdexkit.so 由模块自己按绝对路径 dlopen（宿主进程里
-            // System.loadLibrary 找不到模块 APK 的 so），所以必须按原名解压出来。
+            // libdexkit.so 由模块按绝对路径 dlopen，必须按原名解压出来。
             useLegacyPackaging = true
         }
     }

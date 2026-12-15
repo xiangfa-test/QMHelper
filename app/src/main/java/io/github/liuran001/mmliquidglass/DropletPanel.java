@@ -20,30 +20,7 @@ import androidx.annotation.RequiresApi;
 import java.lang.ref.WeakReference;
 import java.util.Objects;
 
-/**
- * The selection droplet, reproducing KernelSU's:
- *
- * <pre>
- * drawBackdrop(
- *     backdrop = combinedBackdrop,          // page + a scaled copy of the tabs
- *     effects = { lens(refractionHeight = 10.dp * progress,
- *                      refractionAmount = 14.dp * progress,
- *                      depthEffect = true, chromaticAberration = 0.5f) },
- *     highlight = { pillHighlight.copy(alpha = progress) },
- *     onDrawSurface = { drawRect(black @ 0.1f, alpha = 1 - progress)
- *                       drawRect(black @ 0.03f * progress) })
- * .innerShadow { InnerShadow(radius = 8.dp * progress, black @ 0.15f, alpha = progress) }
- * </pre>
- *
- * <p>At rest ({@code progress == 0}) the lens vanishes and only the flat 10%
- * wash remains, so this is a plain tinted capsule until touched.
- *
- * <p>The backdrop is the page <em>plus</em> the tab row drawn again at
- * {@code 1 + 0.2 * progress} — KernelSU's {@code CombinedBackdrop} of the page
- * and the (invisible) 1.2×-scaled tab layer. That scaled copy is what makes the
- * icon under the droplet appear enlarged and bent while dragging, and it is why
- * the droplet sits above the real tabs rather than below them.
- */
+/** KernelSU selection droplet (lens + inner shadow) over the page plus tab rows at 1 + 0.2 * progress. */
 @RequiresApi(Build.VERSION_CODES.S)
 final class DropletPanel extends View {
 
@@ -58,14 +35,7 @@ final class DropletPanel extends View {
     /** Keep the pressed backdrop on the same material as the resting pill. */
     private static final float BACKDROP_BLUR_DP = 4f;
     private static final float BACKDROP_SATURATION = 1.5f;
-    /**
-     * KernelSU: {@code LocalFloatingBottomBarTabScale = lerp(1f, 1.2f, progress)}.
-     *
-     * <p>Halved here. KernelSU's droplet is 56dp tall around a ~42dp icon-plus-
-     * label stack; WeChat's bar is a third shorter (46dp of droplet) while its
-     * tabs are just as big, so there is far less room to grow into and a full
-     * 1.2× pushes the icon straight through the rim.
-     */
+    /** KernelSU: lerp(1f, 1.2f, progress), halved here since the droplet is shorter than 56dp. */
     private static final float TAB_ZOOM = 0.1f;
 
     private static final String LENS_SHADER = ""
@@ -112,17 +82,7 @@ final class DropletPanel extends View {
             + "    return color;\n"
             + "}\n";
 
-    /**
-     * KernelSU: {@code innerShadow { InnerShadow(radius = 8.dp * progress,
-     * black @ 0.15f, alpha = progress) }}.
-     *
-     * <p>An inner shadow falls off smoothly from the rim inwards. Faking it with
-     * a plain 8dp-wide stroke gives it a hard inner edge, and that edge lands
-     * just inside the 10dp refraction band — which is exactly the seam between
-     * the undistorted middle and the bent rim that made the droplet look
-     * layered. Reusing the same rounded-rect SDF the lens runs on gives the real
-     * gradient.
-     */
+    /** KernelSU inner shadow: 8dp * progress radius, black @ 0.15, alpha = progress, rounded-rect SDF. */
     private static final String INNER_SHADOW_SHADER = ""
             + "uniform float2 size;\n"
             + "uniform float radius;\n"
@@ -144,13 +104,10 @@ final class DropletPanel extends View {
     private boolean mNight;
 
     private final RenderNode mNode = new RenderNode("wxDroplet");
-    /** Page-only layer, blurred before the clear tab copy is composited over it. */
+    /** Blurred page-only layer under the tab copy. */
     private final RenderNode mBackdropNode = new RenderNode("wxDropletBackdrop");
     private RenderEffect mBackdropEffect;
-    /**
-     * AGSL, so Android 13; null below it, or once a shader has been rejected,
-     * and the droplet then stays the plain tinted capsule it is at rest.
-     */
+    /** AGSL (Android 13+); null when unsupported, leaving the plain tinted capsule. */
     private RuntimeShader mLens;
     private RuntimeShader mInnerShader;
 
@@ -184,10 +141,7 @@ final class DropletPanel extends View {
         invalidate();
     }
 
-    /**
-     * WeChat's selected-tab colour, read off whichever tab is currently selected
-     * so it follows the app's own theme rather than being hard-coded.
-     */
+    /** Selected-tab colour read from the app's own theme. */
     private int accentColour(ViewGroup tabRow) {
         for (int i = 0; i < tabRow.getChildCount(); i++) {
             View tab = tabRow.getChildAt(i);
@@ -195,9 +149,7 @@ final class DropletPanel extends View {
                 continue;
             }
             int c = firstLabelColour(tab, 0);
-            // Reject near-white / near-black: before the selection settles this
-            // reads an *unselected* label, and caching that turned the whole
-            // tinted copy white. Never cache — the theme can flip at runtime.
+            // Reject near-neutral colours: an unsettled selection may read an unselected label.
             if (c != 0 && !isNeutral(c)) {
                 mAccentCache = c;
                 return c;
@@ -240,18 +192,7 @@ final class DropletPanel extends View {
         return 0;
     }
 
-    /**
-     * Draws one tab with KernelSU's {@code LocalContentColor} applied.
-     *
-     * <p>The tint has to be a single layer over the tab's own {@code draw()}.
-     * Walking down to leaf views and tinting those instead looks equivalent but
-     * silently drops anything a <em>container</em> paints for itself — no group
-     * ever gets drawn, only its children — and that is exactly where WeChat
-     * keeps the unread bubble, which is why it vanished from the droplet.
-     *
-     * <p>Whatever carries its own colour is then repainted on top, untinted, so
-     * the bubble stays red instead of going green with the rest of the tab.
-     */
+    /** Draws a tab tinted with the accent; views that own their colour are repainted untinted above. */
     private void drawTab(Canvas c, View tab, int accent) {
         if (tab.getVisibility() != VISIBLE
                 || tab.getWidth() <= 0 || tab.getHeight() <= 0) {
@@ -259,8 +200,7 @@ final class DropletPanel extends View {
         }
         int w = tab.getWidth();
         int h = tab.getHeight();
-        // The bubble hangs off the icon's top-right and can reach past the tab's
-        // own bounds, so the layer is grown rather than clipped to them.
+        // The badge can reach past the tab bounds, so grow the layer instead of clipping.
         float pad = h * 0.5f;
         int l = c.saveLayer(-pad, -pad, w + pad, h + pad, null);
         tab.draw(c);
@@ -269,16 +209,8 @@ final class DropletPanel extends View {
         c.drawRect(-pad, -pad, w + pad, h + pad, mAccent);
         mAccent.setXfermode(null);
         c.restoreToCount(l);
-        // Repaint the badges untinted. Drawing the badge view itself renders
-        // nothing — WeChat keeps the TextView for layout and paints the bubble
-        // from its parent — so the tab is redrawn as a whole, clipped to the
-        // badge's own capsule. Whoever actually paints those pixels, the
-        // untinted copy is what survives inside the clip.
-        //
-        // What counts as a badge is "does this view draw at all", asked through
-        // willNotDraw(). Asking whether it has a background instead missed QQ's
-        // QUIBadge, which paints its bubble in onDraw and carries no background
-        // — so the red dot fell through to the tint and came out accent blue.
+        // Badge views paint from a parent, so redraw the tab clipped to badge bounds;
+        // willNotDraw() is what separates a badge from a plain background.
         if (tab instanceof ViewGroup) {
             mBadgeCount = 0;
             collectBadges((ViewGroup) tab, 0f, 0f, 0);
@@ -297,20 +229,13 @@ final class DropletPanel extends View {
         }
     }
 
-    /**
-     * True for views that own their colour and must survive the accent tint.
-     *
-     * <p>KernelSU's content colour reaches the icon and the label; everything
-     * else in the tab — the unread bubble, the little dot — is styled in its own
-     * right and would read as a green blob if it were tinted along with them.
-     */
+    /** True for views that own their colour and must survive the accent tint. */
     private static boolean ownsItsColour(View v) {
-        // QQ Music puts a 1px layout anchor through each glyph. Repainting
-        // arbitrary child bounds untinted cuts a stripe in the tinted icon.
+        // QQ Music's 1px layout anchors would cut stripes into the tinted icon.
         return v.getClass().getSimpleName().contains("Badge");
     }
 
-    /** Badge bounds, kept as a pool: this runs on every frame of a drag. */
+    /** Badge bounds, pooled because this runs on every drag frame. */
     private final java.util.ArrayList<android.graphics.RectF> mBadges =
             new java.util.ArrayList<>(4);
     private int mBadgeCount;
@@ -334,10 +259,7 @@ final class DropletPanel extends View {
                     || child.getWidth() <= 0 || child.getHeight() <= 0) {
                 continue;
             }
-            // QQ's icon-only layout centres QUIBadge with translationY rather
-            // than relaying it out. The untinted repaint has to clip where the
-            // badge is actually drawn; using left/top alone leaves the lower
-            // half outside the clip, where the accent pass turns it blue.
+            // Use translation too: QUIBadge is centred with translationY, not laid out there.
             float cx = ox + child.getLeft() + child.getTranslationX();
             float cy = oy + child.getTop() + child.getTranslationY();
             if (child instanceof ViewGroup && ((ViewGroup) child).getChildCount() > 0) {
@@ -348,12 +270,7 @@ final class DropletPanel extends View {
         }
     }
 
-    /**
-     * Half-height of a tab's content stack, measured from the tab's centre.
-     *
-     * <p>WeChat wraps the icon and the label in one container, so its bounds
-     * are what has to clear the lens.
-     */
+    /** Half-height of the tab's content stack from its centre. */
     private static float contentHalfHeight(ViewGroup tabRow) {
         if (tabRow == null || tabRow.getChildCount() == 0) {
             return 0f;
@@ -367,9 +284,7 @@ final class DropletPanel extends View {
             return centre;
         }
         View content = ((ViewGroup) tab).getChildAt(0);
-        // QQ's Material TabView exposes a full-column RelativeLayout here, not
-        // the tight icon+label stack WeChat exposes. Treating 0..tabHeight as
-        // content leaves no room for a rim and clamps the lens to almost zero.
+        // QQ's full-column child is not the icon+label stack; signal no usable content.
         if (content.getVisibility() != VISIBLE || content.getHeight() <= 0
                 || (content.getTop() <= 1
                 && content.getBottom() >= tab.getHeight() - 1)) {
@@ -417,8 +332,7 @@ final class DropletPanel extends View {
     /** Updates the resting wash and lens fallback without stacking a background. */
     void setTheme(boolean night) {
         mNight = night;
-        // Same 40% surface-container wash used by LiquidGlassPanel. The old
-        // 90% fill hid nearly all of the blur as soon as the droplet appeared.
+        // Same 40% wash as LiquidGlassPanel.
         mPillSurface.setColor(night ? 0x662C2C2E : 0x66F2F2F7);
         mWash.setColor(night ? 0x1AFFFFFF : 0x1A000000);
         invalidate();
@@ -438,11 +352,7 @@ final class DropletPanel extends View {
         }
     }
 
-    /**
-     * Re-captures the backdrop. translationX moves the view on the render thread
-     * without redrawing it, so without this the refracted content freezes at
-     * whatever was underneath when the press began.
-     */
+    /** translationX moves the view without redrawing; invalidate so the lens follows what is underneath. */
     void refresh() {
         if (mProgress > 0.01f) {
             invalidate();
@@ -478,9 +388,7 @@ final class DropletPanel extends View {
             }
         }
 
-        // When the lens is active these surface tints are already inside its
-        // backdrop, below the clear tab copy. The fallback path keeps the same
-        // order by repainting the current tab after the tints.
+        // With the lens active these tints are inside its backdrop; the fallback keeps the same order.
         if (!drewLens) {
             drawSurfaceTints(canvas, 0f, 0f, w, h, radius, p);
             if (mCustomContentColor != null && p > 0.01f
@@ -502,7 +410,6 @@ final class DropletPanel extends View {
             canvas.drawRoundRect(half, half, w - half, h - half,
                     radius - half, radius - half, mHighlight);
 
-            // InnerShadow(radius = 8dp * progress, black @ 0.15, alpha = progress)
             float inner = 8f * mDensity * p;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                     && inner > 0.5f && mInnerShader != null
@@ -521,8 +428,7 @@ final class DropletPanel extends View {
     /** Draws the resting wash and press tint below tab content. */
     private void drawSurfaceTints(Canvas canvas, float left, float top,
                                   float right, float bottom, float radius, float p) {
-        // A 10% black wash is noticeably heavier than the equivalent white wash,
-        // so the light capsule uses half the opacity.
+        // Black wash reads heavier than white; the light capsule uses half the opacity.
         int restingAlpha = mNight ? 0x1A : 0x0D;
         int washAlpha = Math.round(restingAlpha * (1f - p));
         if (washAlpha > 0) {
@@ -537,10 +443,7 @@ final class DropletPanel extends View {
         }
     }
 
-    /**
-     * Repaints the selected tab above the resting capsule so the capsule changes
-     * only its background, not the app's selected icon/text colour.
-     */
+    /** Repaints the selected tab above the capsule so only the background is tinted. */
     private void drawRestingTab(Canvas canvas) {
         ViewGroup tabRow = mTabRowRef.get();
         int index = TabBarBridge.selectedIndex(tabRow);
@@ -576,17 +479,12 @@ final class DropletPanel extends View {
         mBackdropNode.setRenderEffect(mBackdropEffect);
     }
 
-    /**
-     * Builds the lens input from the already-blurred page, the glass surface,
-     * and a clear enlarged copy of the tabs.
-     */
+    /** Builds the lens input from the blurred page, the glass surface and the enlarged tab copy. */
     private void paintBackdrop(Canvas c, int nw, int nh, int[] self,
                                float p, float viewScale) {
         ViewGroup tabRow = mTabRowRef.get();
         int[] src = mSrc;
-        // Apply the scale compensation while compositing the effected node, not
-        // while recording its source. This keeps the 4dp blur at 4dp after the
-        // outer droplet scale is applied instead of enlarging the blur radius.
+        // Scale-compensate while compositing the node so the 4dp blur stays 4dp.
         int pageSave = c.save();
         if (Math.abs(viewScale - 1f) > 0.001f) {
             c.scale(1f / viewScale, 1f / viewScale,
@@ -595,14 +493,12 @@ final class DropletPanel extends View {
         c.drawRenderNode(mBackdropNode);
         c.restoreToCount(pageSave);
 
-        // The glass wash belongs to the growing droplet itself, so it is not
-        // inverse-scaled with the screen-space page and tabs.
+        // The glass wash belongs to the growing droplet, so it is not inverse-scaled.
         float radius = (nh - mPad * 2) * 0.5f;
         c.drawRoundRect(mPad, mPad, nw - mPad, nh - mPad,
                 radius, radius, mPillSurface);
 
-        // Preserve the exact resting material under the original pill. The new
-        // blurred page node supplies only the enlarged overflow around it.
+        // Keep the exact resting pill material; the new node only supplies the overflow.
         View pill = mPillRef.get();
         if (tabRow != null && ViewGeom.unscaledScreenPos(tabRow, src)) {
             int save = c.save();
@@ -621,8 +517,7 @@ final class DropletPanel extends View {
             c.restoreToCount(save);
         }
 
-        // These tints belong to the surface, not to the icon/text. Keeping them
-        // below the tab copy removes the press-dark / release-light colour jump.
+        // Tints belong to the surface, below the tab copy, so press/release does not jump.
         drawSurfaceTints(c, mPad, mPad, nw - mPad, nh - mPad, radius, p);
 
         if (tabRow != null) {
@@ -678,10 +573,7 @@ final class DropletPanel extends View {
         int nh = h + mPad * 2;
         mNode.setPosition(0, 0, nw, nh);
 
-        // getLocationOnScreen() reports the *scaled* position — the droplet is
-        // blown up to 78/56 while held — but this canvas is in unscaled local
-        // coordinates. Derive the unscaled screen position from an ancestor that
-        // never scales, otherwise every sample lands somewhere else entirely.
+        // getLocationOnScreen includes the 78/56 drag scale; derive the unscaled position from an ancestor.
         int[] self = mSelf;
         if (!ViewGeom.unscaledScreenPos(this, self)) {
             return false;
@@ -700,35 +592,23 @@ final class DropletPanel extends View {
         mLens.setFloatUniform("size", w, h);
         mLens.setFloatUniform("offset", -mPad, -mPad);
         mLens.setFloatUniform("cornerRadii", radius, radius, radius, radius);
-        // KernelSU's 10dp band sits just outside its tab content. WeChat's is
-        // the same size inside a shorter droplet, so a fixed 10dp swallows the
-        // top of the icon while the label — whose glyphs sit well inside their
-        // box — stays clear, and the droplet reads as lopsided. Take the band
-        // from the room the content actually leaves instead, never more than
-        // KernelSU asks for.
+        // Limit the band to the room the content leaves, never above KernelSU's 10dp value.
         float band = REFRACTION_DP * mDensity;
         float half = contentHalfHeight(tabRow);
         if (half > 0f) {
             float scale = ViewGeom.cumulativeScale(this);
             float contentSafe = Math.max(0f,
                     h * 0.5f - half * (1f + TAB_ZOOM * p) / scale);
-            // Let a small part of the wider rim overlap the content bounds. The
-            // old strict clamp reduced WeChat back to roughly 14–15% and made the
-            // edge deformation look too thin even though the centre stayed clear.
+            // Let the wider rim overlap content bounds slightly instead of a strict clamp.
             float preferred = Math.min(band, h * REFRACTION_FRACTION);
             band = Math.min(band, Math.max(contentSafe, preferred));
         } else if (LiquidGlassModule.app() == HostApp.QQ) {
-            // QQ's first child is layout chrome rather than measurable content.
-            // Use the same slightly widened fraction as WeChat while keeping the
-            // full 10dp shader value as a hard upper bound.
+            // QQ's first child is layout chrome; use the widened fraction with 10dp cap.
             band = Math.min(band, h * REFRACTION_FRACTION);
         }
         mLens.setFloatUniform("refractionHeight", band * p);
         mLens.setFloatUniform("refractionAmount", -band * (AMOUNT_DP / REFRACTION_DP) * p);
-        // depthEffect adds normalize(centeredCoord) to the gradient, which swings
-        // hard near the middle of a droplet this flat and draws a visible ring at
-        // the refraction boundary. KernelSU's droplet is far taller, so it never
-        // shows there.
+        // depthEffect draws a visible ring at the boundary on this flat droplet; keep it off.
         mLens.setFloatUniform("depthEffect", 0f);
         mLens.setFloatUniform("chromaticAberration", ABERRATION);
         mNode.setRenderEffect(

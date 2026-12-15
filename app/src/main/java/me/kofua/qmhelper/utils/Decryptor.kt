@@ -15,12 +15,7 @@ typealias SingleDecryptListener = (
     srcFile: File, current: Int, total: Int, success: Boolean
 ) -> Unit
 
-/**
- * 已下载音乐的批量解密。
- *
- * 流程：找加密文件 → 取 eKey → 宿主解密器写出明文 → 校验容器 → 按真实容器命名 → 写媒体库。
- * 任一步失败即删除半成品并返回失败。
- */
+/** 已下载音乐的批量解密：取 eKey → 宿主解密器写出明文 → 校验容器 → 按真实容器命名 → 写媒体库。 */
 object Decryptor {
 
     /** 加密扩展名 → 明文扩展名（只用于命名参考，最终以产物真实容器为准）。 */
@@ -65,16 +60,13 @@ object Decryptor {
         "mmp4" to "mp4",
     )
 
-    /** 明文扩展名集合，用于识别「名字里既有加密又有明文扩展名」的情况。 */
     private val PLAIN_EXTS = setOf("flac", "ogg", "mp3", "m4a", "mp4", "wav", "ape")
 
-    /** 文件名里的下载标记，如 `xxx [mqms2]`。 */
     private val MQMS_RE = Regex("""\s*\[mqms\d*]""")
 
     /** 解密块大小，与宿主一致。 */
     private const val CHUNK = 0x2000
 
-    /** 容器魔数探测范围。 */
     private const val HEAD_SCAN = 2048
 
     private const val CLS_DECRYPTOR =
@@ -106,7 +98,6 @@ object Decryptor {
         return Triple(total, success, successOrigSongs)
     }
 
-    /** 该文件名是否为 QQ 音乐的加密音乐。 */
     fun isEncrypted(file: File): Boolean = parseName(file) != null
 
     // ------------------------------------------------------------------ 单文件
@@ -154,7 +145,7 @@ object Decryptor {
         return true
     }
 
-    /** 用宿主的解密器把 src 解到 temp；两种驱动方式都试一遍。 */
+    /** 依次尝试整文件与分块两种宿主解密方式。 */
     private fun decryptToTemp(src: File, temp: File, eKey: String): Boolean {
         if (decryptViaCompanion(src, temp, eKey) && temp.length() > 0) return true
         temp.delete()
@@ -264,11 +255,7 @@ object Decryptor {
 
     // ------------------------------------------------------------------ 校验
 
-    /**
-     * 确认产物是音频：按魔数认出容器类型；开头若有杂质就裁掉。
-     *
-     * @return 容器对应的扩展名；认不出来返回 null
-     */
+    /** 按魔数识别产物容器并裁掉开头杂质；返回扩展名，认不出返回 null。 */
     private fun inspectAndTrim(file: File): String? {
         if (!file.isFile || file.length() < 1024) return null
         val head = ByteArray(minOf(HEAD_SCAN.toLong(), file.length()).toInt())
@@ -281,7 +268,6 @@ object Decryptor {
         return hit.first
     }
 
-    /** 返回 (扩展名, 魔数偏移)。 */
     private fun detectContainer(head: ByteArray): Pair<String, Int>? {
         val start = 0
         for (offset in start..(head.size - 12).coerceAtLeast(0)) {
@@ -340,7 +326,6 @@ object Decryptor {
         return null
     }
 
-    /** 所有可能存放下载音乐的目录。 */
     fun songDirs(): List<File> {
         val dirs = linkedSetOf<File>()
         runCatching {
@@ -360,7 +345,6 @@ object Decryptor {
         return dirs.filter { it.isDirectory }
     }
 
-    /** 扫描所有加密音乐。 */
     private fun getEncSongs(): List<File> = songDirs()
         .flatMap { dir -> dir.listFiles()?.toList() ?: listOf() }
         .filter { it.isFile && parseName(it) != null }

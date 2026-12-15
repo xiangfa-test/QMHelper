@@ -5,10 +5,7 @@ import me.kofua.qmhelper.XposedInit
 import java.io.File
 import java.util.zip.ZipFile
 
-/**
- * 加载 DexKit 的原生库。宿主进程的默认搜索路径可能没有模块 APK 的库，
- * 因此还会按模块的安装路径查找和加载。
- */
+/** 加载 DexKit 原生库；宿主默认搜索路径可能没有模块 APK 的库，需按模块安装路径查找。 */
 object NativeLib {
 
     private const val LIB_NAME = "dexkit"

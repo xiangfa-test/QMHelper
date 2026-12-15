@@ -4,9 +4,7 @@ import me.kofua.qmhelper.utils.AdCgiDump
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * 广告 CGI 记录的行格式（写文件的部分依赖 Context，纯 JVM 只测格式化）。
- */
+/** 广告 CGI 记录的行格式（纯 JVM 只测格式化）。 */
 class AdCgiDumpTest {
 
     @Test
@@ -22,7 +20,6 @@ class AdCgiDumpTest {
         val payload = "x".repeat(5000)
         val line = AdCgiDump.format("p", payload, "t")
         assertTrue(line.contains("字)"))
-        // 截断后总长度明显小于原始响应
         assertTrue(line.length < payload.length)
     }
 

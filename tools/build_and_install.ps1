@@ -1,15 +1,5 @@
-# QMHelper 本地构建 / 安装 / 热重载 / 看日志一条龙
-#
-# 为什么需要这个脚本：
-#   * LSPosed 是**进程内注入**，改完模块只需要「杀掉 Q音 再启动」就会重载新模块，
-#     不需要重启模拟器、也不需要重启 LSPosed —— 所以迭代循环就是"装 + 杀 + 起 + 看日志"。
-#   * LSPosed 的模块日志不在 logcat 里，而在 /data/adb/lspd/log/ 下，且需要 root 才能读。
-#     这里直接 tail 那个文件，按模块包名过滤。
-#
-# 用法：
-#   pwsh -NoProfile -ExecutionPolicy Bypass -File tools\build_and_install.ps1                  # 构建 + 装 + 热重载 + 打日志
-#   pwsh -NoProfile -ExecutionPolicy Bypass -File tools\build_and_install.ps1 -SkipBuild        # 只装已有的包
-#   pwsh -NoProfile -ExecutionPolicy Bypass -File tools\build_and_install.ps1 -BuildOnly        # 只编译 debug + release
+# QMHelper 本地构建 / 安装 / 热重载 / 看日志
+# 用法：pwsh -File tools\build_and_install.ps1 [-SkipBuild] [-BuildOnly] [-DebugBuild] [-Release] [-Serial xxx]
 param(
     [switch]$SkipBuild,
     [switch]$Release,

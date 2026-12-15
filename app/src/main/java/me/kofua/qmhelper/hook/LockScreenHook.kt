@@ -9,13 +9,9 @@ import me.kofua.qmhelper.utils.edit
 import me.kofua.qmhelper.utils.sPrefs
 import java.io.File
 
-/**
- * 强制保持「锁屏图片设置 → 使用QQ音乐锁屏」为关闭。
- * 拦 `qqmusicplayer` 偏好里 `enableLockScreen` 的读写，并在启动时复位已存的开启状态。
- */
+/** 强制关闭「使用QQ音乐锁屏」：拦截 `enableLockScreen` 读写并在启动时复位已存开启状态。 */
 object LockScreenHook : BaseHook("LockScreenHook") {
 
-    /** 模块设置面板里的开关 key。 */
     internal const val PREF_ENABLED = "disable_lock_screen"
 
     private var loggedBlockedWrite = false
@@ -54,13 +50,12 @@ object LockScreenHook : BaseHook("LockScreenHook") {
         if (installed > 0) Log.done("锁屏图片：已接管 enableLockScreen")
     }
 
-    /** 子进程入口：不写 prefs，避免整份文件回写覆盖主进程的改动。 */
+    /** 子进程入口：不写 prefs。 */
     fun hookInChildProcess() {
         writePrefs = false
         install(HostApi(classLoader))
     }
 
-    /** 把已存的「开启」状态改回关闭。 */
     private fun resetStoredSwitch() {
         try {
             val prefs = hostPrefs()
@@ -78,12 +73,7 @@ object LockScreenHook : BaseHook("LockScreenHook") {
     private fun hostPrefs(): SharedPreferences =
         currentContext.getSharedPreferences(QmLocators.PREF_LOCK_SCREEN_FILE, Context.MODE_MULTI_PROCESS)
 
-    /**
-     * 判断对象是否属于 `qqmusicplayer` 这份偏好。
-     *
-     * prefs 实例和它的 Editor 内部类身上都带一个 `File` 字段或指向对方的合成字段，
-     * 顺着找几层拿到文件名再比，避免写死字段名。
-     */
+    /** 沿字段链找 `File` / `SharedPreferencesImpl` 引用比对文件名，避免写死字段名。 */
     private fun isHostPrefs(target: Any?): Boolean {
         var current: Any? = target
         repeat(3) {

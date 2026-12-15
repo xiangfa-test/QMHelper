@@ -15,12 +15,7 @@ import org.json.JSONObject
 import java.lang.reflect.Modifier
 import java.util.concurrent.atomic.AtomicBoolean
 
-/**
- * 过滤带广告标记的推广，以及单独下发的广告卡片和弹窗。
- *
- * 判定沿用宿主自己的字段：`creative.option.isShowAdMark` 或 `madAdInfo.adTag == "广告"`。
- * 字段读取全部走 [RobustReflection]，某个版本少一个字段也只是少一条判定，不会打断整条 hook。
- */
+/** 过滤带广告标记的推广及单独下发的广告卡片和弹窗；字段读取走 [RobustReflection]，缺字段只少一条判定。 */
 object CommonAdsHook : BaseHook("CommonAdsHook") {
 
     const val PREF_BLOCK_COMMON_ADS = "block_common_ads"
@@ -39,7 +34,6 @@ object CommonAdsHook : BaseHook("CommonAdsHook") {
                 }) installed++
             }
         }
-        // 横幅请求直接返回空
         val bannerOwner = hookInfo.bannerManager.clazz.from(classLoader)
         if (host.hookBefore(host.methodOf(bannerOwner, hookInfo.bannerManager.requestAd)) {
                 if (prefs.getBoolean(PREF_BLOCK_COMMON_ADS, false)) it.result = null
@@ -287,7 +281,6 @@ object CommonAdsHook : BaseHook("CommonAdsHook") {
         isPromotionPage(JSONObject(pageOptions).optString("page_name"))
     }.getOrDefault(false)
 
-    /** 从广告列表里摘掉带标记的条目。 */
     private fun filterAds(result: Any?) {
         val ads = result as? MutableList<*> ?: return
         for (i in ads.size - 1 downTo 0) {

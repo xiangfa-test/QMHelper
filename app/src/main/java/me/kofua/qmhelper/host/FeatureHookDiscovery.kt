@@ -182,8 +182,7 @@ internal class FeatureHookDiscovery(internal val dex: DexHelper) {
     }
 
     private fun findRedDotField(bind: MethodData): FieldData? {
-        // The regular row binds multiple ImageViews. Find the field written by
-        // the initializer immediately after it reads the red_dot resource.
+        // Row binds multiple ImageViews; take the field written right after reading red_dot.
         return bind.declaredClass?.methods.orEmpty()
             .filter { it.name == "<init>" || it.signature("void", CONTEXT) }
             .mapNotNull { initializer ->

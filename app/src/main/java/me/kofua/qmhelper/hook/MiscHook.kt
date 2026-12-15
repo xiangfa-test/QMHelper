@@ -20,7 +20,7 @@ object MiscHook : BaseHook("MiscHook") {
         private set
     private const val KEY_SDCARD = "allow_save_to_sdcard_extern"
 
-    /** 下载文件名上限（宿主原本是 60 字符，这里放宽到 250 字节）。 */
+    /** 下载文件名上限（字节）。 */
     private const val MAX_NAME_BYTES = 250
 
     override fun install(host: HostApi) {
@@ -50,7 +50,7 @@ object MiscHook : BaseHook("MiscHook") {
             }
         ) return false
 
-        // The host also uses the formatter for ringtones. Scope the change to song downloads.
+        // The formatter is shared with ringtones; scope the change to song downloads.
         val handle = entry.hookAround { chain ->
             if (!prefs.getBoolean(PREF_FIX_FILENAME, false) || formattingSong.get() == true) {
                 chain.proceed()

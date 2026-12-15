@@ -17,11 +17,7 @@ import me.kofua.qmhelper.utils.runCatchingOrNull
 import me.kofua.qmhelper.utils.sPrefs
 import me.kofua.qmhelper.utils.toJSONObject
 
-/**
- * 主题 / 播放页的网页解锁：在 WebView 的 `onPageStarted` 里注入脚本，并替换 CGI 响应。
- *
- * 宿主的 WebView 有系统版和 X5 版两套，各自挂一次；某个壳不存在只影响它自己。
- */
+/** 主题 / 播放页网页解锁：在 WebView 的 onPageStarted 注入脚本并改写 CGI 响应（系统版与 X5 各挂一次）。 */
 object WebViewHook : BaseHook("WebViewHook") {
 
     private val hidden by lazy { sPrefs.getBoolean("hidden", false) }
@@ -67,7 +63,6 @@ object WebViewHook : BaseHook("WebViewHook") {
         if (installed > 0) Log.done("网页解锁：已接管 $installed 个 WebView")
     }
 
-    /** 系统 WebView。 */
     private fun hookSystemWebView(host: HostApi): Int {
         val spec = method {
             name = "setWebViewClient"
@@ -82,7 +77,6 @@ object WebViewHook : BaseHook("WebViewHook") {
         ) 1 else 0
     }
 
-    /** X5（腾讯浏览服务）WebView。 */
     private fun hookX5WebView(host: HostApi): Int {
         val webViewClass = qmPackage.x5WebViewClass ?: return 0
         if (BuildConfig.DEBUG) {
@@ -101,7 +95,6 @@ object WebViewHook : BaseHook("WebViewHook") {
         ) 1 else 0
     }
 
-    /** 给页面回调挂 onPageStarted（每个 client 类只挂一次）。 */
     private fun attachPageStarted(client: Class<*>, webViewType: Class<*>) {
         if (!hookedClient.add(client)) return
         runCatching {

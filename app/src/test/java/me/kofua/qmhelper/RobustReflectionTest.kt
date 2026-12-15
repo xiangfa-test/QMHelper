@@ -7,9 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * 安全反射层：读不到/写不进都要安静地返回默认值，绝不打断 hook。
- */
+/** 安全反射层：读不到/写不进时安静返回默认值。 */
 class RobustReflectionTest {
 
     @Suppress("unused")

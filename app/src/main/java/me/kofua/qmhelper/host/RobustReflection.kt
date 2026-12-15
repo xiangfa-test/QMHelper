@@ -5,9 +5,7 @@ import me.kofua.qmhelper.utils.callMethod
 import me.kofua.qmhelper.utils.lookupField
 import java.lang.reflect.Field
 
-/**
- * 安全反射工具：字段读写、静态成员、方法调用；失败返回默认值并记一条 step 日志。
- */
+/** 安全反射工具：失败返回默认值并记一条 step 日志。 */
 object RobustReflection {
 
     /** 取字段（含父类）；找不到返回 null。 */

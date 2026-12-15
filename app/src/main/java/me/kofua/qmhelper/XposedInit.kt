@@ -180,12 +180,7 @@ class XposedInit : XposedModule() {
         StartupDiagnostics.event("读取", "QMHelper 启动偏好", preferencesStarted, preferencesDuration)
     }
 
-    /**
-     * 记录宿主当前前台 Activity。
-     *
-     * 模块自己的设置面板是弹在宿主窗口上的 Dialog，需要"此刻正在看的那个 Activity"。
-     * 挂 `Activity#onResume` 最省：每个 Activity 只触发一次，也不用反射 ActivityThread 的私有表。
-     */
+    /** 记录宿主前台 Activity：设置面板是宿主窗口上的 Dialog，挂 Activity#onResume 最省。 */
     private fun installActivityTracker() = runCatching {
         android.app.Activity::class.java
             .getDeclaredMethod("onResume")
@@ -237,15 +232,7 @@ class XposedInit : XposedModule() {
         }
     }
 
-    /**
-     * 逐个安装 Hook，并把每个功能的结果汇总成一份报告。
-     *
-     * 单个功能失败不影响其它功能（每个 `hook()` 自己兜异常），最后统一打日志：
-     *
-     * ```
-     * feature=CommonAdsHook status=METHOD_NOT_FOUND installed=0 hostVersion=7755 targetVersion=7755 locator=...
-     * ```
-     */
+    /** 逐个安装 Hook 并汇总报告；单个功能失败不影响其它功能。 */
     private fun startHook(hooks: List<BaseHook>) {
         val results = hooks.map { hook ->
             StartupDiagnostics.measure("安装功能", hook.feature) { hook.hook() }

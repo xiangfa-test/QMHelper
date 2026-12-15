@@ -159,8 +159,7 @@ public final class MusicNavigation {
             paddedSlotHeight = nativeSlotHeight >= 0 ? nativeSlotHeight + extraHeight : nativeSlotHeight;
             boolean showNavigation = isDesktopOnTop();
             original.height = showNavigation ? paddedSlotHeight : nativeSlotHeight;
-            // Reserve the player lift as layout space above the bottom-anchored tabs.
-            // A negative translation on the first child instead paints outside the dock.
+            // Reserve the player lift as layout margin above the bottom-anchored tabs.
             int lift=Math.round(4*density);
             if(original instanceof ViewGroup.MarginLayoutParams){
                 ((ViewGroup.MarginLayoutParams)original).topMargin+=lift;
@@ -186,8 +185,7 @@ public final class MusicNavigation {
                     navigationClearance = extraHeight;
                     original.height = nativeSlotHeight;
                     slot.setLayoutParams(original);
-                    // Draw the pill in the outer frame: the host dock clips at its own
-                    // measured height even when its parent has room below that edge.
+                    // Draw the pill in the outer frame: the host dock clips at its own measured height.
                     FrameLayout outer=(FrameLayout)frame;
                     slot.removeView(host);
                     FrameLayout pillSlot=new FrameLayout(bar.getContext()) {
@@ -211,8 +209,7 @@ public final class MusicNavigation {
                         }
                     };
                     pillSlot.setTag(this); pillSlot.setClipChildren(false); pillSlot.setClipToPadding(false);
-                    // The pressed lens scales to 78/56 and the spring can overshoot.
-                    // Give it a real drawing gutter; keep the native row at its resting size.
+                    // Drawing gutter for the pressed lens (scales to 78/56) and spring overshoot.
                     navigationBleed = Math.round(16 * density);
                     FrameLayout.LayoutParams position = new FrameLayout.LayoutParams(
                             width + 2 * navigationBleed, height + 2 * navigationBleed,
@@ -318,8 +315,7 @@ public final class MusicNavigation {
                 View image = ((ViewGroup) child).getChildAt(0);
                 if (image instanceof ImageView
                         && image.getClass().getName().endsWith(".MiniBarContentChangeImageView")) {
-                    // The expanded card's solid backing and the copied controls
-                    // share this wrapper. Keep both out of the glass rendering.
+                    // Keep the expanded card's solid backing and the copied controls out of the glass.
                     if (child.getTransitionAlpha() != 0f) child.setTransitionAlpha(0f);
                     break;
                 }
@@ -402,12 +398,10 @@ public final class MusicNavigation {
         };
 
         private float artworkRadius(int size, float compactHeight, float compactWeight) {
-            // Start with the expanded artwork's square silhouette; a half-size
-            // radius here introduces a circular intermediate before the compact card.
+            // Start square; a half-size radius here would show a circular intermediate.
             float expandedRadius = 0f;
             if (compactWeight == 0f) return expandedRadius;
-            // Use concentric corners: the inner radius is the panel's radius
-            // less the physical inset, converted back to the artwork's scale.
+            // Concentric corners: panel radius less the physical inset, back at artwork scale.
             float inset = Math.max(0f, (compactHeight - size * ARTWORK_SCALE) * 0.5f);
             float compactRadius = (Math.min(MINI_CORNER_RADIUS_DP * density, compactHeight * 0.5f) - inset)
                     / ARTWORK_SCALE;
@@ -560,8 +554,7 @@ public final class MusicNavigation {
             if (window == null || insets == null || insets.isVisible(WindowInsets.Type.ime())) return;
             boolean gestureBar = insets.getInsets(WindowInsets.Type.navigationBars()).bottom > 0
                     && insets.getInsets(WindowInsets.Type.tappableElement()).bottom == 0;
-            // The host's page stack already fills the window. Let it show through
-            // the gesture bar while keeping the host's status bar and button navigation.
+            // Show the page stack through the gesture bar; keep the host's status bar and button navigation.
             if (gestureBar && window.getNavigationBarColor() != Color.TRANSPARENT) {
                 window.setNavigationBarColor(Color.TRANSPARENT);
             }
@@ -680,8 +673,7 @@ public final class MusicNavigation {
                 float contentHeight = icon.getHeight() + gap + label.getHeight();
                 if (contentHeight > host.getHeight()) continue;
                 float iconTop = (host.getHeight() - contentHeight) * 0.5f - tabTop;
-                // Keep the two slots independent: the host can re-lay out only
-                // the selected label before its selection animation has ended.
+                // Keep icon and label slots independent: the host may re-lay-out only the selected label.
                 icon.setTranslationY(iconTop - icon.getTop());
                 label.setTranslationY(iconTop + icon.getHeight() + gap - label.getTop());
 
@@ -730,8 +722,7 @@ public final class MusicNavigation {
             ViewGroup.LayoutParams hostParams = host.getLayoutParams();
             if (available <= 0) return hostParams.width;
 
-            // QQ Music can add or remove labels after binding the native row.
-            // The dock slot keeps the full native width while the glass row changes size.
+            // Labels can be added or removed after binding; the slot keeps native width while the glass row resizes.
             int width = navigationWidth(available);
             if (hostParams.width != width) {
                 hostParams.width = width;

@@ -13,9 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-/**
- * 宿主定位器：类/方法/字段解析 + 失败上报（锚点要能出现在结果里）。
- */
+/** 宿主定位器：类/方法/字段解析与失败上报。 */
 class HostLocatorTest {
 
     @Suppress("unused")

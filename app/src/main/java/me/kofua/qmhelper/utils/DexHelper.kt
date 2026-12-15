@@ -16,36 +16,7 @@ import java.lang.reflect.Field
 import java.lang.reflect.Member
 import java.lang.reflect.Method
 
-/**
- * Q音 内部被混淆的类/方法/字段的**运行时索引**。
- *
- * 上游 1.1.4 的这层是**自研 JNI**（`app/src/main/jni/qmhelper.cc` + DexBuilder，按 dex
- * cookie 直接读内存里的 dex，再用一堆 `long` 索引换来换去）。那套东西：
- *
- *  - 需要 NDK 25 + CMake + 一个 DexBuilder 的 submodule 才能编译（发布源码时很劝退）；
- *  - 索引语义是"返回 long，再 decode 成 Member"，调用点写起来很绕；
- *  - 一旦 Q音 把题面（字符串/短签名）改掉，调试基本只能靠猜。
- *
- * 现在换成 **DexKit 2.3.1**：同样是 C++ 索引（`libdexkit.so`），但：
- *
- *  - 查询写成声明式 matcher（`usingStrings` / `protoShorty` / `invokeMethods` …），
- *    和"这个类里出现过哪些字符串"这种定位思路天然对齐；
- *  - 直接返回可解析成 `Class`/`Method` 的结果对象，不再需要 long ↔ Member 转换；
- *  - 索引按 classloader 缓存，Q音 那种 176 万方法的大包预热一次之后每次查询都是毫秒级。
- *
- * ## 与旧接口的对应关系
- *
- * 为了不动 `QMPackage.kt` 里 60 多处定位代码，这里保留了旧方法名与参数名，
- * 但**参数/返回值从 `long` 索引换成了真正的 `Class` / `Member`**：
- *
- * | 旧 | 新 |
- * | --- | --- |
- * | `findMethodUsingString(str).firstOrNull()` → Long | → [Method] |
- * | `decodeMethodIndex(index)` | 恒等（已经是 Member） |
- * | `encodeClassIndex(clazz)` / `encodeMethodIndex(m)` | 恒等（已经是 Class/Member） |
- *
- * 也就是说 `decode*`/`encode*` 现在只是"语义占位"，调用点可以原样保留。
- */
+/** Q音 混淆类/方法/字段的运行时索引（DexKit）；旧 long 索引接口以恒等语义保留。 */
 class DexHelper(private val classLoader: ClassLoader) : AutoCloseable {
 
     private val bridge: DexKitBridge? = run {
@@ -68,14 +39,7 @@ class DexHelper(private val classLoader: ClassLoader) : AutoCloseable {
 
     // ------------------------------------------------------------------ 查找
 
-    /**
-     * 按"方法体内引用过某个字符串"定位方法。
-     *
-     * 参数全部是可选约束（AND 关系）：
-     *  - [matchPrefix] true 用 StartsWith 匹配，false 用 Contains —— 上游传 false 时是
-     *    精确等值；这里放成 Contains 是因为 Q音 新版把很多日志文案追加了后缀，
-     *    只认等值会大面积失配（21.0.5.3 实测）。
-     */
+    /** 按方法体内引用过的字符串定位方法；[matchPrefix] 为 false 时用 Contains（Q音 新文案带后缀，等值会失配）。 */
     fun findMethodUsingString(
         str: String,
         matchPrefix: Boolean = false,
@@ -125,7 +89,6 @@ class DexHelper(private val classLoader: ClassLoader) : AutoCloseable {
                 .matcher(ClassMatcher().interfaces(InterfacesMatcher().add(type))),
         ).orEmpty()
 
-    /** 用 DexKit 的批量字符串搜索接口（比单条 matcher 更稳，且能一次拿全量）。 */
     private fun queryUsingString(str: String, matchType: StringMatchType): List<MethodData> {
         val dexKit = bridge ?: return emptyList()
         return try {
@@ -152,7 +115,7 @@ class DexHelper(private val classLoader: ClassLoader) : AutoCloseable {
         }
     }
 
-    /** DexKit 不直接给短签名，这里按参数类型名自己拼（L 开头记 L，基本类型取首字母）。 */
+    /** DexKit 不直接给短签名，这里自行拼接。 */
     private fun MethodData.protoShortyOf(): String = buildString {
         append(returnTypeName.shortyOf())
         paramTypeNames.forEach { append(it.shortyOf()) }
@@ -171,7 +134,7 @@ class DexHelper(private val classLoader: ClassLoader) : AutoCloseable {
         else -> 'L'
     }
 
-    /** 按"方法调用了 [target]"定位调用方（等价于旧版的 findMethodInvoking）。 */
+    /** 定位调用了 [target] 的方法。 */
     fun findMethodInvoking(
         target: Member,
         returnType: Class<*>? = null,
@@ -189,7 +152,7 @@ class DexHelper(private val classLoader: ClassLoader) : AutoCloseable {
         if (parameterTypes != null && parameterTypes.isNotEmpty()) matcher.paramTypes(*parameterTypes)
     }
 
-    /** 按"方法被 [target] 调用"定位被调方（等价于旧版的 findMethodInvoked）。 */
+    /** 定位被 [target] 调用的方法。 */
     fun findMethodInvoked(
         target: Member,
         returnType: Class<*>? = null,
@@ -209,13 +172,11 @@ class DexHelper(private val classLoader: ClassLoader) : AutoCloseable {
 
     // ------------------------------------------------------------------ 兼容层
 
-    /** 旧接口：把 long 索引解成 Member。现在结果本身就是 Member，恒等返回。 */
+    /** 旧接口兼容：恒等返回。 */
     fun decodeMethodIndex(member: Member): Member? = member
 
-    /** 旧接口：把 Member 编成 long 索引。现在恒等返回 Member。 */
     fun encodeMethodIndex(member: Member): Member = member
 
-    /** 旧接口：类索引 ↔ Class。现在恒等。 */
     fun encodeClassIndex(clazz: Class<*>): Class<*> = clazz
 
     fun decodeClassIndex(clazz: Class<*>): Class<*>? = clazz
@@ -224,7 +185,7 @@ class DexHelper(private val classLoader: ClassLoader) : AutoCloseable {
 
     fun encodeFieldIndex(field: Field): Field = field
 
-    /** 预热全部索引（Q音 dex 多，先用一次比在 UI 线程上抖强）。 */
+    /** 预热全部索引。 */
     fun createFullCache() = runCatching { bridge?.initFullCache() }.onFailure {
         Log.w("initFullCache 失败（不影响使用）: ${it.message}")
     }
@@ -235,7 +196,7 @@ class DexHelper(private val classLoader: ClassLoader) : AutoCloseable {
 
     // ------------------------------------------------------------------ 内部
 
-    /** 把 Member 包装成 DexKit 的 matcher（重载里 Method/Constructor/String 会互相歧义，所以显式分派）。 */
+    /** 包装为 DexKit matcher（重载歧义，显式分派）。 */
     private fun matcherOf(target: Member): MethodMatcher = when (target) {
         is Method -> MethodMatcher(target)
         is Constructor<*> -> MethodMatcher(target)
@@ -258,13 +219,7 @@ class DexHelper(private val classLoader: ClassLoader) : AutoCloseable {
         }
     }
 
-    /**
-     * [MethodData] → 真实 [Method]。
-     *
-     * 先按 `getMethodInstance`（DexKit 自己按 descriptor + classloader 解析，最准），
-     * 失败再退回"类 + 名字 + 参数名"手工匹配 —— Q音 里有些方法挂在父类上，
-     * descriptor 里的 declaringClass 是子类，DexKit 那条路会抛 NoSuchMethodException。
-     */
+    /** [MethodData] → [Method]；descriptor 解析失败时沿父类手工匹配（Q音 有方法挂在父类上）。 */
     private fun MethodData.toMethodOrNull(): Method? {
         runCatching { getMethodInstance(classLoader) }.getOrNull()?.let { return it.also { m -> m.isAccessible = true } }
         val declared = runCatching { declaredClass?.getInstance(classLoader) }.getOrNull() ?: return null

@@ -38,10 +38,7 @@ private fun trimFilename(res: StringBuilder, maxBytes: Int) {
     }
 }
 
-/**
- * Mutate the given filename to make it valid for a FAT filesystem,
- * replacing any invalid characters with "_".
- */
+/** Make filename valid for a FAT filesystem, replacing invalid characters with "_". */
 fun String?.toValidFatFilename(@IntRange(1, 255) maxBytes: Int = 255): String {
     require(maxBytes <= 255) { "maxBytes must not greater than 255." }
     if (isNullOrEmpty() || "." == this || ".." == this)
@@ -51,16 +48,12 @@ fun String?.toValidFatFilename(@IntRange(1, 255) maxBytes: Int = 255): String {
             if (c.isValidFatFilenameChar()) append(c)
             else append('_')
         }
-        // Even though vfat allows 255 UCS-2 chars, we might eventually write to
-        // ext4 through a FUSE layer, so use that limit.
+        // vfat allows 255 UCS-2 chars, but ext4 via FUSE may be the target; use that limit.
         trimFilename(this, maxBytes)
     }
 }
 
-/**
- * Mutate the given filename to make it valid for an ext4 filesystem,
- * replacing any invalid characters with "_".
- */
+/** Make filename valid for an ext4 filesystem, replacing invalid characters with "_". */
 fun String?.toValidExtFilename(@IntRange(1, 255) maxBytes: Int = 255): String {
     require(maxBytes <= 255) { "maxBytes must not greater than 255." }
     if (isNullOrEmpty() || "." == this || ".." == this)
@@ -74,12 +67,8 @@ fun String?.toValidExtFilename(@IntRange(1, 255) maxBytes: Int = 255): String {
     }
 }
 
-/**
- * Check if given filename is valid for a FAT filesystem.
- */
+/** Check if given filename is valid for a FAT filesystem. */
 fun String?.isValidFatFilename() = this != null && this == toValidFatFilename()
 
-/**
- * Check if given filename is valid for an ext4 filesystem.
- */
+/** Check if given filename is valid for an ext4 filesystem. */
 fun String?.isValidExtFilename() = this != null && this == toValidExtFilename()

@@ -1,17 +1,6 @@
 package io.github.liuran001.mmliquidglass;
 
-/**
- * A single critically-parameterised spring, matching Compose's
- * {@code spring(dampingRatio, stiffness, visibilityThreshold)}.
- *
- * <p>KernelSU's bar is animated entirely by springs rather than duration-based
- * interpolators — five of them, each with its own damping and stiffness — so
- * reproducing the feel means reproducing the physics, not approximating it with
- * an {@code OvershootInterpolator}.
- *
- * <p>Integrated semi-implicitly, which stays stable at the stiffnesses used here
- * (up to 1000) as long as steps are clamped to a sane frame time.
- */
+/** Spring matching Compose's spring parameters; semi-implicit up to stiffness 1000. */
 final class Spring {
 
     private final float mStiffness;

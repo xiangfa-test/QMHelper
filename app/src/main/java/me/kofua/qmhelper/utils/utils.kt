@@ -47,7 +47,6 @@ fun getPackageVersion(packageName: String) = try {
     "(unknown)"
 }
 
-/** 宿主 Application 的上下文。 */
 val currentContext: Context by lazy {
     HookEnv.appContext ?: currentApplication() ?: throw IllegalStateException("宿主 Context 尚未就绪")
 }

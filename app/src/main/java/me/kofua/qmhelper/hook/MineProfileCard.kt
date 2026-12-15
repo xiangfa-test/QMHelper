@@ -36,8 +36,7 @@ internal object MineProfileCard {
         findConstructorOrNull(owner, View::class.java, booleanType, booleanType, booleanType, booleanType, booleanType)
     }
 
-    // The controller is discovered through DexKit. Read the views it binds in its
-    // constructor so a new resources.arsc numbering does not invalidate the card.
+    // Read views from DexKit-located controller fields, not resource IDs.
     private class Controller(private val owner: Class<*>) {
         private fun viewField(name: String, type: Class<out View>) =
             owner.findFieldOrNull(name)?.takeIf { type.isAssignableFrom(it.type) }

@@ -11,9 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-/**
- * 功能降级：安装结果 → 「这个功能在本机能不能用」。
- */
+/** 功能降级：安装结果 → 本机是否可用。 */
 class FeatureAvailabilityTest {
 
     @Before

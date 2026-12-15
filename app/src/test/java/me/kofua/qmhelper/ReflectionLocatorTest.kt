@@ -7,11 +7,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/**
- * 定位层（`utils/Reflection.kt`）的参数匹配与重载选择。
- *
- * 宿主升级后最常见的失效形态就是「方法签名对不上」，这里把匹配规则钉死。
- */
+/** 定位层的参数匹配与重载选择。 */
 class ReflectionLocatorTest {
 
     @Suppress("unused")

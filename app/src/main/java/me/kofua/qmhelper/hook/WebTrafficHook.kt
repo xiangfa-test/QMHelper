@@ -14,17 +14,7 @@ import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
-/**
- * 页面内网页抓包：记录 WebView 打开的页面、发出的请求和关键响应体。
- *
- * 抓三处：
- * - WebView 自身的 `loadUrl`：页面级跳转；
- * - WebViewClient 的 `onPageStarted`：宿主自己发起的加载；
- * - WebViewClient 的 `shouldInterceptRequest`：页内资源与 XHR。
- *
- * 响应体不依赖 hook 返回值：只有 GET、且命中白名单域名时，才在后台线程按同一份请求头
- * 复制一次请求，把响应体写进抓包文件。这样既不改动宿主拿到的响应，也不会把 POST 重放一遍。
- */
+/** 网页抓包：Hook loadUrl、onPageStarted、shouldInterceptRequest 记录页面与请求；响应体仅对白名单域名的 GET 后台复制，不改宿主响应、不重放 POST。 */
 object WebTrafficHook : BaseHook("WebTrafficHook") {
 
     /** 单次复制响应最多读这么多，超出只保留前缀。 */

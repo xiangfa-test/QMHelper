@@ -4,16 +4,11 @@ import android.view.View
 import me.kofua.qmhelper.host.ClassLocator
 import me.kofua.qmhelper.host.MethodLocator
 
-/**
- * 宿主定位锚点配置表。
- *
- * 稳定接口和已核对的旧宿主兼容入口。混淆方法的动态定位集中在 FeatureHookDiscovery。
- */
+/** 宿主定位锚点配置表：稳定接口与已核对的旧宿主兼容入口。 */
 object QmLocators {
 
     // ------------------------------------------------------------------ 锁屏开关
 
-    /** 宿主播放器偏好里的锁屏总开关。 */
     const val PREF_LOCK_SCREEN_ENABLE = "enableLockScreen"
 
     /** 偏好文件名（`qqmusicplayer.xml`）。 */
@@ -133,10 +128,7 @@ object QmLocators {
 
     // ------------------------------------------------------------------ 页面抓包
 
-    /**
-     * 承载 H5 页面的 WebViewClient 实现：宿主的回调类、X5 侧、以及 RIF 的 bridge。
-     * 抓包只在这几处挂 `shouldInterceptRequest` / `onPageStarted`，命中不到就只少一层。
-     */
+    /** 承载 H5 页面的 WebViewClient 实现（宿主回调、X5、RIF bridge）；抓包只在这几处挂回调。 */
     val webPageClients = listOf(
         "com.tencent.qqmusic.fragment.webview.callbacks.i",
         "com.tencent.qqmusic.fragment.webview.callbacks.b",
@@ -152,7 +144,6 @@ object QmLocators {
         "android.webkit.WebViewClient",
     )
 
-    /** WebView 自身的 loadUrl（系统版 + X5 版）。 */
     val webViewOwners = listOf(
         "android.webkit.WebView",
         "com.tencent.smtt.sdk.WebView",

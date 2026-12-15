@@ -10,17 +10,8 @@ import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
-/**
- * 单进程内，每种诊断使用一个实例。prefix 为文件名前缀（如 web 或 ad_cgi）。
- * 打开/关闭与分享刷新是同步操作；record 不等待磁盘。一个后台线程按入队顺序写，队满
- * （128 条）丢弃新记录。关闭时取消未写任务，已写记录保留；旧任务永远不复用新会话的流。
- * lines 只计成功写入的逻辑记录（多行正文仍算一条），不含标题、附加头、开始/结束行。
- * 达 2000 条或 1 MiB（包括所有 UTF-8 字节及换行）即停；放不下的记录整条舍弃并停止。
- * 正常关闭/限额尽量补结束行，剩余空间不够则省略。I/O 异常关闭并保留已写部分，不自动重试。
- * 文件名沿用 yyyyMMdd-HHmmss-SSS；同毫秒原子创建递增的六位后缀，时钟回拨延用上次时间。
- * 每次打开按文件名时间与序号淘汰最旧文件，含新会话至多 5 份、共 5 MiB。
- * 仅处理指定目录直属、符合本前缀及日期格式的普通非链接文件，兼容无序号旧名；不递归。
- */
+/** 单进程每类诊断一个实例；record 异步入队（队列 128，满则丢弃），关闭即停写，lines 仅计成功写入的逻辑记录。 */
+/** 达 2000 条或 1 MiB 停止；文件名带时间戳与序号，每次打开按新旧淘汰至多 5 份。 */
 class DiagnosticSessionLog internal constructor(
     prefix: String,
     private val title: String,
@@ -118,7 +109,7 @@ class DiagnosticSessionLog internal constructor(
         }
     }
 
-    /** 刷新已写记录但不等待队列；停止后也能从磁盘找到最近的非空会话。 */
+    /** 刷新当前会话，停止后回退到最近的磁盘会话。 */
     fun latestSession(): File? = synchronized(lock) {
         try {
             current?.let { s ->

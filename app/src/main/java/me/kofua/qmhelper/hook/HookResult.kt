@@ -1,8 +1,6 @@
 package me.kofua.qmhelper.hook
 
-/**
- * 一次 Hook 安装的结果：状态 + 装上的数量 + 首个失败锚点。
- */
+/** 一次 Hook 安装的结果：状态 + 装上的数量 + 首个失败锚点。 */
 enum class HookStatus {
     SUCCESS,
     PARTIAL,
@@ -17,13 +15,7 @@ enum class HookStatus {
 /** 一次定位失败：哪个状态 + 定位锚点（类#方法签名）。 */
 data class HookMiss(val status: HookStatus, val locator: String, val optional: Boolean = false)
 
-/**
- * 单个功能的安装结果。
- *
- * @param installed 成功装上的 hook 数量
- * @param locator   首个失败点的锚点（成功时为空）
- * @param misses    去重后的失败及可选探测记录（最多 32 条）
- */
+/** 单个功能的安装结果：已安装数、首个失败锚点与去重后的失败记录（最多 32 条）。 */
 data class HookResult(
     val feature: String,
     val status: HookStatus,
@@ -34,7 +26,6 @@ data class HookResult(
 ) {
     val ok: Boolean get() = status == HookStatus.SUCCESS || status == HookStatus.PARTIAL || status == HookStatus.SKIPPED
 
-    /** 一行式日志：`feature=X status=Y installed=N locator=...`。 */
     fun toLogLine(hostVersion: Int, targetVersion: Int): String = buildString {
         append("feature=").append(feature)
         append(" status=").append(status.name)
@@ -46,7 +37,6 @@ data class HookResult(
     }
 }
 
-/** 宿主版本信息（用于状态汇总，也方便测试里替换）。 */
 object HostProfile {
 
     /** 适配目标版本与已验证版本都来自 [HostAnchors]，只改那一处。 */
@@ -65,12 +55,7 @@ object HostProfile {
     fun describe(): String = "$hostVersionName($hostVersionCode) → 目标 $targetVersionCode"
 }
 
-/**
- * 安装过程的记录器。
- *
- * 各 hook 在 [hook] 里正常运行，定位/安装的成败由反射与拦截层上报到这里，
- * 最后聚合成 [HookResult]。这样不用在每个 hook 里手写一串 if 判断。
- */
+/** 记录当前线程内各 hook 的定位/安装成败，最后聚合成 [HookResult]。 */
 object HookReporter {
 
     private const val MAX_MISSES = 32

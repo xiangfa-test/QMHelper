@@ -137,8 +137,7 @@ final class MiniPlayerGlassTransition extends FrameLayout {
                     || (height <= visibleHeight && targetHeight <= visibleHeight);
             targetHeight = height;
             if (resizing && sameDirection) {
-                // The host can lay out several intermediate sizes during one transition.
-                // Retarget the glass from its current position without restarting the resize.
+                // Retarget from the current position when the host lays out intermediate sizes.
                 segmentHeight = visibleHeight;
                 segmentFraction = resize.getAnimatedFraction();
             } else if (visibleHeight > 0

@@ -28,12 +28,7 @@ object ModuleSettingsDialog {
     val isShowing: Boolean
         get() = dialog?.isShowing == true
 
-    /**
-     * 在宿主当前 Activity 上弹面板。
-     *
-     * [activity] 用宿主的 Activity（模块 UI 跑在宿主进程里），
-     * 这样不用额外的 Activity 声明，也不需要跳出去。
-     */
+    /** 在宿主当前 Activity 上弹面板，无需额外 Activity 声明。 */
     fun show(activity: android.app.Activity): Boolean {
         return try {
             if (dialog?.isShowing == true) {

@@ -20,11 +20,7 @@ import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 import java.util.WeakHashMap
 
-/**
- * 首页 / 「我的」页 / 播放页的各种净化项。
- *
- * 已创建且无法可靠重建的视图在启动时处理，其余选项在宿主调用时读取。
- */
+/** 首页 /「我的」页 / 播放页的净化项；已创建且无法可靠重建的视图在启动时处理，其余在宿主调用时读取。 */
 object HomePageHook : BaseHook("HomePageHook") {
     private val prefs by lazy { sPrefs }
 
@@ -205,7 +201,6 @@ object HomePageHook : BaseHook("HomePageHook") {
         return if (installed) 2 else 0
     }
 
-    /** 我的页顶部下拉活动入口。 */
     private fun hookMinePull(host: HostApi): Int {
         val entrance = hookInfo.minePullEntrance
         val owner = entrance.clazz.from(classLoader)
@@ -220,7 +215,6 @@ object HomePageHook : BaseHook("HomePageHook") {
         return 1
     }
 
-    /** 会员购买横条。 */
     private fun hookVipBubble(host: HostApi): Int {
         if (!prefs.getBoolean("hide_vip_bubble", false)) return 0
 
@@ -238,7 +232,6 @@ object HomePageHook : BaseHook("HomePageHook") {
         return count
     }
 
-    /** 播放页直播引导 + 当前收听标签。 */
     private fun hookLiveGuide(host: HostApi): Int {
         if (!prefs.getBoolean("purify_live_guide", false)) return 0
 
@@ -255,7 +248,6 @@ object HomePageHook : BaseHook("HomePageHook") {
         return count
     }
 
-    /** 播放页右上角分享引导。 */
     private fun hookShareGuide(host: HostApi): Int {
         val show = host.featureMethod(FeatureMethod.PLAYER_SHARE_GUIDE) ?: hookInfo.topAreaDelegate.run {
             if (showShareGuide.name.isEmpty()) return 0
@@ -266,7 +258,6 @@ object HomePageHook : BaseHook("HomePageHook") {
         }) 1 else 0
     }
 
-    /** 播放页禁止上划看视频。 */
     private fun hookSlide(host: HostApi): Int {
         val update = host.featureMethod(FeatureMethod.VIDEO_SWIPE_UPDATE) ?: return 0
         supportsVideoSwipe = host.hookBefore(update) { param ->
@@ -276,7 +267,6 @@ object HomePageHook : BaseHook("HomePageHook") {
         return if (supportsVideoSwipe) 1 else 0
     }
 
-    /** 我的收藏页推广横条。 */
     private fun hookAdBar(host: HostApi): Int {
         if (!prefs.getBoolean(PREF_FAVORITE_PROMO, false)) return 0
         val (show, hide) = favoritePromoMethods(host) ?: return 0
@@ -289,7 +279,6 @@ object HomePageHook : BaseHook("HomePageHook") {
         return if (installed) 1 else 0
     }
 
-    /** 播放页底部提示栏。 */
     private fun hookBottomTips(host: HostApi): Int {
         val owner = hookInfo.bottomTipController.clazz.from(classLoader)
         return if (host.hookBefore(host.methodOf(owner, hookInfo.bottomTipController.updateBottomTips)) {
@@ -297,7 +286,6 @@ object HomePageHook : BaseHook("HomePageHook") {
         }) 1 else 0
     }
 
-    /** 播放页封面推广（视频/曲风）。 */
     private fun hookCoverAds(host: HostApi): Int {
         fun suppress(method: java.lang.reflect.Method?, key: String): Boolean =
             host.hookBefore(method) {
@@ -314,7 +302,6 @@ object HomePageHook : BaseHook("HomePageHook") {
         return count
     }
 
-    /** 播放页音乐人关注提醒。 */
     private fun hookUserGuide(host: HostApi): Int {
         val owner = hookInfo.userGuideViewDelegate.clazz.from(classLoader)
         return if (host.hookBefore(host.methodOf(owner, hookInfo.userGuideViewDelegate.showUserGuide)) {

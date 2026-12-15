@@ -16,11 +16,7 @@ import me.kofua.qmhelper.utils.hookAfter
 import me.kofua.qmhelper.utils.hookBefore
 import org.json.JSONObject
 
-/**
- * 调试用：点击/长按/页面创建打点，并把宿主 MLog 转发到 logcat。
- *
- * 只有在 debug 包且显式打开 `enable_debug_hooks` 时才安装（全局替换 MLog 有风险）。
- */
+/** 调试钩子：点击/长按/页面创建打点并转发 MLog；仅 debug 包且开启 enable_debug_hooks 时安装。 */
 object DebugHook : BaseHook("DebugHook") {
 
     private const val CLS_MLOG = "com.tencent.qqmusiccommon.util.MLog"
@@ -95,7 +91,6 @@ object DebugHook : BaseHook("DebugHook") {
         }
     }
 
-    /** Hippy 桥调用。 */
     private fun hookHippy(host: HostApi) {
         val owner = host.clazz(ClassLocator(CLS_HIPPY, "Hippy 桥")) ?: return
         val invoke = owner.declaredMethods.firstOrNull { it.name == "invoke" } ?: return

@@ -72,12 +72,7 @@ object NativeSettingsPage {
 
     fun isAvailable(): Boolean = hookInfo.setting.nativeUi.fragmentClass.isNotEmpty()
 
-    /**
-     * 在宿主当前窗口打开模块的原生设置页。
-     *
-     * @param addSecondFragment 宿主的打开方法（`BaseFragmentActivity#addSecondFragment`）
-     * @return true = 已走原生通道；false = 调用方使用当前窗口的 Dialog
-     */
+    /** 在宿主当前窗口打开原生设置页；返回 false 时调用方退回当前窗口的 Dialog。 */
     fun openInHost(
         activity: Activity,
         addSecondFragment: me.kofua.qmhelper.data.Method,

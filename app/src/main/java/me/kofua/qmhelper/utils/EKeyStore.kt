@@ -3,9 +3,7 @@ package me.kofua.qmhelper.utils
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
-/**
- * 路径 ↔ eKey 记录：运行时捕获后落盘到外部目录，供批量解密使用（跨进程共享）。
- */
+/** 路径 ↔ eKey 记录，落盘到外部目录供批量解密跨进程共享。 */
 object EKeyStore {
 
     private const val FILE_NAME = "ekey.tsv"
@@ -29,17 +27,13 @@ object EKeyStore {
             ?.takeIf { it.isNotEmpty() }
     }
 
-    /** 最近一次见到的 eKey（单曲解密时常用来兜底）。 */
+    /** 最近一次见到的 eKey。 */
     fun last(): String {
         ensureLoaded()
         return lastEKey
     }
 
-    /**
-     * 记录一条 eKey。
-     *
-     * @param path 加密文件路径；只拿到 key 不知道文件时传 null
-     */
+    /** 记录一条 eKey；[path] 为 null 表示只拿到 key 不知道文件。 */
     fun record(path: String?, eKey: String?) {
         if (eKey.isNullOrEmpty() || eKey.length < 8) return
         ensureLoaded()

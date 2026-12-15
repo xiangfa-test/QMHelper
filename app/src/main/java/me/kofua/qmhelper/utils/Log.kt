@@ -4,22 +4,7 @@ package me.kofua.qmhelper.utils
 
 import android.util.Log as ALog
 
-/**
- * 统一日志出口。
- *
- * ## 级别（设置 → 日志级别）
- *
- * | 级别 | 输出什么 | 用哪个方法 |
- * | --- | --- | --- |
- * | 警告 | 只输出警告和错误 | [w] / [e] |
- * | 正常（默认） | 加上「某个操作完成了」 | [done] / [i] |
- * | 完整 | 每一步都输出 | [step] / [d] / [v] |
- *
- * ## 去处
- *
- * 每条日志都会写 logcat；设置里「写入 LSPosed 日志」打开时（默认开）同时写进
- * 框架日志。启用「保存日志到文件」后，模块也会将这些日志保存到文件。
- */
+/** 统一日志出口：按级别过滤后写 logcat、文件与（可选）LSPosed 框架日志。 */
 object Log {
 
     const val LEVEL_WARN = 0
@@ -34,7 +19,7 @@ object Log {
     private const val maxLength = 3000
     internal const val TAG = "QMHelper"
 
-    /** 当前级别，默认「正常」。设置改动后调用 [refresh]。 */
+    /** 当前级别；设置改动后调用 [refresh]。 */
     @Volatile
     var level: Int = LEVEL_NORMAL
         private set
@@ -50,16 +35,13 @@ object Log {
         else -> "正常"
     }
 
-    /** 从偏好里重新读一遍级别和去向；偏好还没就绪时保持默认。 */
+    /** 重新读取偏好中的级别与去向。 */
     fun refresh() {
         if (!tryRefresh()) return
         flushPending()
     }
 
-    /**
-     * 偏好是否已就绪。宿主 Context 要到 `callApplicationOnCreate` 才拿得到，
-     * 而 `onModuleLoaded` 就已经有日志要打 —— 那之前的日志先攒着，等读了级别再按级别过滤输出。
-     */
+    /** 偏好就绪前日志先缓存，就绪后再按级别过滤输出。 */
     @Volatile
     private var ready: Boolean = false
 
@@ -121,7 +103,7 @@ object Log {
         if (ready && !allowed(priority)) return
         val str = if (obj is Throwable) ALog.getStackTraceString(obj) else obj.toString()
         if (!ready && !tryRefresh()) {
-            // 级别还不知道，先攒着（最多 200 条，避免启动期把内存吃掉）
+            // 级别未知时先缓存（上限 200 条）
             if (pending.size < 200) pending.addLast(priority to str)
             return
         }
@@ -129,19 +111,15 @@ object Log {
         emitChunks(priority, str)
     }
 
-    /** 操作完成（正常级别可见）。 */
     @JvmStatic
     fun done(obj: Any?) = doLog(ALog.INFO, obj)
 
-    /** 每一步细节（完整级别才可见）。 */
     @JvmStatic
     fun step(obj: Any?) = doLog(ALog.DEBUG, obj)
 
-    /** 警告（任何级别都可见）。 */
     @JvmStatic
     fun w(obj: Any?) = doLog(ALog.WARN, obj)
 
-    /** 错误（任何级别都可见）。 */
     @JvmStatic
     fun e(obj: Any?) = doLog(ALog.ERROR, obj)
 

@@ -153,8 +153,7 @@ internal class HookInfoDiscovery(
             }
         }
         topAreaDelegate = TopAreaDelegate().apply {
-            // 21.x：initLiveGuide 搬到了 playernew/view/live/g0（老的 topAreaDelegate 类没了）。
-            // 锚点字符串 "[initLiveGuide]" 还活着（两个方法共用，取第一个即可——都是同类引导）。
+            // 21.x：initLiveGuide 搬到 playernew/view/live/g0；锚点 "[initLiveGuide]" 仍存活，两方法共用取第一个。
             val initLiveGuideMethod = dexHelper.findMethodUsingString("[initLiveGuide]")
                 .firstOrNull()?.let { dexHelper.decodeMethodIndex(it) } ?: return@apply
             val clazz = initLiveGuideMethod.declaringClass
@@ -208,9 +207,7 @@ internal class HookInfoDiscovery(
             showMessageDialog = method { name = showMessageDialogMethod.name }
         }
         modeFragment = clazz {
-            // 「简洁模式 / 运行模式」设置页。
-            // 21.x 换了包名与类名：morefeatures.mode.ModeSettingFragmentNew（旧版是
-            // morefeatures.ModeSettingFragment，锚点字符串 runningModeSetting 也已消失）。
+            // 「简洁模式 / 运行模式」设置页：21.x 改为 morefeatures.mode.ModeSettingFragmentNew，旧锚点已消失。
             val candidates = arrayOf(
                 "com.tencent.qqmusic.fragment.morefeatures.mode.ModeSettingFragmentNew",
                 "com.tencent.qqmusic.fragment.morefeatures.ModeSettingFragment",
@@ -456,14 +453,13 @@ internal class HookInfoDiscovery(
             }.let { item = it }
         }
         jceRespConverter = JceResponseConverter().apply {
-            // 同一个字符串在 21.x 里有两处引用：真正的 JCE 响应转换器（参数是 Object, Class）
-            // 和 safefeedback 里一个无关的强转日志。这里按参数签名挑掉后者（否则 hook 会抛 ClassCastException）。
+            // 该字符串有两处引用；按 (Object, Class) 签名挑掉 safefeedback 的无关日志，否则 hook 会抛 ClassCastException。
             try {
                 val raw = dexHelper.findMethodUsingString(
                     "JceResponseItemConverter",
                     findFirst = false,
                 )
-                // 按参数类型名挑，DexKit 解析出的 Class 对象与模块内的不是同一实例，用 == 判不出来。
+                // 按参数类型名挑：DexKit 的 Class 实例与模块内不同，不能用 ==。
                 val parseMethod = raw.firstOrNull { m ->
                     m.parameterTypes.size == 2 &&
                         m.parameterTypes[0].name == "java.lang.Object" &&

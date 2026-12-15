@@ -326,7 +326,7 @@ internal class SettingsFileActions(
     fun onDecryptButtonClicked() {
         val activity = activity ?: return
 
-        // eKey 采集没装上时，解密会全部因为「没有 eKey」失败——先提醒，但不拦（旧记录可能还有效）
+        // eKey 采集不可用时解密必然失败，只提醒不拦截（旧记录可能仍有效）
         if (!FeatureAvailability.isHealthy("EKeyHook")) {
             Log.w("解密：eKey 采集不可用 ${FeatureAvailability.note("EKeyHook")}")
             BannerTips.failed(

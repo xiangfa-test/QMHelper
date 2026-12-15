@@ -68,8 +68,7 @@ object SplashHook : BaseHook("SplashHook") {
         val stage = coldStage(host)
         val view = coldView(host)
         if (stage != null && view != null) {
-            // Startup consumes state 2 with a null view and runs its own no-ad completion.
-            // Keep pending states so the host can finish its asynchronous initialisation.
+            // State 2 + null view runs the host's no-ad completion; keep pending states for async init.
             if (host.hookAfter(stage) {
                     if ((it.result as? Int) in coldAdStages) it.result = COLD_NO_AD_STAGE
                 }) {
@@ -105,7 +104,7 @@ object SplashHook : BaseHook("SplashHook") {
         }.getOrElse { return miss("无法构造宿主的开屏选择结果：${it.message}") }
 
         if (!host.replace(select) { noAdSelection }) return miss("开屏广告选择 Hook 安装失败")
-        // 特性开屏可跳过权重选择。让它走同一条无广告分支，发布方法负责收尾。
+        // 特性开屏跳过权重选择，走同一条无广告分支，由发布方法收尾。
         if (!host.hookBefore(publish) { it.args[1] = false }) {
             notes += "特性开屏 Hook 安装失败"
             return 1

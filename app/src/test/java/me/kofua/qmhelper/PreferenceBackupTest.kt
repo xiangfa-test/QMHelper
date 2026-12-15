@@ -16,11 +16,7 @@ import org.xmlpull.v1.XmlSerializer
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 
-/**
- * 配置导入导出（`setting/PreferenceBackup.kt`）。
- *
- * 只用纯 JVM 的 kxml2 顶替 android.util.Xml，所以这里测的是解析/写入逻辑本身。
- */
+/** 配置导入导出：用 kxml2 顶替 android.util.Xml，只测解析/写入逻辑。 */
 class PreferenceBackupTest {
 
     private class FakePrefs(private val commitResult: Boolean = true) : android.content.SharedPreferences {

@@ -1,15 +1,6 @@
 package me.kofua.qmhelper.hook
 
-/**
- * 功能可用性：把 [HookReporter] 的安装结果翻译成「这个功能在本机上到底能不能用」。
- *
- * 用途有两个：
- *  1. 设置页给失效的条目加一句「本机未生效（原因）」，而不是让用户点进去什么都不发生；
- *  2. 需要在运行时提前拦的判断（比如解密前先看 eKey 采集是否可用）。
- *
- * 只读 [HookReporter.lastResults] ——没有记录（比如刚装还没重启宿主）时一律当作可用，
- * 避免误伤。
- */
+/** 把 [HookReporter] 的安装结果翻译成功能是否可用；只读 [HookReporter.lastResults]，无记录时视为可用。 */
 object FeatureAvailability {
 
     fun resultOf(feature: String): HookResult? =
@@ -31,11 +22,7 @@ object FeatureAvailability {
         return result.ok
     }
 
-    /**
-     * 设置项摘要后面的补充说明。
-     *
-     * @return 可用时为空串；失效时形如「（本机未生效：METHOD_NOT_FOUND）」
-     */
+    /** 设置项摘要后的补充说明：可用时为空串，失效时形如「（本机未生效：METHOD_NOT_FOUND）」。 */
     fun note(feature: String): String {
         val result = resultOf(feature) ?: return ""
         if (result.status == HookStatus.PARTIAL) {
@@ -52,7 +39,6 @@ object FeatureAvailability {
         return "（本机未生效：${result.status.name}｜$reason）"
     }
 
-    /** 把补充说明贴到已有摘要后面。 */
     fun appendNote(summary: String?, feature: String): String? {
         val note = note(feature)
         if (note.isEmpty()) return summary

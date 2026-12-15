@@ -7,13 +7,7 @@ import me.kofua.qmhelper.host.RobustReflection
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.sPrefs
 
-/**
- * 解锁装扮 / 字体：在 JCE 响应解析完成后按响应类型改字段。
- * 只按类型匹配，不依赖具体类名。
- *
- * 每种响应第一次命中时记一条「字段=原值→新值」，用来确认改写真的落到对象上；
- * 字段不存在时也会写进这条记录，便于区分「没命中方法」和「命中了但字段名变了」。
- */
+/** 在 JCE 响应解析完成后按响应类型改字段，只按类型匹配不依赖类名；首次命中的字段变化会记入日志。 */
 object JceHook : BaseHook("JceHook") {
 
     private const val TYPE_PLAYER_STYLE = "com.tencent.jce.playerStyle.PlayerStyleRsp"
@@ -108,12 +102,10 @@ object JceHook : BaseHook("JceHook") {
         return "$owner.$name=$before→${RobustReflection.get(target, name)}"
     }
 
-    /** 每种响应只记一次，用来确认改写真的发生。 */
     private fun markOnce(tag: String, detail: String) {
         if (marked.add(tag)) Log.done("JCE 改写：$tag ${detail.trim()}")
     }
 
-    /** 观察用：把流过的响应类型各记一次，确认锚点覆盖到的类型和宿主实际下发的一致。 */
     private fun trace(type: String) {
         if (!traced.add(type)) return
         Log.w("JCE 类型：$type")

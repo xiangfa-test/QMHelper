@@ -17,12 +17,7 @@ import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
-/**
- * 给没有加密的音乐文件补专辑封面。
- *
- * 只处理明文文件（flac / mp3），加密文件跳过。
- * 下载完成后批量处理回调给出的文件。定位不到文件时限频补扫下载目录。
- */
+/** 给明文音乐（flac/mp3）补专辑封面；加密文件跳过，下载完成后批量处理并限频补扫下载目录。 */
 object CoverSweeper {
 
     internal const val KEY_SWITCH = "auto_cover_download"

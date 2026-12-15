@@ -18,31 +18,27 @@ object HookEnv {
     var module: XposedModule? = null
         private set
 
-    /** 宿主进程的 classloader。 */
     @Volatile
     var classLoader: ClassLoader? = null
 
-    /** 宿主进程的 Application context。 */
     @Volatile
     var appContext: Application? = null
 
-    /** 本模块 APK 里的 Resources（可以读本模块的 string-array / drawable）。 */
+    /** 本模块 APK 的 Resources。 */
     @Volatile
     var moduleResources: Resources? = null
 
-    /** 本模块 APK 的路径。 */
     @Volatile
     var moduleApkPath: String = ""
 
-    /** 本模块自己的 ApplicationInfo（nativeLibraryDir 从这里拿）。 */
     @Volatile
     var moduleApplicationInfo: ApplicationInfo? = null
 
-    /** 当前进程名（框架在 onModuleLoaded 里给出）。 */
+    /** 当前进程名。 */
     @Volatile
     var processName: String = ""
 
-    /** 宿主当前处于前台（已 resume 未 finish）的 Activity，NULL 表示没有。 */
+    /** 宿主前台 Activity 的弱引用。 */
     @Volatile
     private var activityRef: WeakReference<Any>? = null
 
@@ -78,12 +74,7 @@ object HookEnv {
 
     fun log(priority: Int, message: String) = log(priority, TAG, message, null)
 
-    /**
-     * 统一日志出口。
-     *
-     * 优先走框架的 [XposedModule.log]（会进 LSPosed 的模块日志，跟 logcat 都看得到），
-     * 框架还没挂上时退回 android.util.Log。
-     */
+    /** 统一日志出口：优先框架日志，框架未挂载时退回 android.util.Log。 */
     fun log(priority: Int, tag: String?, message: String, tr: Throwable? = null) {
         val text = if (tr == null) message else "$message\n${android.util.Log.getStackTraceString(tr)}"
         val instance = module

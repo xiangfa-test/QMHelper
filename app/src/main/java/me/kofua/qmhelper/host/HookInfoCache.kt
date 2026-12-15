@@ -67,11 +67,7 @@ private class HookInfoOutput(output: OutputStream) : ObjectOutputStream(output) 
         if (value is List<*> && value.javaClass != ArrayList::class.java) ArrayList(value) else value
 }
 
-/**
- * R8 can change inferred serialVersionUID values while keeping the serialized fields identical.
- * The caller already checked the locator revision. Only replace a module DTO descriptor when
- * its wire fields still match the current class exactly.
- */
+/** R8 may alter serialVersionUID; replace descriptor only when wire fields match. */
 private class HookInfoInput(input: InputStream) : ObjectInputStream(input) {
     override fun readClassDescriptor(): ObjectStreamClass {
         val stored = super.readClassDescriptor()

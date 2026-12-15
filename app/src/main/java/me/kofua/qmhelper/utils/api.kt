@@ -34,7 +34,6 @@ fun webUA(): String {
     return qmPackage.webRequestHeadersClass?.getStaticObjectField(
         onDemandHookInfo.webRequestHeaders.instance
     )?.callMethodAs<String>(onDemandHookInfo.webRequestHeaders.getUA, null, null)?.let {
-        //"$webViewDefUA QQJSSDK/1.3 /$it"
         "$defaultUA QQJSSDK/1.3 /$it"
     } ?: ""
 }

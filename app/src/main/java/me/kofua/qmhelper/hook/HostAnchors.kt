@@ -1,8 +1,6 @@
 package me.kofua.qmhelper.hook
 
-/**
- * 宿主版本表与功能锚点表：适配目标、已验证版本、各功能依赖的定位点。
- */
+/** 宿主版本表与功能锚点表。 */
 object HostAnchors {
 
     /** 当前适配目标（版本号 = versionCode）。基于 21.0.5.8 制作。 */
@@ -15,7 +13,7 @@ object HostAnchors {
         7758 to "21.0.5.8",
     )
 
-    /** 适配锚点说明：功能 → 依赖的宿主定位点。用于文档与排错，也方便以后按版本切换。 */
+    /** 功能 → 依赖的宿主定位点。 */
     val anchorTable: Map<String, String> = linkedMapOf(
         "SettingsHook" to "Setting#with / BaseRecyclerSettingFragment + BaseSettingPackage",
         "SplashHook" to "OperExpertSplashAdapter#handleSplashWeightSort()",

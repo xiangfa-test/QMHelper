@@ -34,11 +34,7 @@ final class LiquidGlassHostLayout extends FrameLayout {
     private final float mDensity;
     private boolean mDarkMode;
 
-    /**
-     * Re-reads dark/light so theme switches follow the app live. Asked on every
-     * frame, run at most every 300ms and once more after the frames stop: a
-     * theme switch redraws the screen for only a handful of frames.
-     */
+    /** Re-reads dark/light at most every 300ms so theme switches follow the app. */
     private final ClockThrottle mThemeProbe = new ClockThrottle(300L, this::probeTheme);
     private boolean mThemeProbed;
 
@@ -52,17 +48,7 @@ final class LiquidGlassHostLayout extends FrameLayout {
 
     private GlassTuner mTuner;
 
-    /**
-     * Self-drawn drop shadow.
-     *
-     * <p>{@code setElevation} draws nothing here — whatever WeChat's view tree
-     * does to this subtree, the platform shadow never appears even at absurd
-     * values. Drawing it ourselves also keeps it matched to the capsule.
-     *
-     * <p>The host reserves {@link #mShadowPad} of padding on every side; children
-     * (MATCH_PARENT) shrink into the inner box, so the opaque round-rect drawn
-     * here is fully covered by the glass and only its shadow shows.
-     */
+    /** Self-drawn drop shadow ({@code setElevation} never shows here), inset by {@link #mShadowPad}. */
     private int mShadowPad;
     private final Paint mShadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path mShadowClip = new Path();
@@ -70,7 +56,7 @@ final class LiquidGlassHostLayout extends FrameLayout {
     private boolean mShadowHidden;
     private int mShadowAlpha = 255;
 
-    /** Slides/fades the shadow along with WeChat's bar. */
+    /** Slides/fades the shadow with the bar. */
     void setShadowOffsetY(float ty, float alpha) {
         boolean hidden = ty == Float.MAX_VALUE;
         int a = Math.round(255 * Math.max(0f, Math.min(1f, alpha)));
@@ -90,10 +76,7 @@ final class LiquidGlassHostLayout extends FrameLayout {
         mShadowPaint.setColor(0xFF000000);
         mShadowPaint.setShadowLayer(density * 10f, 0f, density * 2f,
                 night ? 0x33000000 : 0x1A000000);
-        // No setLayerType here: promoting the host to its own layer renders the
-        // whole padded box as one texture, which shows up as a rectangular patch
-        // clipping the list separators behind it. drawRoundRect's shadow layer is
-        // hardware-accelerated on its own since API 28.
+        // No setLayerType: it would render the padded box as a rectangular patch.
         invalidate();
     }
 
@@ -115,11 +98,7 @@ final class LiquidGlassHostLayout extends FrameLayout {
         float radius = (b - t) * 0.5f;
         int save = canvas.save();
         canvas.translate(0f, mShadowOffsetY);
-        // Punch the pill out of the shadow instead of relying on the glass to
-        // cover it. The paint's fill is opaque black — it only ever existed to
-        // cast the shadow — so a single frame where the glass lags behind (as
-        // happens while WeChat slides the bar away) would otherwise flash a solid
-        // black band across the bottom of the pill.
+        // Clip the pill out so a lagging glass frame cannot flash a black band.
         if (mShadowClipW != getWidth() || mShadowClipH != getHeight()) {
             mShadowClip.reset();
             mShadowClip.addRoundRect(l, t, r, b, radius, radius, Path.Direction.CW);
@@ -134,10 +113,7 @@ final class LiquidGlassHostLayout extends FrameLayout {
         canvas.restoreToCount(save);
     }
 
-    /**
-     * Optional gesture owner. It gets first refusal on every touch, but is
-     * expected to claim only drags so WeChat's own tab views keep their taps.
-     */
+    /** Optional gesture owner; gets first refusal on touches but should claim only drags. */
     interface DragHandler {
         boolean onIntercept(android.view.MotionEvent ev);
         boolean onTouch(android.view.MotionEvent ev);
@@ -167,18 +143,7 @@ final class LiquidGlassHostLayout extends FrameLayout {
         mDragHandler = handler;
     }
 
-    /**
-     * Keeps an outer drawer or pager from claiming a drag that began on the
-     * floating bar.
-     *
-     * <p>Call the parent directly instead of {@link #requestDisallowInterceptTouchEvent}:
-     * setting the flag on this ViewGroup as well would prevent our own
-     * {@link #onInterceptTouchEvent} from seeing the MOVE that starts a droplet
-     * drag. Taps still go to the app's tab children. Horizontal movement stays
-     * protected for the droplet, while a clearly vertical gesture is released
-     * after QQ's own tab widget has had enough travel to fire its native
-     * swipe-up callback.
-     */
+    /** Blocks ancestor intercept for bar drags, releasing vertical moves past 50px. */
     private void protectGestureFromAncestors(android.view.MotionEvent ev) {
         int action = ev.getActionMasked();
         android.view.ViewParent parent = getParent();
@@ -195,8 +160,7 @@ final class LiquidGlassHostLayout extends FrameLayout {
         if (action == android.view.MotionEvent.ACTION_MOVE && mAncestorsBlocked) {
             float dx = ev.getX() - mGestureDownX;
             float dy = ev.getY() - mGestureDownY;
-            // QQTabWidget's native upward action fires after 50 px. Releasing
-            // before that would let the outer drawer cancel the child first.
+            // QQTabWidget's native swipe-up fires after 50 px.
             float verticalRelease = Math.max(mTouchSlop, 50f);
             if (Math.abs(dy) > verticalRelease && Math.abs(dy) > Math.abs(dx)) {
                 mAncestorsBlocked = false;
@@ -281,15 +245,7 @@ final class LiquidGlassHostLayout extends FrameLayout {
                         + " textProbe=" + detected);
     }
 
-    /**
-     * Light or dark, from whichever signal the host app actually honours.
-     *
-     * <p>WeChat's uiMode is the whole story — it resolves day/night through
-     * standard {@code values-night} qualifiers — so the label probe there is
-     * logged and nothing more. QQ's skin engine has a night mode independent of
-     * the system's, and the labels are the only thing that reflects it, so the
-     * probe leads and uiMode is the fallback for when it finds no labels.
-     */
+    /** Light or dark from the signal the host app honours: text probe for QQ, uiMode otherwise. */
     private static boolean resolveDark(Context context, Boolean textProbe) {
         HostApp app = LiquidGlassModule.app();
         if (app != null && app.preferTextColorProbe && textProbe != null) {
@@ -312,10 +268,6 @@ final class LiquidGlassHostLayout extends FrameLayout {
     void setGlassTuner(GlassTuner tuner) {
         mTuner = tuner;
         if (tuner != null) {
-            // QQ can use a skin whose light/dark state differs from uiMode.
-            // The host has already resolved that from the live tab labels, so
-            // initialise the renderer from the same source immediately rather
-            // than waiting for a future theme transition that may never occur.
             tuner.onTheme(mDarkMode);
         }
     }
@@ -327,15 +279,7 @@ final class LiquidGlassHostLayout extends FrameLayout {
         return mode == Configuration.UI_MODE_NIGHT_YES;
     }
 
-    /**
-     * Follows the app's actual rendering: bright nav text means a dark bar.
-     *
-     * <p>WeChat nests each tab label three levels deep, and the same subtree also
-     * holds the unread-count badge (white on red) which would poison a
-     * first-match probe. Taking the most common colour across all labels sidesteps
-     * that: three of the four tabs always carry the unselected colour, so the
-     * badge and the single selected label can never win the vote.
-     */
+    /** Majority text colour across labels decides dark; badge colours cannot win the vote. */
     static Boolean detectDarkFromText(ViewGroup bar) {
         if (bar == null) {
             return null;
@@ -471,8 +415,7 @@ final class LiquidGlassHostLayout extends FrameLayout {
                 return;
             }
             if (!mSampleRoot.isShown()) {
-                // Undrawn, so its dirty flag never clears; forced afresh instead
-                // once it is back.
+                // Undrawn, so its dirty flag never clears; forced afresh once shown.
                 mCapturedLastFrame = false;
                 return;
             }
@@ -480,10 +423,7 @@ final class LiquidGlassHostLayout extends FrameLayout {
             getLocationOnScreen(mSelfLoc);
             int dx = mSelfLoc[0] - mRootLoc[0];
             int dy = mSelfLoc[1] - mRootLoc[1];
-            // The rule LiquidGlassPanel.backdropStale spells out, and it matters
-            // more here: this is a software pass over the pages, and the
-            // invalidate at the end used to ask for the next one straight away,
-            // on every frame for as long as the bar was up.
+            // Re-capture only when stale; otherwise this is a software pass every frame.
             boolean stale = mRegionBuf == null || !mCapturedLastFrame
                     || mSampleRoot.isDirty()
                     || dx != mCapturedDx || dy != mCapturedDy
@@ -539,10 +479,9 @@ final class LiquidGlassHostLayout extends FrameLayout {
         }
     }
 
-    /** Reads dark/light through the same signal {@link #resolveDark} picked at install. */
+    /** Re-reads the theme using the same signal as at install. */
     private void probeTheme() {
-        // Only walk the labels for the apps that are decided by them; for the
-        // rest this stays the config read it always was.
+        // Only walk labels for apps decided by them.
         HostApp app = LiquidGlassModule.app();
         Boolean probe = app != null && app.preferTextColorProbe
                 ? detectDarkFromText(mBar) : null;

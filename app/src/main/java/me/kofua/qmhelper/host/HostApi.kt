@@ -14,12 +14,7 @@ import me.kofua.qmhelper.utils.hookAfter
 import me.kofua.qmhelper.utils.replace
 import java.lang.reflect.Method
 
-/**
- * 业务功能能看到的宿主能力。
- *
- * 业务代码只跟「locator + hook 动作」打交道，不直接写宿主类名，也不直接 try/catch：
- * 定位失败会被记成 TARGET/METHOD_NOT_FOUND，安装动作失败会记成 EXCEPTION。
- */
+/** 业务功能能看到的宿主能力：只用 locator + hook 动作，定位与安装失败都在这里上报。 */
 class HostApi(val classLoader: ClassLoader?) {
 
     val locator = HostLocator(classLoader)

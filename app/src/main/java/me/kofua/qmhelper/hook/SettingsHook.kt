@@ -24,20 +24,10 @@ import me.kofua.qmhelper.host.ClassLocator
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.utils.*
 
-/**
- * 设置页相关的一切：
- *  - 往「我的 → 更多」里插「Q音助手」入口（原生设置页 / Dialog 兜底）
- *  - 设置项行高、单行、点击节流等外观修正
- *  - 红点清除、抽屉快捷入口隐藏、创作者中心移除
- *  - 转发宿主活动的设置相关回调
- */
+/** 设置页 Hook：注入「Q音助手」入口、修正设置行外观、清理红点与快捷入口并转发宿主回调。 */
 object SettingsHook : BaseHook("SettingsHook") {
 
-    /**
-     * 「更多」页默认隐藏的条目：推广、活动和隐私清单类。
-     *
-     * 用户第一次进模块设置前就按这套默认值净化；在面板里取消勾选后以面板结果为准。
-     */
+    /** 「更多」页默认隐藏条目；面板保存后以面板结果为准。 */
     val MORE_PAGE_DEFAULT_HIDDEN: Set<String> = linkedSetOf(
         "top:音乐宠物",
         "音乐宠物",

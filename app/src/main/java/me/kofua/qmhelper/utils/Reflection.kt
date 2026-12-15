@@ -38,9 +38,7 @@ fun Class<*>.findMethod(deep: Boolean = false, condition: (Method) -> Boolean): 
     return null
 }
 
-/**
- * 参数匹配：既支持 `Class<*>`，也支持类名字符串（`"int"`、`"[B"`、`"java.lang.String"`）。
- */
+/** 参数匹配：支持 `Class<*>` 或类名字符串。 */
 private fun matchesParameter(paramType: Class<*>, spec: Any?): Boolean = when (spec) {
     is Class<*> -> spec == paramType
     is String -> paramType.name == spec || paramType.canonicalName == spec ||

@@ -20,39 +20,11 @@ import androidx.annotation.RequiresApi;
 
 import java.lang.ref.WeakReference;
 
-/**
- * The liquid-glass surface, reproducing KernelSU's floating bar effect stack.
- *
- * <p>KernelSU composes it through miuix-blur as:
- *
- * <pre>
- * vibrancy()                       // colorControls(saturation = 1.5)
- * blur(4.dp, 4.dp)
- * lens(refractionHeight = 24.dp, refractionAmount = 24.dp)
- * highlight = baseHighlight.copy(alpha = 0.75f)
- * onDrawSurface = { drawRect(surfaceContainer.copy(0.4f)) }
- * </pre>
- *
- * <p>The same three effects map directly onto {@link RenderEffect}'s chaining
- * API, so the backdrop is captured into a {@link RenderNode} and run through
- * saturation → blur → refraction, then the surface wash and edge highlight are
- * painted over it.
- *
- * <p>The refraction shader is Kyant0's rounded-rect SDF lens (Apache-2.0), the
- * same one KernelSU vendors. Its defining property is the early-out: anything
- * further than {@code refractionHeight} from the edge is passed through
- * untouched, so only a band around the rim bends — the middle stays a plain
- * blurred, saturated view of what is behind it.
- *
- * <p>The capture, the saturation and the blur only need Android 12; the lens
- * and the drag highlight are AGSL and need 13. Android 12 therefore gets the
- * same frosted surface with a straight rim — rather than a software frost
- * redrawn on the CPU every frame the pages move.
- */
+/** KernelSU's saturation, blur and Kyant0 SDF lens: Android 12 for blur, 13 for AGSL lens and highlight. */
 @RequiresApi(Build.VERSION_CODES.S)
 final class LiquidGlassPanel extends View {
 
-    /** RenderNode capture and RenderEffect blur; below this there is no glass panel. */
+    /** RenderNode capture + RenderEffect blur; no glass panel below this. */
     static final int MIN_SDK = 31;
     /** AGSL, for the refracting rim and the drag highlight. */
     static final int LENS_MIN_SDK = 33;
@@ -120,11 +92,10 @@ final class LiquidGlassPanel extends View {
     private final RenderNode mNode = new RenderNode("wxLiquidGlass");
     /** Separate display list used when the droplet reuses this blurred surface. */
     private final RenderNode mEmbeddedNode = new RenderNode("wxLiquidGlassEmbedded");
-    // Reused every frame: onDraw runs on each traversal, and allocating here
-    // would churn the heap for nothing.
+    // Reused every frame; allocating here would churn the heap.
     private final int[] mSelf = new int[2];
     private final int[] mProbe = new int[2];
-    /** Where and at what scale the last capture was taken; see {@link #backdropStale}. */
+    /** Last capture origin and scale; see {@link #backdropStale}. */
     private final int[] mCapturedAt = new int[2];
     private float mCapturedScale;
     private boolean mCaptured;
@@ -136,19 +107,7 @@ final class LiquidGlassPanel extends View {
     private int mChainH;
     private final RenderEffect mSaturate;
 
-    /**
-     * KernelSU's InteractiveHighlight: a white wash plus a radial bloom that
-     * tracks the droplet, both in Plus blend, fading in with press progress.
-     *
-     * <p>KernelSU writes this as {@code return color * intensity} over a
-     * {@code layout(color)} uniform. That uniform arrives <em>un</em>premultiplied
-     * — {@code (1, 1, 1, 0.12)} for white at 12% — while an AGSL shader has to
-     * return a premultiplied colour, so the peak really adds rgb 1.0: solid
-     * white. KernelSU gets away with it because its droplet covers the blown-out
-     * core; WeChat's pill is shorter and narrower, so the core spills across the
-     * whole bar and the highlight reads as a blowout. Carrying the alpha as a
-     * plain float and returning premultiplied white gives the intended 12%.
-     */
+    /** KernelSU InteractiveHighlight bloom; returns premultiplied alpha to avoid colour blowout. */
     private static final String HIGHLIGHT_SHADER = ""
             + "uniform float2 size;\n"
             + "uniform float alpha;\n"
@@ -167,7 +126,7 @@ final class LiquidGlassPanel extends View {
     private float mInteraction;
     private float mInteractionX;
 
-    /** Press progress and the droplet's centre, in this view's coordinates. */
+    /** Press progress and droplet centre, in this view's coordinates. */
     void setInteraction(float progress, float centreX) {
         if (mInteraction != progress || mInteractionX != centreX) {
             mInteraction = progress;
@@ -185,14 +144,7 @@ final class LiquidGlassPanel extends View {
     /** Cleared if drawing the glass ever throws; the flat wash stays. */
     private boolean mSupported = true;
 
-    /**
-     * Re-captures whenever the capture has gone stale, and only then, so a
-     * screen where nothing moves stops drawing. Asked from the draw listener
-     * rather than pre-draw: that runs after every pre-draw listener, the
-     * selection watcher's pill moves included, and still ahead of the display
-     * lists being rebuilt, so the invalidate lands in this very frame. It also
-     * books one more traversal, which finds nothing stale and ends there.
-     */
+    /** Invalidates when the capture is stale, so a still screen stops drawing. */
     private final ViewTreeObserver.OnDrawListener mStaleCheck = () -> {
         if (backdropStale()) {
             invalidate();
@@ -209,8 +161,7 @@ final class LiquidGlassPanel extends View {
         mMaxCornerRadius = maxCornerRadiusDp * density;
         mBackdropRef = new WeakReference<>(backdrop);
         mDensity = density;
-        // The lens samples outside its own bounds, so the captured backdrop is
-        // grown by the refraction amount on every side.
+        // The lens samples outside its bounds; grow the capture by the refraction amount per side.
         mPad = Math.round(REFRACTION_DP * density);
 
         ColorMatrix cm = new ColorMatrix();
@@ -259,14 +210,7 @@ final class LiquidGlassPanel extends View {
         return mLens != null;
     }
 
-    /**
-     * Contributes nothing to a WRAP_CONTENT parent.
-     *
-     * <p>The host sizes itself to the tab bar. A plain View measured MATCH_PARENT
-     * against an AT_MOST spec would report the full parent height and stretch the
-     * host to the whole screen; FrameLayout re-measures MATCH_PARENT children
-     * with an EXACTLY spec afterwards, which is when the real size arrives.
-     */
+    /** Contributes nothing to a WRAP_CONTENT parent (measured to 0 unless EXACTLY). */
     @Override
     protected void onMeasure(int widthSpec, int heightSpec) {
         setMeasuredDimension(
@@ -291,8 +235,7 @@ final class LiquidGlassPanel extends View {
         if (w <= 0 || h <= 0) {
             return;
         }
-        // Noted whether or not the capture below succeeds: a capture that
-        // cannot be taken must not read as permanently stale.
+        // Note the capture regardless: a failed capture must not read as permanently stale.
         mCaptured = true;
         ViewGeom.unscaledScreenPos(this, mCapturedAt);
         mCapturedScale = ViewGeom.cumulativeScale(this);
@@ -311,26 +254,7 @@ final class LiquidGlassPanel extends View {
         super.onDetachedFromWindow();
     }
 
-    /**
-     * Whether the frame about to be drawn needs a fresh capture.
-     *
-     * <p>A capture is a recording of the pages as they stood, and it only goes
-     * out of date when they change or when the pill moves over them.
-     * Re-recording on every frame regardless — which is what this used to do —
-     * means asking for the next frame from inside this one, so the app never
-     * stopped drawing: a full frame rate on a screen where nothing moves.
-     *
-     * <p>A change is read off the pager's dirty flag, which every invalidation
-     * underneath it raises and its own draw clears. That flag is not ours
-     * though — anything that draws the tree by hand clears it too — so a frame
-     * that arrives without this having asked for it counts as a change as
-     * well. Should something keep redrawing where the flag cannot see it, that
-     * halves the capture rate; it never leaves the glass behind.
-     *
-     * <p>A pager that is not on screen is not drawn, so nothing ever clears its
-     * flag either; it is left alone until it is back rather than read as
-     * changing on every frame.
-     */
+    /** Fresh capture needed only when the pager is dirty, redrawn externally, or this view moved/scaled. */
     private boolean backdropStale() {
         if (mBackdropUpdatesPaused) return false;
         ViewGroup pager = mBackdropRef.get();
@@ -366,12 +290,7 @@ final class LiquidGlassPanel extends View {
         return Math.min(mMaxCornerRadius, Math.min(w, h) * 0.5f);
     }
 
-    /**
-     * @param self this view's unscaled screen position. Scale-free because the
-     *     whole bar grows while dragged (KernelSU's layerBlock), and
-     *     getLocationOnScreen would report where this view lands after that
-     *     transform, not where its layout puts it.
-     */
+    /** @param self unscaled screen position; getLocationOnScreen would include the drag scale. */
     private void drawPanel(Canvas canvas, int w, int h, float radius,
                            RenderNode node, int[] self, float captureScale) {
         if (mSupported && canvas.isHardwareAccelerated()) {
@@ -383,8 +302,7 @@ final class LiquidGlassPanel extends View {
             }
         }
 
-        // Surface wash and rim highlight sit on top of the refracted backdrop —
-        // this is what carries legibility, not a heavy blur.
+        // Surface wash and rim highlight carry legibility on top of the refracted backdrop.
         canvas.drawRoundRect(0, 0, w, h, radius, radius, mSurfacePaint);
         drawInteractiveHighlight(canvas, w, h, radius);
         float half = mHighlightPaint.getStrokeWidth() * 0.5f;
@@ -400,16 +318,13 @@ final class LiquidGlassPanel extends View {
         }
         int save = canvas.save();
         canvas.clipPath(mClip);
-        // drawRect(White.copy(0.06f * progress), blendMode = Plus). Paint colours
-        // are premultiplied by Skia, so this one already lands at the 6% KernelSU
-        // asks for and needs no correction.
+        // Paint colours are premultiplied by Skia, so this lands at the 6% KernelSU asks for.
         mWashPlus.setColor(0xFFFFFFFF);
         mWashPlus.setAlpha(Math.round(0x0F * p));
         mWashPlus.setBlendMode(android.graphics.BlendMode.PLUS);
         canvas.drawRect(0, 0, w, h, mWashPlus);
 
-        // KernelSU: White.copy(0.12f * progress), radius = size.minDimension * 1.2
-        // The bloom is AGSL; without it the wash above still carries the press.
+        // KernelSU: White 0.12 * progress, radius = minDimension * 1.2; bloom is AGSL.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && mHighlightShader != null) {
             mHighlightShader.setFloatUniform("size", w, h);
             mHighlightShader.setFloatUniform("alpha", 0.12f * p);
@@ -438,9 +353,7 @@ final class LiquidGlassPanel extends View {
 
             RecordingCanvas rc = node.beginRecording(nw, nh);
             try {
-                // Undo the scale this view is drawn at — its own and every ancestor's
-                // — or the sampled backdrop comes out stretched instead of revealing
-                // more of what sits behind.
+                // Undo this view's and ancestors' scale so the backdrop is not stretched.
                 if (Math.abs(captureScale - 1f) > 0.001f) {
                     rc.scale(1f / captureScale, 1f / captureScale,
                             nw * 0.5f, nh * 0.5f);
@@ -451,9 +364,7 @@ final class LiquidGlassPanel extends View {
             }
         }
 
-        // Every uniform here is a function of the pill's size, so the whole
-        // chain only has to be rebuilt when that changes. Building it per frame
-        // meant three native effect objects churned on every single frame.
+        // Uniforms depend only on size; rebuilding per frame churned native objects.
         if (mChain == null || mChainW != w || mChainH != h) {
             float blur = BLUR_DP * mDensity;
             RenderEffect frost = RenderEffect.createBlurEffect(blur, blur, mSaturate,

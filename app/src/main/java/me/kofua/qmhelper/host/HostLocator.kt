@@ -8,24 +8,13 @@ import me.kofua.qmhelper.utils.from
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 
-/**
- * 定位一个类。
- *
- * @param anchor 宿主类名（`com.x.Foo` 或 `com.x.Foo$Inner`）
- * @param note   人话说明，排错时看这个
- */
+/** 定位一个类：anchor 为宿主类名（支持 `com.x.Foo$Inner`），note 供排错。 */
 data class ClassLocator(
     val anchor: String,
     val note: String = "",
 )
 
-/**
- * 定位一个方法。
- *
- * @param owner         宿主类名
- * @param methodName    方法名；为 null 时只定位类
- * @param parameterTypes 参数类型，可写 `Class` 或类名字符串（`"int"` / `"java.lang.String"`）
- */
+/** 定位一个方法：methodName 为 null 时只定位类，parameterTypes 可传 Class 或类型名字符串。 */
 data class MethodLocator(
     val owner: String,
     val methodName: String? = null,
@@ -42,9 +31,7 @@ data class MethodLocator(
     }
 }
 
-/**
- * 把「类名 / 方法签名」解析成反射对象；解析失败时带锚点上报给 [HookReporter]。
- */
+/** 把类名/方法签名解析成反射对象；解析失败时带锚点上报 [HookReporter]。 */
 class HostLocator(private val classLoader: ClassLoader?) {
 
     /** 定位类；找不到记 TARGET_NOT_FOUND。 */

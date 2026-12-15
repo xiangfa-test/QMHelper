@@ -8,11 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-/**
- * Hook 安装状态的归集逻辑（`hook/HookResult.kt`）。
- *
- * 这段是「宿主升级后能不能一眼看出哪个适配点失效」的关键，所以单独钉死。
- */
+/** Hook 安装状态的归集逻辑（`hook/HookResult.kt`）。 */
 class HookResultTest {
 
     @Before

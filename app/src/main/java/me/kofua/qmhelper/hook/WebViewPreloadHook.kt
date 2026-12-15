@@ -7,7 +7,7 @@ import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.sPrefs
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Skip the XSonic pool warm-up. X5WebViewFragment creates a view on a pool miss. */
+/** Skip the XSonic pool warm-up; a pool miss makes X5WebViewFragment create a view. */
 object WebViewPreloadHook : BaseHook("WebViewPreloadHook") {
     const val PREF_SKIP_WEBVIEW_PRELOAD = "skip_webview_pool_preload"
 

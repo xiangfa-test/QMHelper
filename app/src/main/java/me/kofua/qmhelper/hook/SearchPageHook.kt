@@ -38,8 +38,7 @@ object SearchPageHook : BaseHook("SearchPageHook") {
         host.hookBefore(QmLocators.searchAnimatedHint) { param ->
             val blank = enabled("blank_hint")
             if (!blank && !enabled("scroll")) return@hookBefore
-            // An empty string can trigger the host's built-in placeholder.
-            // This is display-only; initData below strips the suggested query.
+            // Empty string is display-only: it suppresses the placeholder; initData strips the suggested query.
             param.args[0] = if (blank) "\u200B" else desktopHint
             param.args[1] = null
             param.args[2] = false

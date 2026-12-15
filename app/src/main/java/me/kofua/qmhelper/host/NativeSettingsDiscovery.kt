@@ -18,15 +18,7 @@ internal class NativeSettingsDiscovery(
             "onSwitchLister can't be null while type is TYPE_SWITCH"
         ).firstOrNull()?.declaringClass
         setting = Setting().apply {
-            // 21.0.5.3 的设置框架（非混淆包名，全部可直读）：
-            //   settings.base.Setting            条目模型（type/titleText/subRightDesc/…）
-            //   settings.base.Setting$Builder    构造器（type/title/subRightDesc/click/build）
-            //   settings.base.SettingPackage     包接口（createSettingProvider）
-            //   settings.base.BaseSettingPackage 包实现（settings:List / settingProviders:List / notifyEvent）
-            //   settings.packages.b              抽屉(更多设置)包，刷新方法里有 refreshSettingList: FORCE REFRESH
-            //
-            // 旧版锚点（DebugSettingFragment / PersonalCenterEntryView / BaseSettingFragment）全部消失，
-            // 所以这里不再依赖它们：只解 Setting / Builder / 抽屉包刷新方法，够入口注入 + 面板渲染用。
+            // 21.0.5.3 设置框架（未混淆）：Setting 条目模型 / Setting$Builder / 抽屉包刷新 refreshSettingList: FORCE REFRESH；旧锚点已消失。
             val settingBuilderClass = dexBuilderClass
                 ?: "com.tencent.qqmusic.fragment.morefeatures.settings.base.Setting\$Builder".from(classLoader)
                 ?: return@apply
@@ -80,9 +72,7 @@ internal class NativeSettingsDiscovery(
                     }
                 }
             if (entryOnly) return@apply
-            // 原生设置页（模块自己的页面，长得和 Q音 设置一模一样）：
-            // 21.x 的框架还在 —— BaseRecyclerSettingFragment（title/settingPackage 抽象方法）
-            // + BaseSettingPackage（createSettingProvider）。类名/方法名都没混淆，直接按名取。
+            // 原生设置页：21.x 的 BaseRecyclerSettingFragment + BaseSettingPackage 未混淆，直接按名取。
             val baseRecyclerFragmentClass =
                 "com.tencent.qqmusic.fragment.debug.BaseRecyclerSettingFragment".from(classLoader)
             val baseSettingPackageClass =
@@ -91,8 +81,7 @@ internal class NativeSettingsDiscovery(
                 nativeUi = NativeSettingUi().apply {
                     fragmentClass = baseRecyclerFragmentClass.name
                     packageClass = baseSettingPackageClass.name
-                    // 抽象方法名未混淆，核对过 descriptor：
-                    //   title():String / settingPackage():BaseSettingPackage / createSettingProvider():CopyOnWriteArrayList
+                    // 抽象方法名未混淆：title / settingPackage / createSettingProvider。
                     titleMethod = "title"
                     settingPackageMethod = "settingPackage"
                     createSettingProviderMethod = baseSettingPackageClass.methods

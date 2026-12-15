@@ -10,20 +10,13 @@ import java.net.URL
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
-/**
- * 给音频文件补封面：从宿主库查专辑图 mid，下载后写入容器。
- *  - FLAC：写 PICTURE 元数据块（type=3 前封面）
- *  - MP3 ：写 ID3v2 APIC 帧
- * 其它容器（ogg/m4a…）跳过，只记日志。
- */
+/** 从宿主曲库查专辑封面并写入音频：FLAC 写 PICTURE 块，MP3 写 ID3v2 APIC 帧，其它容器跳过。 */
 object CoverArt {
 
     private const val MAX_TAG_SIZE = 16 shl 20
 
-    /** 专辑图 mid 里的分辨率后缀，如 `_3`。 */
     private val MID_SUFFIX = Regex("_\\d+$")
 
-    /** 依次尝试的封面尺寸。 */
     private val COVER_URLS = listOf(
         "https://y.gtimg.cn/music/photo_new/T002R500x500M000%s.jpg",
         "https://y.gtimg.cn/music/photo_new/T002R300x300M000%s.jpg",
@@ -34,7 +27,7 @@ object CoverArt {
 
     private data class Id3Tag(val version: Int, val flags: Int, val body: ByteArray)
 
-    /** 文件里是否已经有封面（FLAC PICTURE、ID3v2.2 PIC 或 ID3v2.3/2.4 APIC）。 */
+    /** 文件里是否已有封面。 */
     fun hasCover(target: File, ext: String): Boolean = runCatching {
         when (ext) {
             "flac" -> fileHasFlacPicture(target)
@@ -90,7 +83,7 @@ object CoverArt {
         return offset.takeIf { it in 0..body.size }
     }
 
-    /** 尝试从宿主曲库匹配专辑，为缺少封面的音频写入图片。 */
+    /** 从宿主曲库匹配专辑并写入封面。 */
     internal enum class Result { ADDED, COVERED, NO_IMAGE, NOT_WRITABLE, UNSUPPORTED, CHANGED, WRITE_FAILED }
 
     fun attach(target: File, sourcePath: String, ext: String, strictMatch: Boolean = false): Boolean =
@@ -164,7 +157,6 @@ object CoverArt {
 
     // ------------------------------------------------------------------ 找图
 
-    /** 返回 (图片字节, mime)。 */
     private fun resolveCover(sourcePath: String, tags: Tags, strictMatch: Boolean): Pair<ByteArray, String>? {
         val mid = queryAlbumMid(sourcePath, tags, strictMatch) ?: return null
         val key = MID_SUFFIX.replace(mid.trim(), "")
@@ -180,7 +172,6 @@ object CoverArt {
         return null
     }
 
-    /** 从宿主数据库 `Song_table` 里找专辑图 mid。 */
     private fun queryAlbumMid(sourcePath: String, tags: Tags, strictMatch: Boolean): String? {
         val dbFile = runCatching { currentContext.getDatabasePath("QQMusic") }.getOrNull() ?: return null
         if (!dbFile.isFile) return null
@@ -396,8 +387,7 @@ object CoverArt {
     }
 
     private fun tagsFromFileName(file: File): Tags {
-        // QQ Music appends download quality (and sometimes an intermediate extension)
-        // to the display title. Leave real song suffixes such as (Live) and (Inst.) intact.
+        // QQ Music appends download quality to the display title; leave suffixes like (Live) intact.
         val base = file.nameWithoutExtension.replace(Regex("(?i)\\s*\\[(?:mqms\\d*|hq|sq|lq)\\](?:\\.(?:mflac\\d*|mgg\\d*|qmc\\w*))?$"), "").trim()
         val parts = base.split(" - ", limit = 2)
         return if (parts.size == 2) Tags(parts[1].trim(), parts[0].trim(), "")
