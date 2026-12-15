@@ -12,7 +12,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 object SplashHook : BaseHook("SplashHook") {
 
-    private const val KEY = "purify_splash"
+    internal const val PREF_ENABLED = "purify_splash"
     private const val NO_AD_CODE = 300005
     private const val COLD_ELIGIBLE = 0
     private const val COLD_SKIP_REASON = 7
@@ -20,13 +20,13 @@ object SplashHook : BaseHook("SplashHook") {
     private val coldAdStages = setOf(1, 3, 4, 5, 6, 7)
 
     private fun selectionTarget(host: HostApi) =
-        (host.featureMethod(FeatureMethod.SPLASH_SELECT)
+        (HookReporter.probe { host.featureMethod(FeatureMethod.SPLASH_SELECT) }
             ?: hookInfo.splashAdapter.name.takeIf(String::isNotEmpty)?.let {
                 host.method(MethodLocator(it, "handleSplashWeightSort"))
             })?.takeIf { it.returnType.name == "kotlin.Triple" }
 
     private fun publishTarget(host: HostApi) =
-        (host.featureMethod(FeatureMethod.SPLASH_PUBLISH)
+        (HookReporter.probe { host.featureMethod(FeatureMethod.SPLASH_PUBLISH) }
             ?: hookInfo.splashAdapter.name.takeIf(String::isNotEmpty)?.let {
                 host.method(MethodLocator(it, "postSplashResult", listOf("boolean", "boolean")))
             })?.takeIf { it.returnType.name == "com.tencentmusic.ad.core.constant.SplashShowType" }
@@ -51,7 +51,7 @@ object SplashHook : BaseHook("SplashHook") {
             warmGate(host, FeatureMethod.SPLASH_WARM_OVERLAY) != null
 
     override fun install(host: HostApi) {
-        if (!sPrefs.getBoolean(KEY, false)) return
+        if (!sPrefs.getBoolean(PREF_ENABLED, false)) return
 
         val notes = mutableListOf<String>()
         var installed = installAdapter(host, notes)

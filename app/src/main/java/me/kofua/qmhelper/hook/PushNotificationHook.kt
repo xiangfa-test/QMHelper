@@ -15,15 +15,17 @@ object PushNotificationHook : BaseHook("PushNotificationHook") {
         FeatureMethod.PUSH_CAR_AD to "车载广告通知",
     )
 
-    fun isSupported() = targets.keys.any(hookInfo.featureMethods::containsKey)
+    private fun targetMethod(host: HostApi, target: FeatureMethod) =
+        host.featureMethod(target)?.takeIf { it.returnType == Void.TYPE }
+
+    internal fun isSupported(host: HostApi) = targets.keys.any { targetMethod(host, it) != null }
 
     override fun install(host: HostApi) {
-        if (!isSupported()) return
+        if (targets.keys.none(hookInfo.featureMethods::containsKey)) return
 
         val prefs = sPrefs
         targets.forEach { (target, label) ->
-            val method = host.featureMethod(target)
-            if (method?.returnType != Void.TYPE) return@forEach
+            val method = targetMethod(host, target) ?: return@forEach
             host.hookBefore(method) { param ->
                 if (prefs.getBoolean(PREF_BLOCK_PROMOTIONAL_PUSH, false)) {
                     param.result = null

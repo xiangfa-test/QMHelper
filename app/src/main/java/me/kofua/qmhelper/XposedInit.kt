@@ -252,17 +252,15 @@ class XposedInit : XposedModule() {
         }
         HookReporter.remember(results)
 
-        val ok = results.count { it.status == HookStatus.SUCCESS }
-        val skipped = results.count { it.status == HookStatus.SKIPPED }
         val failed = results.filter { !it.ok }
         Log.done(
-            "钩子汇总：成功 $ok / 失败 ${failed.size} / 跳过 $skipped" +
+            "钩子汇总：${HookReporter.counts(results)}" +
                 "（host=${HostProfile.describe()}，历史验证=${HostProfile.verifiedVersionCodes.joinToString("/")}）"
         )
         for (r in results) {
             val line = r.toLogLine(HostProfile.hostVersionCode, HostProfile.targetVersionCode)
             if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.event(
-                "hookPlan", "feature=${r.feature} status=${r.status} installed=${r.installed} host=${HostProfile.hostVersionCode}",
+                "hookPlan", "feature=${r.feature} status=${r.status} installed=${r.installed} host=${HostProfile.hostVersionCode} locator=${r.locator}",
             )
             when {
                 r.status == HookStatus.SUCCESS -> Log.step(line)

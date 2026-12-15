@@ -5,18 +5,32 @@ import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.sPrefs
+import java.lang.reflect.Method
 import java.util.concurrent.ConcurrentHashMap
 
 /** 拦截首页推荐的自动刷新来源，保留通用的列表加载与手势回调。 */
 object HomeFeedRefreshHook : BaseHook("HomeFeedRefreshHook") {
     const val PREF_DISABLE_AUTO_REFRESH = "disable_home_auto_refresh"
 
-    fun isSupported() = listOf(
+    private fun hasMetadata() = listOf(
         FeatureMethod.HOME_AD_REFRESH, FeatureMethod.HOME_RADIO_REFRESH, FeatureMethod.HOME_SEARCH_REFRESH_EVENT,
     ).any(hookInfo.featureMethods::containsKey)
 
+    private fun radioPending(host: HostApi, refresh: Method?) =
+        refresh?.let { host.locator.field(it.declaringClass, hookInfo.homeRadioRefreshPending) }
+            ?.takeIf { it.type == Boolean::class.javaPrimitiveType }
+
+    internal fun isSupported(host: HostApi) = hasMetadata() && (
+        host.method(QmLocators.homeFeedCrossDayRefresh) != null ||
+            host.method(QmLocators.homeFeedSwitchToRecommendations) != null ||
+            host.featureMethod(FeatureMethod.HOME_AD_REFRESH) != null ||
+            radioPending(host, host.featureMethod(FeatureMethod.HOME_RADIO_REFRESH)) != null ||
+            (host.featureMethod(FeatureMethod.HOME_SEARCH_REFRESH_EVENT) != null &&
+                host.featureMethod(FeatureMethod.HOME_REFRESH_MESSAGE_TYPE) != null)
+        )
+
     override fun install(host: HostApi) {
-        if (!isSupported()) return
+        if (!hasMetadata()) return
 
         val prefs = sPrefs
         val logged = ConcurrentHashMap.newKeySet<String>()
@@ -50,8 +64,8 @@ object HomeFeedRefreshHook : BaseHook("HomeFeedRefreshHook") {
         ) installed++
 
         val radioRefresh = host.featureMethod(FeatureMethod.HOME_RADIO_REFRESH)
-        val pending = radioRefresh?.let { host.locator.field(it.declaringClass, hookInfo.homeRadioRefreshPending) }
-        if (pending != null && pending.type == Boolean::class.javaPrimitiveType && host.hookBefore(radioRefresh) { param ->
+        val pending = radioPending(host, radioRefresh)
+        if (pending != null && host.hookBefore(radioRefresh) { param ->
                 val frame = param.thisObject ?: return@hookBefore
                 if (enabled() && pending.getBoolean(frame)) {
                     // 消费这次请求，避免滚动时重复尝试。

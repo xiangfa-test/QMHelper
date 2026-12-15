@@ -113,6 +113,20 @@ class FeatureAvailabilityTest {
             HookReporter.noteMiss(HookStatus.METHOD_NOT_FOUND, "alternative")
         }
         HookReporter.remember(listOf(partial))
+        assertTrue(FeatureAvailability.isHealthy("partial"))
+        assertTrue(FeatureAvailability.note("partial").contains("部分"))
+        assertTrue(FeatureAvailability.supports("partial") { true })
         assertFalse(FeatureAvailability.supports("partial") { false })
+    }
+
+    @Test
+    fun successfulFallbackDoesNotRepeatOptionalLookupWhenOpeningSettings() {
+        val result = HookReporter.run("compat") {
+            HookReporter.probe { HookReporter.noteMiss(HookStatus.METHOD_NOT_FOUND, "old") }
+            HookReporter.noteInstalled()
+        }
+        HookReporter.remember(listOf(result))
+        assertTrue(FeatureAvailability.supports("compat") { error("already installed") })
+        assertTrue(result.misses.single().optional)
     }
 }

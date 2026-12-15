@@ -23,6 +23,9 @@ import me.kofua.qmhelper.hook.VideoPreloadHook
 import me.kofua.qmhelper.hook.WebViewPreloadHook
 import me.kofua.qmhelper.hook.VipPromoHook
 import me.kofua.qmhelper.hook.VipStationSignIn
+import me.kofua.qmhelper.hook.CopyHook
+import me.kofua.qmhelper.hook.SplashHook
+import me.kofua.qmhelper.hook.LockScreenHook
 import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.ui.ModuleSettingsDialog
 import me.kofua.qmhelper.utils.*
@@ -224,7 +227,7 @@ class SettingPack private constructor(host: Activity) {
             R.string.prefs_hide_free_entry_summary,
             defValue = HomePageHook.desktopFreeEntryDefault(sPrefs),
         ))
-        add(restartSwitch("purify_splash", R.string.prefs_purify_splash_title))
+        add(restartSwitch(SplashHook.PREF_ENABLED, R.string.prefs_purify_splash_title))
         add(hostSwitch(
             CommonAdsHook.PREF_BLOCK_COMMON_ADS,
             R.string.prefs_block_common_ads_title,
@@ -232,7 +235,7 @@ class SettingPack private constructor(host: Activity) {
         ))
 
         add(Setting.category(R.string.prefs_category_main))
-        add(restartSwitch("copy_enhance", R.string.prefs_copy_enhance_title, R.string.prefs_copy_enhance_summary))
+        add(restartSwitch(CopyHook.PREF_ENABLED, R.string.prefs_copy_enhance_title, R.string.prefs_copy_enhance_summary))
         add(Setting.switch(CoinCenterSignIn.PREF_ENABLED, R.string.prefs_daily_sign_in_title, R.string.prefs_daily_sign_in_summary))
         add(switchWithNotice(
             VipStationSignIn.PREF_ENABLED,
@@ -309,7 +312,7 @@ class SettingPack private constructor(host: Activity) {
             onSwitchChanged = { lightEffect?.setDisabled(it) },
         ).requiresHost(lightEffect != null))
         add(hostSwitch(
-            "disable_lock_screen",
+            LockScreenHook.PREF_ENABLED,
             R.string.prefs_disable_lock_screen_title,
             R.string.prefs_disable_lock_screen_summary,
             defValue = true,

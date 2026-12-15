@@ -15,12 +15,12 @@ object FeatureAvailability {
     fun resultOf(feature: String): HookResult? =
         HookReporter.lastResults.firstOrNull { it.feature == feature }
 
-    /** 仅用于一个安装结果对应一个开关的功能。没有完整安装记录时保留宿主条件检查。 */
+    /** 仅用于同一安装结果能覆盖整个判断的功能。可选探测未命中不影响已确认的成功。 */
     internal fun supports(feature: String, probe: () -> Boolean): Boolean {
         val result = resultOf(feature) ?: return probe()
         return when (result.status) {
-            HookStatus.SKIPPED -> probe()
-            HookStatus.SUCCESS -> result.misses.isEmpty() || probe()
+            HookStatus.SKIPPED, HookStatus.PARTIAL -> probe()
+            HookStatus.SUCCESS -> true
             else -> false
         }
     }
@@ -38,6 +38,9 @@ object FeatureAvailability {
      */
     fun note(feature: String): String {
         val result = resultOf(feature) ?: return ""
+        if (result.status == HookStatus.PARTIAL) {
+            return "（部分挂钩未安装，详见功能加载状态）"
+        }
         if (result.ok) return ""
         val reason = if (result.detail.isNotEmpty()) {
             result.detail

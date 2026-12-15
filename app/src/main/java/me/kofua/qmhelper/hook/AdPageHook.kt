@@ -28,7 +28,7 @@ object AdPageHook : BaseHook("AdPageHook") {
 
         var installed = 0
         for ((locator, note) in pages()) {
-            if (blockPage(host, locator, note)) {
+            if (blockPage(host, locator)) {
                 installed++
                 Log.step("广告页拦截：已接管「$note」")
             }
@@ -37,9 +37,13 @@ object AdPageHook : BaseHook("AdPageHook") {
         Log.done("广告页拦截：已接管 $installed 个页面")
     }
 
-    private fun blockPage(host: HostApi, anchor: ClassLocator, note: String): Boolean {
-        val owner = host.clazz(anchor) ?: return false
-        val onCreate = findMethodExactOrNull(owner, "onCreate", Bundle::class.java) ?: return false
+    private fun entry(host: HostApi, anchor: ClassLocator) =
+        host.clazz(anchor)?.let { findMethodExactOrNull(it, "onCreate", Bundle::class.java) }
+
+    internal fun isSupported(host: HostApi) = pages().any { (anchor, _) -> entry(host, anchor) != null }
+
+    private fun blockPage(host: HostApi, anchor: ClassLocator): Boolean {
+        val onCreate = entry(host, anchor) ?: return false
         return host.hookAfter(onCreate) { param ->
             val activity = param.thisObject as? Activity ?: return@hookAfter
             // onCreate 可能来自基类，只关类名完全一致的目标页面。

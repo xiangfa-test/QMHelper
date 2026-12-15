@@ -48,7 +48,9 @@ internal class SettingsDiagnostics(private val currentActivity: () -> Activity?)
         add(shareSession(WebTraffic.log, "web_traffic.txt", R.string.prefs_share_web_traffic_title,
             R.string.web_traffic_not_found, R.string.web_traffic_share_failed))
 
-        add(Setting.button(R.string.prefs_hook_status_title, R.string.prefs_hook_status_summary) { showHookStatus() })
+        val status = if (HookReporter.lastResults.isEmpty()) string(R.string.prefs_hook_status_summary)
+            else HookReporter.counts()
+        add(Setting.button(string(R.string.prefs_hook_status_title), status) { showHookStatus() })
         add(Setting.switch(
             string(R.string.prefs_save_log_title),
             string(R.string.prefs_save_log_summary, FileLog.currentFile.absolutePath),

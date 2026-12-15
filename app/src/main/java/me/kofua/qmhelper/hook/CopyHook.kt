@@ -38,7 +38,7 @@ import java.util.WeakHashMap
 /** 为评论和专辑文字提供可选中部分内容的复制对话框。 */
 object CopyHook : BaseHook("CopyHook") {
 
-    private const val KEY = "copy_enhance"
+    internal const val PREF_ENABLED = "copy_enhance"
     private const val EXPANDABLE_TEXT = "com.tencent.expandabletextview.ExpandableTextView"
     private const val ALBUM_INTRO_V2 =
         "com.tencent.qqmusic.albumdetail.ui.viewholders.AlbumV2IntroduceViewHolder"
@@ -67,7 +67,7 @@ object CopyHook : BaseHook("CopyHook") {
     }
 
     override fun install(host: HostApi) {
-        if (!sPrefs.getBoolean(KEY, false)) return
+        if (!sPrefs.getBoolean(PREF_ENABLED, false)) return
 
         val installed = listOf(
             hookCommentCopy(host),
@@ -124,10 +124,11 @@ object CopyHook : BaseHook("CopyHook") {
     private fun hookLegacyAlbumIntro(host: HostApi): Boolean {
         val info = hookInfo.albumIntroViewHolder
         val owner = info.clazz.from(classLoader) ?: return false
-        val view = owner.findFieldOrNull("tvAlbumDetail")
+        val view = HookReporter.probe { owner.findFieldOrNull("tvAlbumDetail") }
             ?: host.locator.field(owner, info.tvAlbumDetail.name) ?: return false
-        val content = owner.findFieldOrNull("lastTextContent")
-            ?: owner.findFieldOrNull(info.lastTextContent.name)
+        val content = HookReporter.probe {
+            owner.findFieldOrNull("lastTextContent") ?: owner.findFieldOrNull(info.lastTextContent.name)
+        }
         val method = host.methodOf(owner, info.onHolderCreated)
             ?.takeIf { it.declaringClass == owner } ?: return false
         return host.hookAfter(method) { param ->

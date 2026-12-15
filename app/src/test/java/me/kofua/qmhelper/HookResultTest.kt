@@ -69,12 +69,14 @@ class HookResultTest {
     }
 
     @Test
-    fun `部分成功仍是 SUCCESS，但保留失败点`() {
+    fun `部分成功单独计数并保留失败点`() {
         val result = HookReporter.run("MixedFeature") {
             HookReporter.noteInstalled()
             HookReporter.noteMiss(HookStatus.METHOD_NOT_FOUND, "com.x.Foo#baz()")
         }
-        assertEquals(HookStatus.SUCCESS, result.status)
+        assertEquals(HookStatus.PARTIAL, result.status)
+        assertTrue(result.ok)
+        assertTrue(result.toLogLine(7808, 7758).contains("status=PARTIAL"))
         assertEquals(1, result.misses.size)
         assertEquals("com.x.Foo#baz()", result.locator)
     }
@@ -147,5 +149,70 @@ class HookResultTest {
         val child = HookReporter.run("child") { }
         assertEquals(HookStatus.SKIPPED, child.status)
         assertEquals(listOf(main), HookReporter.lastResults)
+    }
+
+    @Test
+    fun optionalMissKeepsItsAnchorWithoutDegradingSuccess() {
+        val result = HookReporter.run("fallback") {
+            HookReporter.probe { HookReporter.noteMiss(HookStatus.METHOD_NOT_FOUND, "old") }
+            HookReporter.noteInstalled()
+        }
+        assertEquals(HookStatus.SUCCESS, result.status)
+        assertEquals("", result.locator)
+        assertTrue(result.misses.single().optional)
+        assertEquals("old", result.misses.single().locator)
+    }
+
+    @Test
+    fun requiredMissOverridesAnEarlierProbeOfTheSameTarget() {
+        val result = HookReporter.run("missing") {
+            HookReporter.probe { HookReporter.noteMiss(HookStatus.FIELD_NOT_FOUND, "field") }
+            HookReporter.noteMiss(HookStatus.FIELD_NOT_FOUND, "field")
+        }
+        assertEquals(HookStatus.FIELD_NOT_FOUND, result.status)
+        assertEquals(false, result.misses.single().optional)
+    }
+
+    @Test
+    fun probesCannotCrowdOutRequiredFailures() {
+        val result = HookReporter.run("many") {
+            HookReporter.probe {
+                repeat(40) { HookReporter.noteMiss(HookStatus.TARGET_NOT_FOUND, "candidate$it") }
+            }
+            HookReporter.noteInstalled()
+            HookReporter.noteMiss(HookStatus.TARGET_NOT_FOUND, "required")
+        }
+        assertEquals("required", result.locator)
+        assertEquals(HookStatus.PARTIAL, result.status)
+        assertEquals(32, result.misses.size)
+    }
+
+    @Test
+    fun probeRestoresScopeEvenOnException() {
+        val result = HookReporter.run("nested") {
+            runCatching { HookReporter.probe { error("invalid candidate") } }
+            HookReporter.noteMiss(HookStatus.METHOD_NOT_FOUND, "final")
+            HookReporter.noteInstalled()
+        }
+        assertEquals(HookStatus.PARTIAL, result.status)
+        assertEquals("final", result.locator)
+    }
+
+    @Test
+    fun summarySeparatesAllFourOutcomes() {
+        val results = listOf(
+            HookReporter.run("complete") { HookReporter.noteInstalled() },
+            HookReporter.run("partial") {
+                HookReporter.noteInstalled()
+                HookReporter.noteMiss(HookStatus.FIELD_NOT_FOUND, "anchor")
+            },
+            HookReporter.run("failed") { error("boom") },
+            HookReporter.run("off") {},
+        )
+        HookReporter.remember(results)
+        val summary = HookReporter.summary()
+        assertTrue(summary.contains("成功 1 / 部分成功 1 / 失败 1 / 跳过 1"))
+        assertTrue(summary.contains("partial：PARTIAL（installed=1） anchor"))
+        assertTrue(summary.contains("boom"))
     }
 }

@@ -16,7 +16,7 @@ import java.io.File
 object LockScreenHook : BaseHook("LockScreenHook") {
 
     /** 模块设置面板里的开关 key。 */
-    private const val KEY_MODULE_SWITCH = "disable_lock_screen"
+    internal const val PREF_ENABLED = "disable_lock_screen"
 
     private var loggedBlockedWrite = false
 
@@ -24,7 +24,7 @@ object LockScreenHook : BaseHook("LockScreenHook") {
     private var writePrefs = true
 
     override fun install(host: HostApi) {
-        if (!sPrefs.getBoolean(KEY_MODULE_SWITCH, true)) {
+        if (!sPrefs.getBoolean(PREF_ENABLED, true)) {
             Log.step("锁屏图片：模块开关已关闭，不干预")
             return
         }
