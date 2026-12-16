@@ -18,7 +18,6 @@ final class MiniPlayerGlassTransition extends FrameLayout {
     private static final PathInterpolator EASING = new PathInterpolator(0.2f, 0f, 0.2f, 1f);
 
     private final LiquidGlassPanel plate;
-    private final int resizeThreshold;
     private final int[] origin = new int[2];
     private final int[] anchorPosition = new int[2];
     private final ValueAnimator resize = ValueAnimator.ofFloat(0f, 1f);
@@ -41,6 +40,7 @@ final class MiniPlayerGlassTransition extends FrameLayout {
     private int right;
     private int bottom;
     private int targetHeight;
+    private int heightCap;
     private int visibleHeight;
     private int segmentHeight;
     private float segmentFraction;
@@ -56,7 +56,6 @@ final class MiniPlayerGlassTransition extends FrameLayout {
         this.plate = plate;
         shadow.setColor(android.graphics.Color.BLACK);
         shadow.setShadowLayer(8f * density, 0f, 1.5f * density, 0x16000000);
-        resizeThreshold = Math.round(24 * density);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         plate.setVisibility(INVISIBLE);
         addView(plate, new LayoutParams(0, 0));
@@ -87,7 +86,7 @@ final class MiniPlayerGlassTransition extends FrameLayout {
         super.onDetachedFromWindow();
     }
 
-    void bind(View anchor, int sideInset, int bottomInset) {
+    void bind(View anchor, int sideInset, int bottomInset, int heightCap) {
         if (this.anchor != anchor) {
             if (this.anchor != null) this.anchor.removeOnAttachStateChangeListener(resetWhenDetached);
             reset();
@@ -96,6 +95,7 @@ final class MiniPlayerGlassTransition extends FrameLayout {
         }
         this.sideInset = sideInset;
         this.bottomInset = bottomInset;
+        this.heightCap = heightCap;
         syncBounds();
     }
 
@@ -131,6 +131,7 @@ final class MiniPlayerGlassTransition extends FrameLayout {
         bottom = anchorPosition[1] - origin[1] + anchor.getHeight() - bottomInset;
 
         int height = anchor.getHeight() - bottomInset;
+        if (heightCap > 0) height = Math.min(height, heightCap);
         if (height != targetHeight) {
             boolean resizing = resize.isRunning();
             boolean sameDirection = (height >= visibleHeight && targetHeight >= visibleHeight)
@@ -140,8 +141,7 @@ final class MiniPlayerGlassTransition extends FrameLayout {
                 // Retarget from the current position when the host lays out intermediate sizes.
                 segmentHeight = visibleHeight;
                 segmentFraction = resize.getAnimatedFraction();
-            } else if (visibleHeight > 0
-                    && (resizing || Math.abs(height - visibleHeight) >= resizeThreshold)) {
+            } else if (visibleHeight > 0 && (resizing || Math.abs(height - visibleHeight) > 1)) {
                 resize.cancel();
                 segmentHeight = visibleHeight;
                 segmentFraction = 0f;

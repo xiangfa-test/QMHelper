@@ -35,9 +35,9 @@ object ModuleSettingsDialog {
                 dialog?.dismiss()
                 dialog = null
             }
-            val settings = SettingPack.forActivity(activity).getSettings()
+            val settings = SettingPack.forActivity(activity).getSettings { show(activity) }
             val d = buildDialog(activity, string(R.string.app_name), settings, android.R.string.cancel)
-            d.setOnDismissListener { dialog = null }
+            d.setOnDismissListener { if (dialog === d) dialog = null }
             d.show()
             dialog = d
             Log.d("模块设置面板已打开")
@@ -218,6 +218,7 @@ object ModuleSettingsDialog {
             runCatching { spec.clickListener?.onClick(view) }
                 .onFailure { Log.e("点击 ${spec.title} 失效"); Log.e(it) }
         }
+        if (spec.enabled) spec.longClickListener?.let(row::setOnLongClickListener)
         return row
     }
 

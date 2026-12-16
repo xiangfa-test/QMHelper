@@ -18,12 +18,10 @@ internal object DailySignIn {
 
     // Called from the main thread at startup and when an Activity returns to the foreground.
     fun schedule() {
-        if (scheduled?.isActive == true ||
-            (!enabled(CoinCenterSignIn.PREF_ENABLED) && !enabled(VipStationSignIn.PREF_ENABLED))
-        ) return
+        if (scheduled?.isActive == true || !anyEnabled()) return
         scheduled = mainScope.launch(Dispatchers.IO) {
             delay(8_000)
-            if (!enabled(CoinCenterSignIn.PREF_ENABLED) && !enabled(VipStationSignIn.PREF_ENABLED)) return@launch
+            if (!anyEnabled()) return@launch
             val account = currentAccount() ?: run {
                 Log.i("自动签到：登录状态尚未就绪，稍后再检查一次")
                 delay(12_000)
@@ -43,10 +41,17 @@ internal object DailySignIn {
                     VipStationSignIn.run(date, allowed)
                 }
             }
+            launch {
+                attempt(account, date, VipLevelSignIn.PREF_ENABLED, "vip_level_sign_in", date.toString(),
+                    "会员等级", VipLevelSignIn::run)
+            }
         }
     }
 
     private fun enabled(key: String) = sPrefs.getBoolean(key, false)
+
+    internal fun anyEnabled() = enabled(CoinCenterSignIn.PREF_ENABLED) ||
+        enabled(VipStationSignIn.PREF_ENABLED) || enabled(VipLevelSignIn.PREF_ENABLED)
 
     private fun currentAccount() = runCatching {
         if (isLogin()) uin().takeIf { it.isNotBlank() && it != "0" } else null

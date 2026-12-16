@@ -2,6 +2,10 @@ package me.kofua.qmhelper.hook
 
 import android.os.Build
 import android.view.ViewGroup
+import android.app.Activity
+import android.view.MotionEvent
+import android.view.View
+import me.kofua.qmhelper.host.ClassLocator
 import androidx.annotation.RequiresApi
 import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.host.HostApi
@@ -12,6 +16,8 @@ import me.kofua.qmhelper.utils.sPrefs
 
 object LiquidGlassHook : BaseHook("LiquidGlassHook") {
     const val PREF_ENABLED = "desktop_navigation_glass"
+    const val PREF_IDLE = "glass_idle_compact"
+    const val PREF_SWIPE = "glass_half_swipe"
 
     fun isSupported(host: HostApi): Boolean =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && target(host) != null
@@ -34,6 +40,24 @@ object LiquidGlassHook : BaseHook("LiquidGlassHook") {
             return
         }
         updateSelectionContentColor(sPrefs.getString(GlassSelectionColorPreference.KEY, "").orEmpty())
+        MusicNavigation.configureMotion(sPrefs.getBoolean(PREF_IDLE, false), sPrefs.getBoolean(PREF_SWIPE, false))
+        if (sPrefs.getBoolean(PREF_IDLE, false) || sPrefs.getBoolean(PREF_SWIPE, false)) {
+            host.hookBefore(Activity::class.java.getDeclaredMethod("dispatchTouchEvent", MotionEvent::class.java)) { call ->
+                val activity = call.thisObject as? Activity ?: return@hookBefore
+                val event = call.args.firstOrNull() as? MotionEvent ?: return@hookBefore
+                if (MusicNavigation.onWindowTouch(activity.window, event)) call.result = true
+            }
+        }
+        host.clazz(ClassLocator("com.tencent.qqmusic.fragment.morefeatures.MoreFeaturesFragment", "更多页"))
+            ?.declaredMethods?.firstOrNull { it.name == "onViewCreated" && it.parameterTypes.firstOrNull() == View::class.java }
+            ?.let { method -> host.hookAfter(method) { call -> (call.args.firstOrNull() as? View)?.let(MusicNavigation::markMorePage) } }
+        host.clazz(ClassLocator("com.tencent.qqmusic.fragment.debug.BaseRecyclerSettingFragment", "原生设置页"))
+            ?.methods?.firstOrNull { it.name == "onViewCreated" && it.parameterTypes.contentEquals(arrayOf(View::class.java, android.os.Bundle::class.java)) }
+            ?.let { method -> host.hookAfter(method) { call ->
+                if (me.kofua.qmhelper.setting.NativeSettingsPage.isModulePage(call.thisObject)) {
+                    (call.args.firstOrNull() as? View)?.let(MusicNavigation::markMorePage)
+                }
+            } }
         installNavigationHook(host)
     }
 

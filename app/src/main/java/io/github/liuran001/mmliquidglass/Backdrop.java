@@ -30,8 +30,7 @@ final class Backdrop {
     /** Draws the visible pages of {@code pager}, clipped to the given size. */
     static void draw(RecordingCanvas c, ViewGroup pager, boolean night,
                      int left, int top, int width, int height) {
-        // Base fill: uncovered areas turn opaque black after the blur.
-        c.drawColor(night ? 0xFF111111 : 0xFFF7F7F7);
+        // Leave uncovered pixels transparent while the page stack moves; the panel supplies its tint.
         Method drawChild = drawChild();
         boolean recorded = false;
         boolean sawPage = false;

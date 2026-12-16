@@ -41,6 +41,8 @@ object NativeSettingsPage {
 
     private var proxies: Proxies? = null
     private var subpageFragmentClass: Class<*>? = null
+    internal fun isModulePage(fragment: Any?) = fragment != null &&
+        (fragment.javaClass == proxies?.fragmentClass || fragment.javaClass == subpageFragmentClass)
     private val providerHandler = ThreadLocal<InvocationHandler>()
     private val packHandler = ThreadLocal<InvocationHandler>()
     private val fragmentHandler = ThreadLocal<InvocationHandler>()
@@ -89,9 +91,11 @@ object NativeSettingsPage {
             val event = Proxy.newProxyInstance(classLoader, arrayOf(eventClass)) { _, method, args ->
                 eventTarget?.let { method.invoke(it, *(args ?: emptyArray())) }
             }
-            val settingsToDisplay = settings ?: SettingPack.forActivity(activity).getSettings()
+            var refresh: () -> Unit = {}
+            fun currentRows() = settings ?: SettingPack.forActivity(activity).getSettings { refresh() }
+            val settingsToDisplay = currentRows()
             if (settingsToDisplay.any { !it.enabled } && !rendersDisabledRows) return false
-            val providers = buildProviders(activity, event, providerConstructor, settingsToDisplay)
+            var providers = buildProviders(activity, event, providerConstructor, settingsToDisplay)
             check(providers.isNotEmpty()) { "未能构建任何原生设置项" }
 
             // 先验证宿主 Pack 构造成功，再导航，失败时调用方仍可打开 Dialog。
@@ -104,6 +108,12 @@ object NativeSettingsPage {
                 packConstructor.newInstance(activity, event, Bundle())
             }
 
+            refresh = {
+                providers = buildProviders(activity, event, providerConstructor, currentRows())
+                pack.callMethod("rebuildSetting")
+                pack.callMethod("notifyEvent", 0)
+                Unit
+            }
             withHandler(fragmentHandler, InvocationHandler { fragment, method, _ ->
                 when (method.name) {
                     nativeUi.titleMethod -> title

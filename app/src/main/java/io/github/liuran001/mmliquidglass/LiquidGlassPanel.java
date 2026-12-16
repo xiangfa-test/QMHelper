@@ -204,6 +204,12 @@ final class LiquidGlassPanel extends View {
 
     boolean usesLightTheme() { return !mNight; }
 
+    private boolean slideReveal;
+    void setSlideReveal(boolean value) {
+        slideReveal = value;
+        invalidate();
+    }
+
     float surfaceCornerRadius() { return cornerRadius(getWidth(), getHeight()); }
 
     boolean hasLens() {
@@ -293,7 +299,7 @@ final class LiquidGlassPanel extends View {
     /** @param self unscaled screen position; getLocationOnScreen would include the drag scale. */
     private void drawPanel(Canvas canvas, int w, int h, float radius,
                            RenderNode node, int[] self, float captureScale) {
-        if (mSupported && canvas.isHardwareAccelerated()) {
+        if (!slideReveal && mSupported && canvas.isHardwareAccelerated()) {
             try {
                 drawGlass(canvas, w, h, radius, node, self, captureScale);
             } catch (Throwable t) {

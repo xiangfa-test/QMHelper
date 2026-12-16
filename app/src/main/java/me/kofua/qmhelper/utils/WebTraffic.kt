@@ -10,23 +10,26 @@ object WebTraffic {
     fun page(url: String?, from: String? = null) {
         if (!recording || url.isNullOrBlank()) return
         val origin = when (from) { "loadUrl", "onPageStarted" -> "  ← $from"; null -> ""; else -> "  ← ${DiagnosticPrivacy.url(from)}" }
-        record("页面  ${DiagnosticPrivacy.url(url)}$origin")
+        record("页面  ${DiagnosticPrivacy.webRequestUrl(url)}$origin")
     }
     fun request(url: String?, method: String?, headers: Map<String, String>? = null) {
         if (!recording || url.isNullOrBlank()) return
-        val verb = method?.takeIf { it in setOf("GET", "POST", "HEAD", "PUT", "DELETE", "OPTIONS", "PATCH") } ?: "?"
-        val keys = headers.orEmpty().keys.filter { it.lowercase() in setOf("cookie", "user-agent", "referer", "content-type", "authorization", "x-requested-with") }
-        record("请求  $verb  ${DiagnosticPrivacy.url(url)}  ${keys.joinToString("  ") { "$it=***" }}")
+        record(formatRequest(url, method, headers.orEmpty()))
     }
-    fun response(url: String?, body: String?, note: String? = null) {
-        if (!recording || url.isNullOrBlank()) return
-        val status = note?.substringBefore(' ', "")?.takeIf { it == "HTTP" }?.let {
-            note.substringAfter("HTTP ").take(3).takeIf { code -> code.length == 3 && code.all(Char::isDigit) }
-        }.orEmpty()
-        record("响应  ${DiagnosticPrivacy.url(url)}  $status  ${DiagnosticPrivacy.body(body.orEmpty(), 4000)}")
-    }
-    fun note(text: String) {
-        if (recording && text.isNotEmpty()) record("说明  网页诊断事件（省略原文）")
+
+    internal fun formatRequest(url: String, method: String?, headers: Map<String, String>): String {
+        val verb = method?.takeIf { it.matches(Regex("[A-Z]{1,32}")) } ?: "?"
+        val headerText = headers.entries.filter { it.key.matches(Regex("[A-Za-z0-9_-]+")) }
+            .joinToString("  ") { (key, value) ->
+                val detail = when (key.lowercase(java.util.Locale.ROOT)) {
+                    "referer", "origin" -> DiagnosticPrivacy.webRequestUrl(value)
+                    "content-type", "content-length", "accept", "accept-encoding", "user-agent",
+                    "sec-fetch-mode", "sec-fetch-site", "sec-fetch-dest" -> value.replace('\n', ' ').replace('\r', ' ')
+                    else -> "***"
+                }
+                "$key=$detail"
+            }
+        return "请求  $verb  ${DiagnosticPrivacy.webRequestUrl(url)}${if (headerText.isNotEmpty()) "  $headerText" else ""}"
     }
     private fun record(text: String) = log.record("${DiagnosticPrivacy.now()}  $text")
 }

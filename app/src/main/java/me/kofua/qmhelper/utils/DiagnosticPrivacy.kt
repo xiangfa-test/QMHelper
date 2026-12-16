@@ -27,6 +27,24 @@ internal object DiagnosticPrivacy {
     fun path(raw: String): String = if (raw.contains("://")) url(raw) else raw.substringBefore('?')
         .substringBefore('#').takeIf(endpoint::matches) ?: MASK
 
+    private val webField = Regex("[A-Za-z0-9_.-]{1,120}")
+    private val webProtocolFields = setOf("module", "service", "method", "action", "cmd", "format")
+
+    fun webRequestUrl(raw: String): String = runCatching {
+        val uri = URI(raw)
+        val base = url(raw).substringBefore('?')
+        if (base == MASK) return MASK
+        val query = uri.rawQuery ?: return base
+        val params = query.split('&').joinToString("&") { part ->
+            val key = java.net.URLDecoder.decode(part.substringBefore('='), "UTF-8")
+            if (!webField.matches(key)) return@joinToString MASK
+            val value = part.substringAfter('=', "")
+            if (key.lowercase(Locale.ROOT) in webProtocolFields && webField.matches(value)) "$key=$value"
+            else "$key=$MASK"
+        }
+        "$base?$params"
+    }.getOrDefault(url(raw))
+
     fun body(raw: String, limit: Int): String {
         if (raw.isEmpty()) return ""
         fun omitted() = "[省略正文]…(${raw.length} 字)"

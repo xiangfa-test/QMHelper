@@ -34,6 +34,10 @@
 - 个人频道 [@xiangfa_channel](https://t.me/xiangfa_channel)
 - 个人频道 [@onelazyfish](https://t.me/onelazyfish)
 
+## 开源致谢
+
+感谢[引用项目（A–Z）](app/src/main/res/raw/referenced_projects.md)的作者、贡献者和维护者。模块内也可在 **关于 → 引用项目** 中查看同一份清单。
+
 ## 许可证
 
 [GNU General Public License v3.0](LICENSE)

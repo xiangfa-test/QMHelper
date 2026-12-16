@@ -160,6 +160,14 @@ internal class FeatureHookDiscovery(internal val dex: DexHelper) {
     }
 
     private fun HookInfo.resolveBadges() {
+        // Both Mine headers dispatch to the same envelope view. Match its rendering method, not the unread store.
+        val messageUpdate = dex.classData(QQ + "ui.im.MessageCenterView")?.methods?.unique {
+            signature("void", "int", "boolean") && callers.any { caller ->
+                caller.belongsTo("fragment.mymusic.recommend.") &&
+                    "[updateMessageCenterCount] messageCenterCount=" in caller.usingStrings
+            }
+        }
+        record(MINE_MESSAGE_BADGE_UPDATE, messageUpdate)
         val packageName = QQ + "fragment.morefeatures.settings."
         val setting = packageName + "base.Setting"
         val rows = mapOf(SETTING_BADGE_BIND to "SettingView", MESSAGE_BADGE_BIND to "MsgEntryView")

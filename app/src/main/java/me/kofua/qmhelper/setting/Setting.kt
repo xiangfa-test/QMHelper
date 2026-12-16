@@ -118,6 +118,7 @@ class Setting {
     var isSwitchOn: IsSwitchOn? = null
     var onSwitchChanged: OnSwitchChanged? = null
     var clickListener: View.OnClickListener? = null
+    var longClickListener: View.OnLongClickListener? = null
     var enabled: Boolean = true
         private set
 
@@ -187,6 +188,7 @@ class Setting {
         clickListener?.let { listener ->
             builder.callMethod("click", if (enabled) listener else View.OnClickListener {})
         }
+        if (enabled) longClickListener?.let { builder.callMethod("longClick", it) }
         builder.callMethod("build")
     }
 }

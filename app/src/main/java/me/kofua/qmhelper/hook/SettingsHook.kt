@@ -335,11 +335,16 @@ object SettingsHook : BaseHook("SettingsHook") {
 
     private fun hookRedDots(host: HostApi): Int {
         if (!purifyRedDots) return 0
+        val mineBadge = host.featureMethod(FeatureMethod.MINE_MESSAGE_BADGE_UPDATE)
+        val mineInstalled = if (mineBadge != null && host.hookBefore(mineBadge) { call ->
+                call.args[0] = 0
+                call.args[1] = false
+            }) 1 else 0
         val installed = listOf(FeatureMethod.SETTING_BADGE_BIND, FeatureMethod.MESSAGE_BADGE_BIND)
             .count { hookSettingBadges(host, it) }
-        if (installed == 2) return installed
+        if (installed == 2) return installed + mineInstalled
 
-        var count = installed
+        var count = installed + mineInstalled
 
         if (hookInfo.personalEntryView.update.name.isNotEmpty()) {
             val owner = hookInfo.personalEntryView.clazz.from(classLoader)
@@ -354,7 +359,8 @@ object SettingsHook : BaseHook("SettingsHook") {
             ) count++
         }
 
-        if (hookInfo.settingFragment.settingList.name.isNotEmpty()) {
+        if (hookInfo.settingFragment.settingList.name.isNotEmpty() && hookInfo.settingFragment.resume.name.isNotEmpty()
+            && hookInfo.setting.redDotListener.name.isNotEmpty()) {
             val owner = hookInfo.settingFragment.clazz.from(classLoader)
             if (host.hookBefore(host.methodOf(owner, hookInfo.settingFragment.resume)) { param ->
                     runCatchingOrNull {

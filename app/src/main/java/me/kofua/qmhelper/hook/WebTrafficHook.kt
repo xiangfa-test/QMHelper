@@ -1,40 +1,14 @@
 package me.kofua.qmhelper.hook
 
 import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
 import me.kofua.qmhelper.host.ClassLocator
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.WebTraffic
 import me.kofua.qmhelper.utils.sPrefs
-import java.io.InputStream
-import java.net.HttpURLConnection
-import java.net.URL
-import java.util.concurrent.ArrayBlockingQueue
-import java.util.concurrent.ThreadPoolExecutor
-import java.util.concurrent.TimeUnit
 
-/** 网页抓包：Hook loadUrl、onPageStarted、shouldInterceptRequest 记录页面与请求；响应体仅对白名单域名的 GET 后台复制，不改宿主响应、不重放 POST。 */
+/** 网页抓包：只记录 WebView 已发出的页面与请求元数据，不读取或重放网页内容。 */
 object WebTrafficHook : BaseHook("WebTrafficHook") {
-
-    /** 单次复制响应最多读这么多，超出只保留前缀。 */
-    private const val COPY_LIMIT = 4000
-    private const val TIMEOUT_MS = 8000
-
-    /** 只抓和签到、领取、会员权益相关的地址，避免把整站资源都拉一遍。 */
-    private val RESPONSE_HOSTS = listOf(
-        "y.qq.com", "music.qq.com", "y.gtimg.cn", "i.y.qq.com", "c.y.qq.com",
-        "u6.y.qq.com", "graph.qq.com", "tmeadcomm.qq.com",
-    )
-    private val RESPONSE_KEYWORDS = listOf(
-        "sign", "receive", "award", "reward", "vip", "privilege", "task", "lottery",
-    )
-
-    private val copier = ThreadPoolExecutor(
-        1, 1, 30, TimeUnit.SECONDS, ArrayBlockingQueue(32),
-        { work -> Thread(work, "QMHelper-WebCopy").apply { isDaemon = true } },
-        ThreadPoolExecutor.DiscardPolicy(),
-    ).apply { allowCoreThreadTimeOut(true) }
 
     override fun install(host: HostApi) {
         if (!sPrefs.getBoolean(WebTraffic.KEY, false)) return
@@ -89,7 +63,7 @@ object WebTrafficHook : BaseHook("WebTrafficHook") {
                         // 单个方法挂不上不影响其它客户端
                         if (runCatching {
                                 host.hookAfter(method) { param ->
-                                    onIntercept(param.args.getOrNull(1), param.result)
+                                    onIntercept(param.args.getOrNull(1))
                                 }
                             }.getOrDefault(false)
                         ) installed++
@@ -100,7 +74,7 @@ object WebTrafficHook : BaseHook("WebTrafficHook") {
         return installed
     }
 
-    private fun onIntercept(request: Any?, result: Any?) {
+    private fun onIntercept(request: Any?) {
         val url: String
         val method: String
         val headers: Map<String, String>
@@ -122,13 +96,7 @@ object WebTrafficHook : BaseHook("WebTrafficHook") {
         // 一次加载会穿过多层 client（宿主回调 → X5 → RIF），同一地址只记一次
         if (firstSeen("log:$method:$url", 500)) WebTraffic.request(url, method, headers)
 
-        // 已经有响应就说明是宿主自己拦下的（可能是本地缓存或注入），不再复制请求
-        if (result is WebResourceResponse) return
-        if (!method.equals("GET", ignoreCase = true)) return
-        if (!worthCopying(url)) return
-        // 复制请求有成本，同一个地址 5 秒内只复制一次
-        if (!firstSeen("copy:$url", 5_000)) return
-        copier.execute { copyResponse(url, headers) }
+        // 不主动复制请求或响应，避免改变被测页面的网络行为。
     }
 
     private val recent = java.util.concurrent.ConcurrentHashMap<String, Long>()
@@ -145,60 +113,4 @@ object WebTrafficHook : BaseHook("WebTrafficHook") {
         return true
     }
 
-    private fun worthCopying(url: String): Boolean {
-        val host = runCatching { URL(url).host.lowercase() }.getOrNull() ?: return false
-        if (RESPONSE_HOSTS.none { host == it || host.endsWith(".$it") }) return false
-        val lower = url.lowercase()
-        return RESPONSE_KEYWORDS.any { lower.contains(it) }
-    }
-
-    private fun copyResponse(url: String, headers: Map<String, String>) {
-        var connection: HttpURLConnection? = null
-        try {
-            connection = (URL(url).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = TIMEOUT_MS
-                readTimeout = TIMEOUT_MS
-                instanceFollowRedirects = true
-                for ((key, value) in headers) {
-                    // 头里的 Host/Length 交给系统自己算
-                    if (key.equals("host", true) || key.contains("length", true)) continue
-                    runCatching { setRequestProperty(key, value) }
-                }
-            }
-            val code = connection.responseCode
-            val encoding = connection.contentEncoding.orEmpty().lowercase()
-            var stream: InputStream = runCatching { connection.inputStream }
-                .getOrElse { connection.errorStream ?: return }
-            // 站点普遍 gzip，不解压只能读到乱码的前几个字节
-            stream = when {
-                encoding.contains("gzip") -> java.util.zip.GZIPInputStream(stream)
-                encoding.contains("deflate") -> java.util.zip.InflaterInputStream(stream)
-                else -> stream
-            }
-            val body = stream.use { input ->
-                val buffer = ByteArray(COPY_LIMIT)
-                var read = 0
-                while (read < COPY_LIMIT) {
-                    val count = runCatching { input.read(buffer, read, COPY_LIMIT - read) }.getOrDefault(-1)
-                    if (count <= 0) break
-                    read += count
-                }
-                String(buffer, 0, read, Charsets.UTF_8)
-            }
-            val type = connection.contentType.orEmpty().substringBefore(';')
-            val textLike = type.isEmpty() || type.contains("json") || type.contains("text") ||
-                type.contains("javascript") || type.contains("xml")
-            // 图片、字体这类二进制没必要落盘，只留一行说明，避免把文件撑大
-            if (textLike) {
-                WebTraffic.response(url, body, "HTTP $code${if (type.isNotBlank()) " $type" else ""}")
-            } else {
-                WebTraffic.response(url, null, "HTTP $code $type 二进制，已跳过")
-            }
-        } catch (error: Throwable) {
-            WebTraffic.note("复制响应失败 $url → ${error.javaClass.simpleName}")
-        } finally {
-            runCatching { connection?.disconnect() }
-        }
-    }
 }

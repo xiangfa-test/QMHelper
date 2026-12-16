@@ -23,6 +23,7 @@ import me.kofua.qmhelper.hook.VideoPreloadHook
 import me.kofua.qmhelper.hook.WebViewPreloadHook
 import me.kofua.qmhelper.hook.VipPromoHook
 import me.kofua.qmhelper.hook.VipStationSignIn
+import me.kofua.qmhelper.hook.VipLevelSignIn
 import me.kofua.qmhelper.hook.CopyHook
 import me.kofua.qmhelper.hook.SplashHook
 import me.kofua.qmhelper.hook.LockScreenHook
@@ -168,6 +169,8 @@ class SettingPack private constructor(host: Activity) {
                 }
             },
         ))
+        add(restartSwitch(LiquidGlassHook.PREF_IDLE, R.string.prefs_glass_idle, R.string.prefs_glass_idle_summary).requiresHost(LiquidGlassHook.isDeviceSupported()))
+        add(restartSwitch(LiquidGlassHook.PREF_SWIPE, R.string.prefs_glass_swipe, R.string.prefs_glass_swipe_summary).requiresHost(LiquidGlassHook.isDeviceSupported()))
         add(Setting.button(R.string.prefs_glass_selection_color_title, R.string.prefs_glass_selection_color_summary) {
             optionDialogs.onGlassSelectionColorClicked()
         }.requiresHost(LiquidGlassHook.isDeviceSupported()))
@@ -202,7 +205,7 @@ class SettingPack private constructor(host: Activity) {
         ))
     }
 
-    fun getSettings() = buildList {
+    fun getSettings(onEggUnlocked: () -> Unit = {}) = buildList {
         add(pageEntry(R.string.prefs_page_experimental) {
             listOf(Setting.category(R.string.prefs_experimental_notice)) + experimentalSettings()
         })
@@ -214,7 +217,7 @@ class SettingPack private constructor(host: Activity) {
         addHiddenSettings()
         addAll(diagnostics.settings())
         addManagementSettings()
-        addAboutSettings()
+        addAboutSettings(onEggUnlocked)
     }
 
     private fun MutableList<Setting>.addGeneralSettings() {
@@ -242,6 +245,8 @@ class SettingPack private constructor(host: Activity) {
             R.string.prefs_vip_station_sign_in_title,
             R.string.prefs_next_launch_required,
         ))
+        add(Setting.switch(VipLevelSignIn.PREF_ENABLED, R.string.prefs_vip_level_sign_in_title,
+            R.string.prefs_vip_level_sign_in_summary))
     }
 
     private fun MutableList<Setting>.addSearchSettings() {
@@ -389,7 +394,9 @@ class SettingPack private constructor(host: Activity) {
         })
     }
 
-    private fun MutableList<Setting>.addAboutSettings() {
+    private fun MutableList<Setting>.addAboutSettings(onEggUnlocked: () -> Unit) {
+        val egg = MusicEasterEgg.current
+        val unlockKey = "unlocked_music_easter_egg"
         add(Setting.category(R.string.prefs_category_about))
         add(Setting.button(R.string.consent_title) {
             activity?.let(ModuleConsent::showAbout)
@@ -399,7 +406,22 @@ class SettingPack private constructor(host: Activity) {
             rightDesc = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
         ) {
             onVersionClicked()
+        }.apply {
+            longClickListener = android.view.View.OnLongClickListener {
+                activity?.let { host ->
+                    if (sPrefs.getString(unlockKey, null) != egg.unlockToken) {
+                        sPrefs.edit { putString(unlockKey, egg.unlockToken) }
+                        runCatching(onEggUnlocked).onFailure { Log.w("彩蛋菜单将在下次进入设置时刷新") }
+                    }
+                    egg.announce(host)
+                    playCurrentEasterEgg()
+                }
+                true
+            }
         })
+        if (sPrefs.getString(unlockKey, null) == egg.unlockToken) {
+            add(Setting.button(egg.menuTitle) { playCurrentEasterEgg() })
+        }
         add(Setting.button(
             R.string.prefs_check_update_title,
             rightDesc = if (ReleaseUpdateChecker.hasCachedUpdate()) R.string.found_update else null
@@ -411,6 +433,7 @@ class SettingPack private constructor(host: Activity) {
         ) {
             onAuthorClicked()
         })
+        add(pageEntry(R.string.prefs_referenced_projects, ::referencedProjects))
         add(Setting.button(
             R.string.prefs_tg_channel_title,
         ) {
@@ -436,6 +459,36 @@ class SettingPack private constructor(host: Activity) {
         } else if (clickCounter >= 4) {
             BannerTips.success(string(R.string.hidden_remain_click_count, 7 - clickCounter))
         }
+    }
+
+    private fun playCurrentEasterEgg() {
+        val host = activity ?: return
+        try {
+            host.startActivity(Intent(Intent.ACTION_VIEW, MusicEasterEgg.current.playbackUri()).setPackage(host.packageName))
+        } catch (_: ActivityNotFoundException) {
+            BannerTips.error(R.string.jump_failed)
+        } catch (_: SecurityException) {
+            BannerTips.error(R.string.jump_failed)
+        }
+    }
+
+    private fun referencedProjects(): List<Setting> {
+        val row = Regex("""\| \[([^\]]+)]\((https://[^\s)]+)\) \|""")
+        return checkNotNull(HookEnv.moduleResources).openRawResource(R.raw.referenced_projects)
+            .bufferedReader(Charsets.UTF_8).useLines { lines ->
+                lines.mapNotNull { row.matchEntire(it) }.map { match ->
+                    val (name, url) = match.destructured
+                    Setting.button(name) {
+                        try {
+                            activity?.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+                        } catch (_: ActivityNotFoundException) {
+                            BannerTips.error(R.string.jump_failed)
+                        } catch (_: SecurityException) {
+                            BannerTips.error(R.string.jump_failed)
+                        }
+                    }
+                }.toList()
+            }
     }
 
     private fun onAuthorClicked() = showLinks(

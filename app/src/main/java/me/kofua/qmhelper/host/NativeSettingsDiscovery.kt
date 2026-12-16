@@ -140,7 +140,11 @@ internal class NativeSettingsDiscovery(
             val settingListField = settingFragmentClass
                 .findFieldByExactType(List::class.java) ?: return@apply
             clazz = clazz { name = settingFragmentClass.name }
-            resume = baseFragment.resume
+            // 7855 still declares resume()V on the settings page; its old base-class log anchor is optional.
+            resume = settingFragmentClass.declaredMethods.firstOrNull {
+                it.name == "resume" && it.parameterCount == 0 && it.returnType == Void.TYPE &&
+                    !it.isStatic && !it.isAbstract
+            }?.let { target -> method { name = target.name; paramTypes = target.paramTypes } } ?: baseFragment.resume
             settingList = field { name = settingListField.name }
         }
         dexBuilderClass?.declaringClass

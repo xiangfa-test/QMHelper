@@ -58,7 +58,7 @@ internal object SettingCompatibility {
             hookInfo.vipAdBarData.from(classLoader)?.declaredConstructors.orEmpty().any {
                 it.parameterTypes.let { types -> types.size == 10 && types[8] == Boolean::class.javaPrimitiveType }
             }
-        "purify_red_dots" -> cgi() || any(SETTING_BADGE_BIND, MESSAGE_BADGE_BIND) ||
+        "purify_red_dots" -> cgi() || any(SETTING_BADGE_BIND, MESSAGE_BADGE_BIND, MINE_MESSAGE_BADGE_UPDATE) ||
             hookInfo.personalEntryView.run { has(update) } || hookInfo.settingFragment.run { has(resume) }
         PushNotificationHook.PREF_BLOCK_PROMOTIONAL_PUSH -> PushNotificationHook.supported { isSupported(host) }
         HomeFeedRefreshHook.PREF_DISABLE_AUTO_REFRESH -> HomeFeedRefreshHook.supported { isSupported(host) }

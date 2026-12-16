@@ -19,4 +19,11 @@ class DiagnosticPrivacyTest {
             assertFalse(DiagnosticPrivacy.body(raw, 100).contains("private"))
         }
     }
+
+    @Test fun requestRecorderKeepsProtocolDetailsWithoutSessionSecrets() {
+        val url = "https://example.org/api?method=CheckStatus&sign=example&data=payload#private"
+        val headers = linkedMapOf("Cookie" to "token=secret", "Content-Type" to "application/json")
+        val line = me.kofua.qmhelper.utils.WebTraffic.formatRequest(url, "POST", headers)
+        assertEquals("请求  POST  https://example.org/api?method=CheckStatus&sign=***&data=***  Cookie=***  Content-Type=application/json", line)
+    }
 }

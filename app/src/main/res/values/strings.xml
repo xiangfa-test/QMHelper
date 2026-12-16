@@ -24,7 +24,7 @@
     <string name="ad_cgi_not_found">还没有记录文件，先打开上面的开关并重启客户端</string>
     <string name="ad_cgi_share_failed">导出失败，请检查存储权限</string>
     <string name="prefs_dump_web_traffic_title">记录网页抓包</string>
-    <string name="prefs_dump_web_traffic_summary">记录页面内的网页地址、请求和关键响应，用于排查签到、领取这类 H5 流程。每次启动生成一份日志。</string>
+    <string name="prefs_dump_web_traffic_summary">记录 H5 页面地址、请求方法、参数名和请求头摘要，不下载网页正文。日志仍可能含访问记录等隐私，分享前请检查。</string>
     <string name="prefs_share_web_traffic_title">分享网页抓包</string>
     <string name="web_traffic_recording_started">开始记录网页抓包：%1$s</string>
     <string name="web_traffic_recording_stopped">已停止网页抓包，共 %1$d 条</string>
@@ -121,6 +121,11 @@
     <string name="prefs_more_reopen_required">已保存，重新打开「更多」后生效</string>
     <string name="prefs_purify_search_timing">重新打开搜索页后生效。「首页」和「我的」页的元宝入口需要重启 QQ 音乐。</string>
     <string name="prefs_category_about">关于</string>
+    <string name="prefs_glass_idle">底栏空闲时收起标签名</string>
+    <string name="prefs_glass_idle_summary">需开启底部导航液态玻璃。空闲 5 秒后收紧边框、淡出标签名，保留图标；触摸页面时展开。</string>
+    <string name="prefs_glass_swipe">半屏横滑切换底栏标签</string>
+    <string name="prefs_glass_swipe_summary">需开启底部导航液态玻璃。从主页内容中部横滑超过半屏，切换到相邻标签。</string>
+    <string name="prefs_referenced_projects">引用项目</string>
     <string name="prefs_version_title">版本</string>
     <string name="prefs_check_update_title">检查更新</string>
     <string name="found_update">发现新版本，点击查看</string>
@@ -215,6 +220,8 @@
     <string name="prefs_daily_sign_in_summary">QQ 音乐启动后自动领取金币中心的普通签到奖励。</string>
     <string name="prefs_vip_station_sign_in_title">会员星动福利站自动签到</string>
     <string name="vip_station_sign_in_success">会员星动福利站签到完成</string>
+    <string name="prefs_vip_level_sign_in_title">会员等级自动签到</string>
+    <string name="prefs_vip_level_sign_in_summary">启动或返回 QQ 音乐时检查会员等级页的每日成长值签到，已签则跳过。</string>
     <string name="prefs_unlock_font_title">解锁所有字体</string>
     <string name="prefs_unlock_font_summary">解锁所有歌词及歌词海报字体</string>
     <string name="prefs_unlock_lyric_kinetic_title">解锁所有歌词动效</string>
