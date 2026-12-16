@@ -170,6 +170,7 @@ object ModuleSettingsDialog {
                 .onFailure { Log.e("开关 ${spec.title} 写入失败"); Log.e(it) }
         }
         row.addView(switch)
+        if (spec.enabled) spec.longClickListener?.let { row.setOnLongClickListener(it); switch.setOnLongClickListener(it) }
         row.isEnabled = spec.enabled
         if (!spec.enabled) texts.alpha = 0.55f
         return row

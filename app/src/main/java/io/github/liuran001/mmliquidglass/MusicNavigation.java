@@ -23,10 +23,12 @@ import androidx.annotation.RequiresApi;
 public final class MusicNavigation {
     private MusicNavigation() {}
 
-    private static boolean idleCompact, halfSwipe;
+    private static boolean idleCompact, halfSwipe, scrollHide, classic;
     private static final java.util.WeakHashMap<Window, java.lang.ref.WeakReference<Binding>> bindings = new java.util.WeakHashMap<>();
     private static final java.util.WeakHashMap<View, Boolean> compactPages = new java.util.WeakHashMap<>();
-    public static void configureMotion(boolean idle, boolean swipe) { idleCompact = idle; halfSwipe = swipe; }
+    public static void configureMotion(boolean idle, boolean swipe, boolean scroll, boolean legacy) {
+        idleCompact = idle; halfSwipe = swipe; scrollHide = scroll; classic = legacy;
+    }
     public static void markMorePage(View page) { compactPages.put(page, true); page.requestLayout(); }
     public static boolean onWindowTouch(Window window, MotionEvent e) {
         java.lang.ref.WeakReference<Binding> ref = bindings.get(window);
@@ -243,6 +245,12 @@ public final class MusicNavigation {
             idleAnimator.setInterpolator(PAGE_TRANSITION);
             idleAnimator.addUpdateListener(a -> {
                 idleProgress = (float)a.getAnimatedValue();
+                if (classic) {
+                    navigationContainer.setPivotY(navigationContainer.getHeight() - navigationBleed);
+                    navigationContainer.setScaleY(1f - .26f * idleProgress);
+                    applyPlayerTravel(activeContainer);
+                    return;
+                }
                 updateNavigationWidth();
                 int heightNow = expandedPillHeight - idleTravel();
                 ViewGroup.LayoutParams hp = host.getLayoutParams();
@@ -349,12 +357,13 @@ public final class MusicNavigation {
             if(delta!=0) list.setPadding(list.getPaddingLeft(),list.getPaddingTop(),list.getPaddingRight(),Math.max(0,list.getPaddingBottom()+delta));
         }
         private boolean compact, tracking, fingerDown;
+        private boolean scrollCandidate, scrollHidden;
         private float playerOffset, appliedPlayerY = Float.NaN;
         private void applyPlayerTravel(View player) {
             if (player == null) return;
             float y = player.getTranslationY();
             float base = y == appliedPlayerY ? y - playerOffset : y;
-            playerOffset = navigationVisible ? idleTravel() : 0f;
+            playerOffset = navigationVisible ? (classic ? expandedPillHeight*.26f*idleProgress : idleTravel()) : 0f;
             appliedPlayerY = base + playerOffset;
             if (y != appliedPlayerY) player.setTranslationY(appliedPlayerY);
         }
@@ -388,6 +397,10 @@ public final class MusicNavigation {
             int action = e.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) {
                 fingerDown = true; resetIdle(); tracking = false;
+                downX = e.getRawX(); downY = e.getRawY();
+                scrollCandidate = scrollHide && desktopPage != null && isDesktopOnTop()
+                        && desktopPage.getGlobalVisibleRect(touchBounds) && touchBounds.contains((int)downX,(int)downY)
+                        && downY > touchBounds.top+32*density && downY < touchBounds.bottom-96*density;
                 if (!halfSwipe || !navigationVisible || desktopPage == null || !isDesktopOnTop()
                         || !desktopPage.getGlobalVisibleRect(touchBounds)) return false;
                 downX = e.getRawX(); downY = e.getRawY(); downIndex = TabBarBridge.selectedIndex(row);
@@ -395,7 +408,15 @@ public final class MusicNavigation {
                 tracking = downIndex >= 0 && downX > touchBounds.left + gutter && downX < touchBounds.right - gutter
                         && downY > touchBounds.top + touchBounds.height() * .20f && downY < touchBounds.top + touchBounds.height() * .75f
                         && !conflictingChild(desktopPage, (int)downX, (int)downY);
-            } else if (action == MotionEvent.ACTION_POINTER_DOWN) tracking = false;
+            } else if (action == MotionEvent.ACTION_POINTER_DOWN) { tracking = false; scrollCandidate = false; }
+            else if (action == MotionEvent.ACTION_MOVE && scrollCandidate) {
+                float dy=e.getRawY()-downY, dx=e.getRawX()-downX;
+                if (Math.abs(dx)>32*density && Math.abs(dx)>Math.abs(dy)) scrollCandidate=false;
+                else if (Math.abs(dy)>48*density && Math.abs(dy)>1.6f*Math.abs(dx)) {
+                    tracking=false; scrollCandidate=false;
+                    if (isDesktopOnTop()) { scrollHidden=dy>0; animateNavigation(!scrollHidden); }
+                }
+            }
             else if (action == MotionEvent.ACTION_MOVE && tracking && Math.abs(e.getRawY()-downY) > 32*density) tracking = false;
             else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
                 fingerDown = false; resetIdle(); boolean candidate = tracking; tracking = false;
@@ -838,7 +859,7 @@ public final class MusicNavigation {
                     if (label == null && child instanceof TextView) label = (TextView) child;
                 }
                 float tabTop = rowTop + tab.getTop() + tab.getTranslationY();
-                if (idleCompact && label != null) label.setAlpha(1f-idleProgress);
+                if (idleCompact && !classic && label != null) label.setAlpha(1f-idleProgress);
                 if (themedIcon == null && icon != null && icon.getWidth() > 44 * density) themedIcon = icon;
                 if (themedIcon != null) {
                     fitThemedIcon(tab, themedIcon, label, tabTop);
@@ -847,7 +868,7 @@ public final class MusicNavigation {
                 if (icon == null || label == null) continue;
 
                 float gap = Math.round(4 * density);
-                float contentHeight = icon.getHeight() + (gap + label.getHeight()) * (1f-idleProgress);
+                float contentHeight = icon.getHeight() + (gap + label.getHeight()) * (classic ? 1f : 1f-idleProgress);
                 if (contentHeight > host.getHeight()) continue;
                 float iconTop = (host.getHeight() - contentHeight) * 0.5f - tabTop;
                 // Keep icon and label slots independent: the host may re-lay-out only the selected label.
@@ -868,7 +889,7 @@ public final class MusicNavigation {
             float inset = Math.round(4 * density);
             float labelSpace = label == null ? 0f : label.getHeight() + inset;
             float height = expandedPillHeight - 2 * inset - labelSpace;
-            labelSpace *= 1f-idleProgress;
+            if (!classic) labelSpace *= 1f-idleProgress;
             float width = tab.getWidth() - 2 * inset;
             if (height <= 0 || width <= 0 || icon.getWidth() <= 0) return;
             float scale = Math.min(1f, Math.min(width / icon.getWidth(), height / icon.getHeight()));
@@ -888,9 +909,9 @@ public final class MusicNavigation {
             int preferred = Math.round((tabs * tabWidth + NAVIGATION_HORIZONTAL_INSET_DP) * density);
             int limit = available - Math.round(NAVIGATION_SCREEN_GUTTER_DP * density);
             int width = Math.max(1, Math.min(preferred, limit));
-            // Trim up to 8 dp per side at rest, without shrinking narrow tab targets further.
+            // Leave at least 48 dp per tab when trimming the compact pill.
             int spare = Math.max(0, width - Math.round(tabs * 48f * density));
-            width -= Math.round(idleProgress * Math.min(spare, 16f * density));
+            if (!classic) width -= Math.round(idleProgress * Math.min(spare, 32f * density));
             if (ModuleDiagnostics.isRecording()) {
                 ModuleDiagnostics.changed("width", "tabs=" + tabs + " availablePx=" + available
                         + " preferredPx=" + preferred + " limitPx=" + limit + " appliedPx=" + width);
@@ -919,6 +940,8 @@ public final class MusicNavigation {
 
         void sync() {
             boolean show = isDesktopOnTop();
+            if (!show) scrollHidden = false;
+            show = show && !scrollHidden;
             int width = updateNavigationWidth();
             animateNavigation(show);
             blendGestureArea(host.getRootWindowInsets());

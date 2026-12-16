@@ -17,6 +17,8 @@ import me.kofua.qmhelper.utils.sPrefs
 object LiquidGlassHook : BaseHook("LiquidGlassHook") {
     const val PREF_ENABLED = "desktop_navigation_glass"
     const val PREF_IDLE = "glass_idle_compact"
+    const val PREF_CLASSIC = "glass_idle_classic"
+    const val PREF_SCROLL = "glass_scroll_hide"
     const val PREF_SWIPE = "glass_half_swipe"
 
     fun isSupported(host: HostApi): Boolean =
@@ -40,8 +42,11 @@ object LiquidGlassHook : BaseHook("LiquidGlassHook") {
             return
         }
         updateSelectionContentColor(sPrefs.getString(GlassSelectionColorPreference.KEY, "").orEmpty())
-        MusicNavigation.configureMotion(sPrefs.getBoolean(PREF_IDLE, false), sPrefs.getBoolean(PREF_SWIPE, false))
-        if (sPrefs.getBoolean(PREF_IDLE, false) || sPrefs.getBoolean(PREF_SWIPE, false)) {
+        val idle = sPrefs.getBoolean(PREF_IDLE, false)
+        val swipe = sPrefs.getBoolean(PREF_SWIPE, false)
+        val scroll = sPrefs.getBoolean(PREF_SCROLL, false)
+        MusicNavigation.configureMotion(idle, swipe, scroll, sPrefs.getBoolean(PREF_CLASSIC, false))
+        if (idle || swipe || scroll) {
             host.hookBefore(Activity::class.java.getDeclaredMethod("dispatchTouchEvent", MotionEvent::class.java)) { call ->
                 val activity = call.thisObject as? Activity ?: return@hookBefore
                 val event = call.args.firstOrNull() as? MotionEvent ?: return@hookBefore

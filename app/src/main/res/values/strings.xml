@@ -121,7 +121,11 @@
     <string name="prefs_more_reopen_required">已保存，重新打开「更多」后生效</string>
     <string name="prefs_purify_search_timing">重新打开搜索页后生效。「首页」和「我的」页的元宝入口需要重启 QQ 音乐。</string>
     <string name="prefs_category_about">关于</string>
-    <string name="prefs_glass_idle">底栏空闲时收起标签名</string>
+    <string name="prefs_glass_idle">底栏空闲自动隐藏</string>
+    <string name="glass_classic_on">已选经典压扁样式，启用空闲自动隐藏并重启后生效</string>
+    <string name="glass_classic_off">已恢复紧凑样式，重启后生效</string>
+    <string name="prefs_glass_scroll">下滑隐藏底栏</string>
+    <string name="prefs_glass_scroll_summary">需开启底部导航液态玻璃。在主页内容区手指向下滑动隐藏导航，向上滑动恢复。</string>
     <string name="prefs_glass_idle_summary">需开启底部导航液态玻璃。空闲 5 秒后收紧边框、淡出标签名，保留图标；触摸页面时展开。</string>
     <string name="prefs_glass_swipe">半屏横滑切换底栏标签</string>
     <string name="prefs_glass_swipe_summary">需开启底部导航液态玻璃。从主页内容中部横滑超过半屏，切换到相邻标签。</string>

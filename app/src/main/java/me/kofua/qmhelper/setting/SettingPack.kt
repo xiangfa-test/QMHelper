@@ -169,7 +169,15 @@ class SettingPack private constructor(host: Activity) {
                 }
             },
         ))
-        add(restartSwitch(LiquidGlassHook.PREF_IDLE, R.string.prefs_glass_idle, R.string.prefs_glass_idle_summary).requiresHost(LiquidGlassHook.isDeviceSupported()))
+        add(restartSwitch(LiquidGlassHook.PREF_IDLE, R.string.prefs_glass_idle, R.string.prefs_glass_idle_summary).requiresHost(LiquidGlassHook.isDeviceSupported()).apply {
+            longClickListener = android.view.View.OnLongClickListener {
+                val classic = !sPrefs.getBoolean(LiquidGlassHook.PREF_CLASSIC, false)
+                sPrefs.edit { putBoolean(LiquidGlassHook.PREF_CLASSIC, classic) }
+                BannerTips.success(if (classic) R.string.glass_classic_on else R.string.glass_classic_off)
+                true
+            }
+        })
+        add(restartSwitch(LiquidGlassHook.PREF_SCROLL, R.string.prefs_glass_scroll, R.string.prefs_glass_scroll_summary).requiresHost(LiquidGlassHook.isDeviceSupported()))
         add(restartSwitch(LiquidGlassHook.PREF_SWIPE, R.string.prefs_glass_swipe, R.string.prefs_glass_swipe_summary).requiresHost(LiquidGlassHook.isDeviceSupported()))
         add(Setting.button(R.string.prefs_glass_selection_color_title, R.string.prefs_glass_selection_color_summary) {
             optionDialogs.onGlassSelectionColorClicked()
