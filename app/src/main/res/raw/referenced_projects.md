@@ -16,6 +16,7 @@
 | [LSPosed](https://github.com/LSPosed/LSPosed) |
 | [QMHelper](https://github.com/zjns/QMHelper) |
 | [QQMusicApi](https://github.com/L-1124/QQMusicApi) |
+| [QQMusicPlus](https://github.com/xiangfa-test/QQMusicPlus) |
 | [WeChat-LiquidGlass](https://github.com/liuran001/WeChat-LiquidGlass) |
 | [XAutoDaily](https://github.com/LuckyPray/XAutoDaily/tree/dev) |
 | [XHook](https://github.com/jpillora/xhook) |
