@@ -22,6 +22,10 @@ fun String.execute(currentWorkingDir: File = file("./")): String {
     return String(byteOut.toByteArray()).trim()
 }
 
+val consentRevision = MessageDigest.getInstance("SHA-256")
+    .digest(file("src/main/res/raw/disclaimer_zh_cn.md").readText().replace("\r\n", "\n").trim().toByteArray())
+    .joinToString("") { "%02x".format(it) }
+
 val gitCommitCount = "git rev-list HEAD --count".execute().toInt()
 val gitCommitHash = "git rev-parse --verify --short HEAD".execute()
 
@@ -75,6 +79,10 @@ android {
 
         versionCode = gitCommitCount
         versionName = appVerName
+        buildConfigField("String", "CONSENT_REVISION", "String.valueOf(\"$consentRevision\")")
+        // Keep Kotlin callers from inlining stale version literals across incremental builds.
+        buildConfigField("String", "MODULE_VERSION_NAME", "String.valueOf(BuildConfig.VERSION_NAME)")
+        buildConfigField("int", "MODULE_VERSION_CODE", "Integer.valueOf(BuildConfig.VERSION_CODE).intValue()")
         buildConfigField("String", "HOOK_LOCATOR_REVISION", "\"$locatorRevision\"")
 
         if (buildWithGitSuffix.toBoolean())

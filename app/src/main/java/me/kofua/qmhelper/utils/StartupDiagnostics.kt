@@ -34,7 +34,7 @@ internal object StartupDiagnostics {
         val now = SystemClock.elapsedRealtime()
         val session = Recording(Process.getStartElapsedRealtime(), now + WINDOW_MS)
         recording = session
-        session.event("启动", "开始记录，模块 ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})，PID ${Process.myPid()}", now)
+        session.event("启动", "开始记录，模块 ${BuildConfig.MODULE_VERSION_NAME} (${BuildConfig.MODULE_VERSION_CODE})，PID ${Process.myPid()}", now)
         mainScope.launch(Dispatchers.IO) {
             runCatching {
                 file(context).bufferedWriter().use { writer ->

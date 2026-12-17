@@ -80,6 +80,9 @@ private fun Executable.installInterceptor(
     val executable = this
     val startup = StartupDiagnostics.wrapHook(this, interceptor)
     val traced = XposedInterface.Hooker { chain ->
+        if (phase != "updateEntry" && me.kofua.qmhelper.setting.HotfixGate.blocked) {
+            return@Hooker chain.proceed()
+        }
         if (!ModuleDiagnostics.isRecording()) {
             startup.intercept(chain)
         } else {
@@ -178,3 +181,6 @@ fun String.hookAfterMethod(
     vararg args: Any?,
     hooker: HookCallback,
 ): XposedInterface.HookHandle? = from(loader)?.hookAfterMethod(method, *args, hooker = hooker)
+
+internal fun Executable.hookUpdateEntry(callback: HookCallback) =
+    installInterceptor("updateEntry", afterInterceptor(callback))

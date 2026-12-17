@@ -72,8 +72,8 @@ internal object ReleaseUpdateChecker {
             val tagName = result.optString("tag_name")
             val version = tagName.removePrefix("v")
             val latest = parseReleaseVersion(version) ?: continue
-            val current = parseReleaseVersion(BuildConfig.VERSION_NAME) ?: break
-            if (compareValuesBy(latest, current, { it.first }, { it.second }, { it.third }) > 0) {
+            val current = parseReleaseVersion(BuildConfig.MODULE_VERSION_NAME) ?: break
+            if (latest > current) {
                 latestVer = version
                 latestVerTag = tagName
                 changelog = result.optString("body").substringAfterLast("更新日志").trim()
@@ -82,6 +82,13 @@ internal object ReleaseUpdateChecker {
         }
         if (latestVer.isNotEmpty()) {
             sCaches.edit { putString(LATEST_VERSION_KEY, latestVer) }
+            if (latestVer.endsWith("-hotfix")) {
+                HotfixGate.requireUpdate(latestVer)
+                withContext(Dispatchers.Main) {
+                    (me.kofua.qmhelper.utils.HookEnv.currentActivity ?: activity())?.let(HotfixGate::show)
+                }
+                return@launch
+            }
             if (!dialog) return@launch
             withContext(Dispatchers.Main) {
                 activity()?.showMessageDialog(
@@ -106,16 +113,10 @@ internal object ReleaseUpdateChecker {
         return try {
             request.connectTimeout = 8_000
             request.readTimeout = 8_000
-            request.setRequestProperty("User-Agent", "QMHelper/${BuildConfig.VERSION_NAME}")
+            request.setRequestProperty("User-Agent", "QMHelper/${BuildConfig.MODULE_VERSION_NAME}")
             read(request)
         } finally {
             request.disconnect()
         }
-    }
-
-    private fun parseReleaseVersion(version: String): Triple<Int, Int, Int>? {
-        val parts = version.split('.').map { it.toIntOrNull() ?: return null }
-        if (parts.size != 3 || parts.any { it < 0 }) return null
-        return Triple(parts[0], parts[1], parts[2])
     }
 }

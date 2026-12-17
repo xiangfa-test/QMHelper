@@ -422,7 +422,7 @@ class SettingPack private constructor(host: Activity) {
         })
         add(Setting.button(
             string(R.string.prefs_version_title),
-            rightDesc = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+            rightDesc = "${BuildConfig.MODULE_VERSION_NAME} (${BuildConfig.MODULE_VERSION_CODE})"
         ) {
             onVersionClicked()
         }.apply {

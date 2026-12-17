@@ -30,9 +30,25 @@ class ModuleConsentTest {
         val marker = host.resolve("no_backup/qmhelper_consent_v1")
         ModuleConsent.accept(host.path)
         ModuleConsent.accept(host.path)
-        assertEquals("1", marker.readText())
+        assertEquals(BuildConfig.CONSENT_REVISION, marker.readText())
         assertTrue(ModuleConsent.isAccepted(host.path))
         assertFalse(ModuleConsent.isAccepted(folder.newFolder("other-user").path))
+    }
+
+    @Test
+    fun changedTermsInvalidateBothLegacyAndHashedConsent() {
+        val old = "93c9c1d269ea803bce1fb4f31e834a78c01e39a0970a883023263136afdddd99"
+        val next = "b".repeat(64)
+        assertTrue(ModuleConsent.matches("1", old))
+        assertFalse(ModuleConsent.matches("1", next))
+        assertFalse(ModuleConsent.matches(old, next))
+        assertTrue(ModuleConsent.matches(next, next))
+        val host = folder.newFolder("renewal")
+        assertFalse(ModuleConsent.needsRenewal(host.path))
+        host.resolve("no_backup").apply { mkdir() }.resolve("qmhelper_consent_v1").writeText("a".repeat(64))
+        assertTrue(ModuleConsent.needsRenewal(host.path))
+        ModuleConsent.accept(host.path)
+        assertFalse(ModuleConsent.needsRenewal(host.path))
     }
 
     @Test
@@ -45,7 +61,7 @@ class ModuleConsentTest {
         }
 
         ModuleConsent.accept(host.path)
-        assertEquals("1", marker.readText())
+        assertEquals(BuildConfig.CONSENT_REVISION, marker.readText())
         assertTrue(ModuleConsent.isAccepted(host.path))
     }
 }

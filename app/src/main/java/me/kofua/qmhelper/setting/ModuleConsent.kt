@@ -6,6 +6,7 @@ import android.app.AlertDialog
 import android.content.res.Configuration
 import android.os.Process
 import android.widget.Toast
+import me.kofua.qmhelper.BuildConfig
 import me.kofua.qmhelper.R
 import me.kofua.qmhelper.utils.HookEnv
 import me.kofua.qmhelper.utils.string
@@ -18,13 +19,19 @@ import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 /** Per-installation confirmation, kept outside preferences and Android backup. */
 internal object ModuleConsent {
     private const val MARKER = "no_backup/qmhelper_consent_v1"
-    private const val ACCEPTED = "1"
+    // 旧标记只对应引入正文校验时的协议，后续修改正文无需手动调整。
+    private const val LEGACY_REVISION = "93c9c1d269ea803bce1fb4f31e834a78c01e39a0970a883023263136afdddd99"
+
+    internal fun matches(value: String, revision: String): Boolean =
+        value == revision || (value == "1" && revision == LEGACY_REVISION)
+
+    fun needsRenewal(dataDir: String) = File(dataDir, MARKER).isFile && !isAccepted(dataDir)
 
     fun isAccepted(dataDir: String?): Boolean {
         if (dataDir.isNullOrBlank()) return false
         val marker = File(dataDir, MARKER)
         return try {
-            marker.isFile && marker.length() == 1L && marker.readText() == ACCEPTED
+            marker.isFile && marker.length() in 1L..64L && matches(marker.readText(), BuildConfig.CONSENT_REVISION)
         } catch (_: IOException) {
             false
         }
@@ -37,7 +44,7 @@ internal object ModuleConsent {
         val pending = Files.createTempFile(directory, "qmhelper_consent.", ".tmp")
         try {
             pending.toFile().outputStream().use {
-                it.write(ACCEPTED.toByteArray(Charsets.US_ASCII))
+                it.write(BuildConfig.CONSENT_REVISION.toByteArray(Charsets.US_ASCII))
                 it.fd.sync()
             }
             Files.move(pending, marker.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)

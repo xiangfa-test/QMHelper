@@ -12,6 +12,7 @@ import io.github.libxposed.api.XposedModuleInterface.PackageReadyParam
 import me.kofua.qmhelper.hook.*
 import me.kofua.qmhelper.hook.HookStatus
 import me.kofua.qmhelper.host.HostApi
+import me.kofua.qmhelper.setting.HotfixGate
 import me.kofua.qmhelper.setting.ModuleConsent
 import me.kofua.qmhelper.utils.*
 import java.util.concurrent.atomic.AtomicBoolean
@@ -51,6 +52,12 @@ class XposedInit : XposedModule() {
         HookEnv.classLoader = param.classLoader
         val enabled = featuresEnabled(param.applicationInfo.dataDir)
         val mainProcess = !HookEnv.processName.contains(":")
+        if (HotfixGate.blocked) {
+            if (mainProcess) {
+                installActivityTracker()
+            }
+            return
+        }
         if (enabled) {
             Log.done("模块已加载：process=${HookEnv.processName} api=$apiVersion framework=$frameworkName $frameworkVersion")
             Log.step("模块路径：${HookEnv.moduleApkPath}")
@@ -62,7 +69,7 @@ class XposedInit : XposedModule() {
     }
 
     private fun featuresEnabled(dataDir: String?): Boolean =
-        consentAtLoad ?: ModuleConsent.isAccepted(dataDir).also { enabled ->
+        consentAtLoad ?: (ModuleConsent.isAccepted(dataDir) && !HotfixGate.load(dataDir)).also { enabled ->
             Log.consentEntryOnly = !enabled
             consentAtLoad = enabled
         }
@@ -92,6 +99,20 @@ class XposedInit : XposedModule() {
     private fun initializeConsentEntry(application: Application) {
         HookEnv.appContext = application
         HookEnv.moduleResources = HookEnv.loadModuleResources(application) ?: return
+        if (ModuleConsent.needsRenewal(application.applicationInfo.dataDir)) {
+            var prompted = false
+            android.app.Activity::class.java.getDeclaredMethod("onResume").hookAfter { call ->
+                val activity = call.thisObject as? android.app.Activity ?: return@hookAfter
+                if (prompted || activity.packageName != TARGET_PACKAGE || activity.isFinishing) return@hookAfter
+                activity.window.decorView.post {
+                    if (!prompted && !activity.isFinishing && !activity.isDestroyed) {
+                        runCatching { ModuleConsent.showRequired(activity) }
+                            .onSuccess { prompted = true }
+                            .onFailure { Log.w("提示协议变更失败：" + it.message) }
+                    }
+                }
+            }
+        }
         runCatching {
             val loader = application.classLoader
             val installed = SettingsHook.installConsentEntry(HostApi(loader), locateSettingsEntry(loader))
@@ -134,7 +155,7 @@ class XposedInit : XposedModule() {
             HostProfile.hostVersionName = hostVersionName
 
             Log.step("QQMusic process launched ...")
-            Log.done("QMHelper version: ${BuildConfig.VERSION_NAME}(${BuildConfig.VERSION_CODE}) from ${HookEnv.moduleApkPath}")
+            Log.done("QMHelper version: ${BuildConfig.MODULE_VERSION_NAME}(${BuildConfig.MODULE_VERSION_CODE}) from ${HookEnv.moduleApkPath}")
             if (Log.level >= Log.LEVEL_FULL) {
                 runCatching {
                     val apk = java.io.File(HookEnv.moduleApkPath)
@@ -185,9 +206,16 @@ class XposedInit : XposedModule() {
         android.app.Activity::class.java
             .getDeclaredMethod("onResume")
             .apply { isAccessible = true }
-            .hookAfter { param ->
-                val activity = param.thisObject as? android.app.Activity ?: return@hookAfter
-                if (activity.packageName != TARGET_PACKAGE) return@hookAfter
+            .hookUpdateEntry { param ->
+                val activity = param.thisObject as? android.app.Activity ?: return@hookUpdateEntry
+                if (activity.packageName != TARGET_PACKAGE) return@hookUpdateEntry
+                if (HotfixGate.blocked) {
+                    if (!HookEnv.processName.contains(":")) {
+                        // Activity.onResume 的基类回调早于宿主页面完成初始化。
+                        activity.window.decorView.postDelayed({ HotfixGate.show(activity) }, 800L)
+                    }
+                    return@hookUpdateEntry
+                }
                 HookEnv.recordActivity(activity)
                 StartupDiagnostics.activityResumed(activity)
                 if (HookEnv.appContext != null && !HookEnv.processName.contains(":")) {

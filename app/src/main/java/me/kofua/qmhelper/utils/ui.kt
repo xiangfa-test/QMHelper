@@ -23,6 +23,27 @@ val themeIdForDialog: Int
     else
         android.R.style.Theme_Material_Light_Dialog_Alert
 
+internal fun Activity.showHostMessageDialog(
+    showMethod: String,
+    title: String,
+    message: String,
+    posText: String,
+    negText: String,
+    posClick: ButtonClickListener?,
+    negClick: ButtonClickListener?,
+): Dialog? =
+    callMethodOrNullAs<Dialog?>(
+        showMethod,
+        title,
+        message,
+        posText,
+        negText,
+        posClick?.let { View.OnClickListener(it) },
+        negClick?.let { View.OnClickListener(it) },
+        false,
+        false
+    )
+
 fun Activity.showMessageDialog(
     title: String,
     message: String,
@@ -33,17 +54,7 @@ fun Activity.showMessageDialog(
 ): Dialog? {
     if (isDestroyed || isFinishing) return null
     return hookInfo.appStarterActivity.showMessageDialog.name.ifNotEmpty { showMethod ->
-        callMethodOrNullAs<Dialog?>(
-            showMethod,
-            title,
-            message,
-            posText,
-            negText,
-            posClick?.let { View.OnClickListener(it) },
-            negClick?.let { View.OnClickListener(it) },
-            false,
-            false
-        )
+        showHostMessageDialog(showMethod, title, message, posText, negText, posClick, negClick)
     } ?: AlertDialog.Builder(this, themeIdForDialog)
         .setTitle(title)
         .setMessage(message)

@@ -77,7 +77,7 @@ object ModuleDiagnostics {
             context.packageManager.getPackageInfo(context.packageName, 0)
                 .let { "${it.versionName} (${it.versionCode})" }
         }.getOrDefault("unknown")
-        val header = "QMHelper ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · QQ Music $hostVersion\n" +
+        val header = "QMHelper ${BuildConfig.MODULE_VERSION_NAME} (${BuildConfig.MODULE_VERSION_CODE}) · QQ Music $hostVersion\n" +
             "device=${Build.MODEL} sdk=${Build.VERSION.SDK_INT} density=${metrics.density} " +
             "dpi=${metrics.densityDpi} fontScale=${configuration.fontScale} " +
             "screen=${metrics.widthPixels}x${metrics.heightPixels}px smallestWidth=${configuration.smallestScreenWidthDp}dp"
