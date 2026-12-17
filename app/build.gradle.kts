@@ -1,6 +1,5 @@
 @file:Suppress("UnstableApiUsage")
 
-import org.gradle.configurationcache.extensions.capitalized
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 import java.util.Properties
@@ -186,7 +185,7 @@ android {
 afterEvaluate {
     android.applicationVariants.forEach { variant ->
         if (variant.name != "release") return@forEach
-        val variantCapped = variant.name.capitalized()
+        val variantCapped = variant.name.replaceFirstChar { it.uppercaseChar() }
         val packageTask = tasks["package$variantCapped"]
 
         task<Sync>("sync${variantCapped}Apk") {
@@ -216,5 +215,5 @@ dependencies {
     // 单元测试里要能加载 utils/HookInterceptors.kt（它的签名引用了 libxposed 的接口）
     testImplementation(libs.xposed.api)
     testImplementation(libs.kxml2)
-    testImplementation("org.json:json:20240303")
+    testImplementation(libs.json)
 }

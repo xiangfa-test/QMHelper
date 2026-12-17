@@ -13,6 +13,7 @@ import androidx.annotation.RequiresApi;
 
 /** Animates the glass and its controls when QQ Music swaps between player layouts. */
 @RequiresApi(Build.VERSION_CODES.S)
+@android.annotation.SuppressLint("ViewConstructor") // 由导航代码传入宿主视图，不从 XML 加载。
 final class MiniPlayerGlassTransition extends FrameLayout {
     private static final long DURATION_MS = 320;
     private static final PathInterpolator EASING = new PathInterpolator(0.2f, 0f, 0.2f, 1f);

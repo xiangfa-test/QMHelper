@@ -2,7 +2,6 @@
     <string name="app_name">Q音助手</string>
     <!-- 模块描述：libxposed API 102 起，框架读 android:description 资源作为模块简介 -->
     <string name="xposed_description">还你一个干净的Q音 Android 客户端。</string>
-    <string name="settings_title">Q音助手设置</string>
     <string name="back">返回</string>
     <string name="reboot_host">重启客户端</string>
     <string name="pls_reboot_host">导入成功，是否立即重启客户端使之生效？</string>
@@ -58,7 +57,6 @@
     <string name="log_share_failed">分享日志失败</string>
     <string name="old_log_item">%1$s (崩溃相关发这个)</string>
     <string name="hook_error">出现错误\n%1$s\n部分功能可能失效。</string>
-    <string name="not_supported">不支持该架构或框架，部分功能可能失效。</string>
     <string name="prefs_hide_home_earning_entry_title">隐藏赚钱入口</string>
     <string name="prefs_hide_mine_calendar_entry_title">隐藏签到日历</string>
     <string name="prefs_hide_mine_skin_entry_title">隐藏换肤入口</string>

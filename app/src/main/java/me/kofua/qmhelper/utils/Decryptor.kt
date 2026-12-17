@@ -223,7 +223,7 @@ object Decryptor {
 
         val fromTable = runCatching {
             val table = CLS_TABLE.from(classLoader) ?: return@runCatching null
-            val instance = table.getStaticObjectFieldOrNull("INSTANCE") ?: table.newInstance()
+            val instance = table.getStaticObjectFieldOrNull("INSTANCE") ?: table.getDeclaredConstructor().newInstance()
             instance.callMethodAs<String?>("query", path)
         }.getOrNull()
         if (!fromTable.isNullOrEmpty()) {

@@ -53,7 +53,7 @@ internal class HookInfoDiscovery(
         splashAdapter = clazz {
             val splashAdapterClass =
                 "com.tencentmusic.ad.adapter.madams.splash.OperExpertSplashAdapter"
-                    .from(classLoader) ?: dexHelper.findMethodUsingString(
+                    .probeClass(classLoader) ?: dexHelper.findMethodUsingString(
                     "postSplashResult", true
                 ).asSequence().firstNotNullOfOrNull {
                     dexHelper.decodeMethodIndex(it)
@@ -212,13 +212,13 @@ internal class HookInfoDiscovery(
                 "com.tencent.qqmusic.fragment.morefeatures.mode.ModeSettingFragmentNew",
                 "com.tencent.qqmusic.fragment.morefeatures.ModeSettingFragment",
             )
-            Log.d("modeFragment 候选：" + candidates.joinToString { "$it=" + (it.from(classLoader)?.name ?: "-") })
-            name = candidates.firstNotNullOfOrNull { it.from(classLoader)?.name }
+            name = candidates.firstNotNullOfOrNull { it.probeClass(classLoader)?.name }
                 ?: dexHelper.findMethodUsingString("runningModeSetting").firstOrNull()
                     ?.let { dexHelper.decodeMethodIndex(it) }?.declaringClass?.name
                 ?: dexHelper.findMethodUsingString("ModeSettingFragmentNew").firstOrNull()
                     ?.let { dexHelper.decodeMethodIndex(it) }?.declaringClass?.name
                 ?: return@clazz
+            Log.d("modeFragment 命中：$name")
         }
     }
 
@@ -355,7 +355,7 @@ internal class HookInfoDiscovery(
         }
         albumIntroViewHolder = AlbumIntroViewHolder().apply {
             val c = "com.tencent.qqmusic.albumdetail.ui.viewholders.AlbumIntroduceViewHolder"
-                .from(classLoader) ?: dexHelper.findMethodUsingString("tvAlbumDetail")
+                .probeClass(classLoader) ?: dexHelper.findMethodUsingString("tvAlbumDetail")
                 .firstOrNull()?.let { dexHelper.decodeMethodIndex(it) }?.declaringClass
             ?: return@apply
             val m = c.declaredMethods.find { m ->
@@ -378,7 +378,7 @@ internal class HookInfoDiscovery(
         }
         albumTagViewHolder = AlbumTagViewHolder().apply {
             val clazz = "com.tencent.qqmusic.albumdetail.ui.viewholders.AlbumTagViewHolder"
-                .from(classLoader)?.name ?: dexHelper.findMethodUsingString("tvAlbumInfo")
+                .probeClass(classLoader)?.name ?: dexHelper.findMethodUsingString("tvAlbumInfo")
                 .firstOrNull()?.let { dexHelper.decodeMethodIndex(it) }
                 ?.declaringClass?.name ?: return@apply
             this.clazz = clazz { name = clazz }
@@ -386,7 +386,7 @@ internal class HookInfoDiscovery(
         }
         settingView = SettingView().apply {
             val clazz = "com.tencent.qqmusic.fragment.morefeatures.settings.view.SettingView"
-                .from(classLoader) ?: dexHelper.findMethodUsingString(
+                .probeClass(classLoader) ?: dexHelper.findMethodUsingString(
                 "initView: titleText "
             ).firstOrNull()?.let { dexHelper.decodeMethodIndex(it) }
                 ?.declaringClass ?: return@apply

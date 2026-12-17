@@ -18,6 +18,10 @@ import java.lang.reflect.Modifier
 infix fun String.on(classLoader: ClassLoader?): Class<*> =
     Class.forName(this, false, classLoader)
 
+/** 仅供存在回退路径的候选类探测使用，实际安装失败仍由调用方报告。 */
+internal fun String.probeClass(loader: ClassLoader?): Class<*>? =
+    HookReporter.probe { from(loader) }
+
 infix fun String.from(classLoader: ClassLoader?): Class<*>? =
     runCatchingOrNull { Class.forName(this, false, classLoader) }
         ?: run {

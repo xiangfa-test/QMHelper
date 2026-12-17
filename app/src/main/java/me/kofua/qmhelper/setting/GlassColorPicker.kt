@@ -23,6 +23,7 @@ import me.kofua.qmhelper.utils.string
 import java.util.Locale
 import kotlin.math.roundToInt
 
+@android.annotation.SuppressLint("ViewConstructor") // 由色盘代码传入当前颜色，不从 XML 加载。
 internal class GlassColorPicker(context: Context, initialValue: String) : LinearLayout(context) {
     private val hsv = floatArrayOf(0f, 1f, 1f)
     private var updatingInput = false
@@ -110,6 +111,7 @@ internal class GlassColorPicker(context: Context, initialValue: String) : Linear
     }
 }
 
+@android.annotation.SuppressLint("ViewConstructor") // 由色盘代码传入当前颜色，不从 XML 加载。
 private class ShadePalette(
     context: Context,
     private val hsv: FloatArray,

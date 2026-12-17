@@ -21,6 +21,7 @@ import android.view.ViewTreeObserver;
 import android.view.animation.OvershootInterpolator;
 import android.widget.FrameLayout;
 
+@android.annotation.SuppressLint("ViewConstructor") // 由导航代码传入宿主视图，不从 XML 加载。
 final class LiquidGlassHostLayout extends FrameLayout {
 
     static final Object GLASS_TAG = new Object();

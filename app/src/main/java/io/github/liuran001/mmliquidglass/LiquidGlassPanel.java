@@ -22,6 +22,7 @@ import java.lang.ref.WeakReference;
 
 /** KernelSU's saturation, blur and Kyant0 SDF lens: Android 12 for blur, 13 for AGSL lens and highlight. */
 @RequiresApi(Build.VERSION_CODES.S)
+@android.annotation.SuppressLint("ViewConstructor") // 由导航代码传入宿主视图，不从 XML 加载。
 final class LiquidGlassPanel extends View {
 
     /** RenderNode capture + RenderEffect blur; no glass panel below this. */

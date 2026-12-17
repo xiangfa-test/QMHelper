@@ -120,7 +120,7 @@ class QMPackage private constructor() {
     private fun hasNativeSettingsIfAvailable(info: HookInfo): Boolean {
         val nativeSettingsClass = "com.tencent.qqmusic.fragment.debug.BaseRecyclerSettingFragment"
         return info.setting.nativeUi.fragmentClass.isNotEmpty() ||
-            nativeSettingsClass.from(currentContext.classLoader) == null
+            nativeSettingsClass.probeClass(currentContext.classLoader) == null
     }
 
     private data class Discovery(val info: HookInfo, val cacheable: Boolean)

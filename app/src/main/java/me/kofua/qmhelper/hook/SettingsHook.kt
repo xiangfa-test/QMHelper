@@ -372,6 +372,7 @@ object SettingsHook : BaseHook("SettingsHook") {
                 }
             ) count++
         }
+        reportSettingsBadgeCoverage(count - mineInstalled)
         return count
     }
 
@@ -419,3 +420,10 @@ internal fun windowCallback(owner: Class<*>, name: String, types: Array<Class<*>
             null
         }
     }
+
+// 消息信封是独立入口，不能替代设置行和旧版红点回退。
+internal fun reportSettingsBadgeCoverage(installed: Int) {
+    if (installed == 0) {
+        HookReporter.noteMiss(HookStatus.TARGET_NOT_FOUND, "设置红点：SettingView / MsgEntryView / 旧版回退均未安装")
+    }
+}

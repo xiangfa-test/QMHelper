@@ -22,6 +22,7 @@ import java.util.Objects;
 
 /** KernelSU selection droplet (lens + inner shadow) over the page plus tab rows at 1 + 0.2 * progress. */
 @RequiresApi(Build.VERSION_CODES.S)
+@android.annotation.SuppressLint("ViewConstructor") // 由导航代码传入宿主视图，不从 XML 加载。
 final class DropletPanel extends View {
 
     /** KernelSU: refractionHeight = 10.dp * progress, on a 56dp-tall droplet. */
@@ -561,14 +562,15 @@ final class DropletPanel extends View {
         }
     }
 
-    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private boolean webBackdrop;
+
     void setWebBackdrop(boolean value) {
         if (webBackdrop == value) return;
         webBackdrop = value;
         invalidate();
     }
 
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private boolean drawLens(Canvas canvas, int w, int h, float radius, float p) {
         if (webBackdrop) return false;
         ViewGroup pager = mPagerRef.get();

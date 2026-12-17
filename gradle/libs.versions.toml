@@ -7,6 +7,7 @@ kotlin = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 agp-app = { id = "com.android.application", version = "8.7.2" }
 
 [libraries]
+json = { module = "org.json:json", version = "20240303" }
 # 现代 Xposed API（libxposed，API 102）。运行时由框架（LSPosed）提供，只能 compileOnly。
 xposed-api = { module = "io.github.libxposed:api", version = "102.0.0" }
 # DexKit：替代原来的 JNI + DexBuilder 自研 dex 索引（见 utils/DexHelper.kt）。

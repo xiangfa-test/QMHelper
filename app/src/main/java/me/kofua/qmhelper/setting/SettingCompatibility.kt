@@ -10,16 +10,25 @@ import me.kofua.qmhelper.hook.*
 import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.utils.AdCgiDump
+import me.kofua.qmhelper.utils.ModuleDiagnostics
 
 /** Checks known targets when a settings page opens, including features that are switched off. */
 internal object SettingCompatibility {
     private val host by lazy { HostApi(classLoader) }
 
-    private fun ClassInfo.has(method: Method) =
-        method.name.isNotEmpty() && runCatching { host.methodOf(clazz.from(classLoader), method) != null }
-            .getOrDefault(false)
+    private inline fun checkTarget(target: String, check: () -> Boolean): Boolean =
+        runCatching(check).getOrElse { error ->
+            if (ModuleDiagnostics.isRecording()) {
+                ModuleDiagnostics.changed("settingCompatibility:$target",
+                    "${error.javaClass.simpleName}: ${error.message.orEmpty().take(240)}")
+            }
+            false
+        }
 
-    private fun has(method: FeatureMethod) = runCatching { host.featureMethod(method) != null }.getOrDefault(false)
+    private fun ClassInfo.has(method: Method) =
+        method.name.isNotEmpty() && checkTarget(method.name) { host.methodOf(clazz.from(classLoader), method) != null }
+
+    private fun has(method: FeatureMethod) = checkTarget(method.name) { host.featureMethod(method) != null }
 
     private fun any(vararg methods: FeatureMethod) = methods.any(::has)
 
@@ -30,7 +39,7 @@ internal object SettingCompatibility {
 
     private fun cgi() = CgiHook.supported { hookInfo.jsonRespParser.run { has(parseModuleItem) } }
 
-    fun switch(key: String): Boolean = runCatching { checkSwitch(key) }.getOrDefault(false)
+    fun switch(key: String): Boolean = checkTarget(key) { checkSwitch(key) }
 
     private fun checkSwitch(key: String): Boolean = when (key) {
         HomeFortuneCard.PREF_HIDE_FORTUNE ->

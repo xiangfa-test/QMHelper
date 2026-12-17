@@ -14,6 +14,13 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
+
+internal fun <T> fileLogQueue(dropped: AtomicLong) = Channel<T>(
+    capacity = 128,
+    onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    onUndeliveredElement = { dropped.incrementAndGet() },
+)
 
 /** 将已通过模块日志级别过滤的文本写入文件。 */
 object FileLog {
@@ -30,13 +37,16 @@ object FileLog {
     @Volatile
     private var recording = false
 
-    private val entries = Channel<Entry>(capacity = 128, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val dropped = AtomicLong()
+    private val entries = fileLogQueue<Entry>(dropped)
     private val writer = mainScope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
         val formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS", Locale.ROOT)
             .withZone(ZoneId.systemDefault())
         var lastWriteFailed = false
         for (first in entries) {
+            val lost = dropped.getAndSet(0)
             val bytes = buildString {
+                if (lost > 0) appendEntry(formatter, Entry(first.time, AndroidLog.WARN, "日志队列已满，丢弃 $lost 条旧记录"))
                 appendEntry(formatter, first)
                 repeat(BATCH_SIZE - 1) {
                     val next = entries.tryReceive().getOrNull() ?: return@buildString
@@ -51,6 +61,7 @@ object FileLog {
                 currentFile.appendBytes(bytes)
                 lastWriteFailed = false
             } catch (error: IOException) {
+                if (lost > 0) dropped.addAndGet(lost)
                 if (!lastWriteFailed) AndroidLog.w(Log.TAG, "写入模块日志失败", error)
                 lastWriteFailed = true
             }

@@ -95,12 +95,9 @@ internal class NativeSettingsDiscovery(
         }
         if (entryOnly) return setting.clazz.name.from(classLoader)
         personalEntryView = PersonalEntryView().apply {
-            val entryViewClass =
-                "com.tencent.qqmusic.fragment.morefeatures.settings.view.PersonalCenterEntryView"
-                    .from(classLoader) ?: dexHelper.findMethodUsingString(
-                    "PersonalCenterEntryView",
-                ).firstOrNull()?.let { dexHelper.decodeMethodIndex(it) }
-                    ?.declaringClass ?: return@apply
+            val entryViewClass = "com.tencent.qqmusic.fragment.morefeatures.settings.view.PersonalCenterEntryView"
+                .probeClass(classLoader) ?: dexHelper.findMethodUsingString("PersonalCenterEntryView").firstOrNull()
+                ?.let { dexHelper.decodeMethodIndex(it) }?.declaringClass ?: return@apply
             val updateMethod = entryViewClass.declaredMethods.find {
                 it.isSynthetic && it.parameterTypes.size == 1
             } ?: return@apply
@@ -131,7 +128,7 @@ internal class NativeSettingsDiscovery(
         settingFragment = SettingFragment().apply {
             val settingFragmentClass =
                 "com.tencent.qqmusic.fragment.morefeatures.SettingFeaturesFragment"
-                    .from(classLoader) ?: dexHelper.findMethodUsingString(
+                    .probeClass(classLoader) ?: dexHelper.findMethodUsingString(
                     "KEY_SETTING_JUMP_ITEM_ENUM",
                     parameterCount = 1,
                 ).asSequence().firstNotNullOfOrNull {
