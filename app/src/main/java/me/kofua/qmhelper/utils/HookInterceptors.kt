@@ -55,6 +55,7 @@ private fun HookCall.dispatch(phase: String, callback: HookCallback) {
         val changed = args.indices.filter { args[it] !== initial[it] }
         val timing = (SystemClock.elapsedRealtimeNanos() - started) / 1000
         val outcome = failure ?: "ok"
+        if (failure != null) ModuleDiagnostics.result("callback:${ModuleDiagnostics.target(executable)}", outcome, true)
         val resultChange = when {
             !hasReplacement -> "unchanged"
             phase == "before" -> "skipOriginal"
@@ -90,6 +91,7 @@ private fun Executable.installInterceptor(
                 startup.intercept(chain)
             } catch (error: Throwable) {
                 outcome = error.javaClass.name
+                ModuleDiagnostics.result("interceptor:$target", outcome, true)
                 throw error
             } finally {
                 ModuleDiagnostics.event(

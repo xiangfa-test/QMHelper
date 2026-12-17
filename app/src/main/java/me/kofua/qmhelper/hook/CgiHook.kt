@@ -6,6 +6,7 @@ import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.qmPackage
 import me.kofua.qmhelper.utils.AdCgiDump
+import me.kofua.qmhelper.utils.ModuleDiagnostics
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.HookCall
 import me.kofua.qmhelper.utils.asSequence
@@ -43,20 +44,20 @@ object CgiHook : BaseHook("CgiHook") {
 
             when (path) {
                 "music.recommend.RecommendFeed.get_recommend_feed" -> {
-                    if (!prefs.getBoolean("block_live", false)) return@out
+                    if (!prefs.getBoolean("block_live", false)) return@out report(path, "DISABLED")
                     rewriteData(param, path) { data ->
-                        val shelf = data.optJSONArray("v_shelf") ?: return@out
+                        val shelf = data.optJSONArray("v_shelf") ?: return@out report(path, "MISSING_v_shelf", true)
                         val position = shelf.asSequence<JSONObject>().indexOfFirst {
                             it.optString("title_content").contains("直播")
                         }
-                        if (position == -1) return@out
+                        if (position == -1) return@out report(path, "NO_MATCH")
                         shelf.remove(position)
                     }
                 }
 
                 "music.musicsearch.HotkeyService.GetHotkeyAllBusinessForQQMusicMobile" -> {
                     val options = prefs.getStringSet("purify_search", null).orEmpty()
-                    if ("ads" !in options && "rcmd" !in options && "rcmd-list" !in options) return@out
+                    if ("ads" !in options && "rcmd" !in options && "rcmd-list" !in options) return@out report(path, "DISABLED")
                     rewriteData(param, path) { data ->
                         if ("ads" in options) data.remove("ads")
                         if ("rcmd" in options) data.remove("vec_reckey")
@@ -68,7 +69,7 @@ object CgiHook : BaseHook("CgiHook") {
                 }
 
                 "music.defaultKey.DefaultKeyService.GetDefaultKeyForQQMusicMobile" -> {
-                    if ("scroll" !in prefs.getStringSet("purify_search", null).orEmpty()) return@out
+                    if ("scroll" !in prefs.getStringSet("purify_search", null).orEmpty()) return@out report(path, "DISABLED")
                     rewriteData(param, path) { data ->
                         data.remove("keys")
                         data.remove("map_business_keys")
@@ -76,17 +77,19 @@ object CgiHook : BaseHook("CgiHook") {
                 }
 
                 "notice" -> {
-                    if (!prefs.getBoolean("block_comment_banners", false)) return@out
+                    if (!prefs.getBoolean("block_comment_banners", false)) return@out report(path, "DISABLED")
                     rewriteData(param, path) { data ->
-                        if (!data.optJSONArray("Banners").isNotEmpty()) return@out
+                        val items = data.optJSONArray("Banners") ?: return@out report(path, "MISSING_Banners", true)
+                        if (!items.isNotEmpty()) return@out report(path, "EMPTY")
                         data.remove("Banners")
                     }
                 }
 
                 "recommend" -> {
-                    if (!prefs.getBoolean("remove_comment_recommend", false)) return@out
+                    if (!prefs.getBoolean("remove_comment_recommend", false)) return@out report(path, "DISABLED")
                     rewriteData(param, path) { data ->
-                        if (!data.optJSONArray("RecItems").isNotEmpty()) return@out
+                        val items = data.optJSONArray("RecItems") ?: return@out report(path, "MISSING_RecItems", true)
+                        if (!items.isNotEmpty()) return@out report(path, "EMPTY")
                         data.remove("RecItems")
                     }
                 }
@@ -94,32 +97,32 @@ object CgiHook : BaseHook("CgiHook") {
                 "music.sociality.KolEntrance.GetKolEntrance",
                 "music.sociality.KolEntrance.GetNewKolEntrance",
                 "music.sociality.KolEntrance.GetFlashMsg" -> {
-                    if (!prefs.getBoolean("remove_mine_kol", false)) return@out
+                    if (!prefs.getBoolean("remove_mine_kol", false)) return@out report(path, "DISABLED")
                     rewriteData(param, path) { data ->
-                        if (!data.optBoolean("ShowEntrance") && !data.optBoolean("ShowFlashMsg")) return@out
+                        if (!data.optBoolean("ShowEntrance") && !data.optBoolean("ShowFlashMsg")) return@out report(path, "NO_MATCH")
                         data.put("ShowEntrance", false)
                         data.put("ShowFlashMsg", false)
                     }
                 }
 
                 "Personal.PersonalCenterV2.get_subject_info" -> {
-                    if (!hidden || !unlockTheme) return@out
+                    if (!hidden || !unlockTheme) return@out report(path, "DISABLED")
                     rewriteData(param, path) { data ->
-                        val themeList = data.optJSONArray("vlist") ?: return@out
+                        val themeList = data.optJSONArray("vlist") ?: return@out report(path, "MISSING_vlist", true)
                         data.optJSONObject("alert")?.put("revertTheme", 0)
                         for (item in themeList) item.put("enable", 1)
                     }
                 }
 
                 "music.lyricsPoster.PicturePoster.getFont" -> {
-                    if (!hidden || !unlockFont) return@out
+                    if (!hidden || !unlockFont) return@out report(path, "DISABLED")
                     rewriteData(param, path) { data ->
                         for (font in data.optJSONArray("fontList").orEmpty()) font.put("enable", 1)
                     }
                 }
 
                 "musictv.openapi.LyricSvr.GetKineticLyricCategory" -> {
-                    if (!hidden || !unlockLyricKinetic) return@out
+                    if (!hidden || !unlockLyricKinetic) return@out report(path, "DISABLED")
                     rewriteData(param, path) { data ->
                         for (tab in data.optJSONArray("tabs").orEmpty())
                             for (template in tab.optJSONArray("templates").orEmpty())
@@ -128,7 +131,7 @@ object CgiHook : BaseHook("CgiHook") {
                 }
 
                 "Advert.SdkAdvertServer.ProcessRequest" -> {
-                    if (!prefs.getBoolean("block_common_ads", false)) return@out
+                    if (!prefs.getBoolean("block_common_ads", false)) return@out report(path, "DISABLED")
                     rewriteData(param, path) { data ->
                         // 10602 对应锁屏直播广告 AD_ID_PLAYER_LIVE_INFO。
                         if (data.optInt("musicadtype") == 10602) data.put("musicadtype", 0)
@@ -143,7 +146,7 @@ object CgiHook : BaseHook("CgiHook") {
                 "VipCenter.MyVipRed.get_vip_reddot",
                 "integral.task_mall_read.get_task_entry_configure",
                 "music.vip.DressUpConfigSvr.GetDressUpShow4Mine" -> {
-                    if (!prefs.getBoolean("purify_red_dots", false)) return@out
+                    if (!prefs.getBoolean("purify_red_dots", false)) return@out report(path, "DISABLED")
                     rewriteData(param, path) { data ->
                         data.put("reddot", 0)
                         data.put("iconurl_1", "")
@@ -159,7 +162,7 @@ object CgiHook : BaseHook("CgiHook") {
                 }
 
                 "abtest.ClientStrategyServer.get_strategy" -> {
-                    if (!prefs.getBoolean("hide_song_list_guide", false)) return@out
+                    if (!prefs.getBoolean("hide_song_list_guide", false)) return@out report(path, "DISABLED")
                     rewriteData(param, path) { data ->
                         data.optJSONObject("m_strategy")?.optJSONObject("MyTAB")
                             ?.optJSONObject("miscellany")?.put("page", "Newpage2")
@@ -169,12 +172,20 @@ object CgiHook : BaseHook("CgiHook") {
         }
     }
 
+    // Called only inside the fixed path allowlist above. Never log the response or user input.
+    private fun report(path: String, reason: String, failed: Boolean = false) {
+        if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.result("cgi:$path", reason, failed)
+    }
+
     private inline fun rewriteData(param: HookCall, path: String, edit: (JSONObject) -> Unit) {
-        val response = param.args[2]?.toString() ?: return
-        val root = runCatchingOrNull { response.toJSONObject() } ?: return
-        val data = root.optJSONObject(path)?.optJSONObject("data") ?: return
+        val response = param.args[2]?.toString() ?: return report(path, "NO_RESPONSE", true)
+        val root = runCatchingOrNull { response.toJSONObject() } ?: return report(path, "PARSE_FAILED", true)
+        val data = root.optJSONObject(path)?.optJSONObject("data") ?: return report(path, "NO_DATA", true)
+        val before = if (ModuleDiagnostics.isRecording()) data.toString() else null
         edit(data)
-        val replacement = root.toString().fromJson(qmPackage.jsonObjectClass) ?: return
+        val replacement = root.toString().fromJson(qmPackage.jsonObjectClass)
+            ?: return report(path, "CONVERSION_FAILED", true)
         param.args[2] = replacement
+        if (before != null) report(path, if (data.toString() == before) "UNCHANGED" else "REWRITTEN")
     }
 }

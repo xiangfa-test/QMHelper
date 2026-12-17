@@ -10,6 +10,7 @@ import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
 
 import androidx.annotation.RequiresApi;
+import me.kofua.qmhelper.utils.ModuleDiagnostics;
 
 /** Animates the glass and its controls when QQ Music swaps between player layouts. */
 @RequiresApi(Build.VERSION_CODES.S)
@@ -155,11 +156,18 @@ final class MiniPlayerGlassTransition extends FrameLayout {
         if (plate.getVisibility() != VISIBLE) plate.setVisibility(VISIBLE);
     }
 
+    private void reportPlate() {
+        ModuleDiagnostics.changed("playerPlate", "top=" + (origin[1] + bottom - visibleHeight)
+                + " bottom=" + (origin[1] + bottom) + " height=" + visibleHeight
+                + " anchorHeight=" + (anchor == null ? -1 : anchor.getHeight()) + " cap=" + heightCap);
+    }
+
     private void placePlate() {
         int top = bottom - visibleHeight;
         if (plate.getLeft() != left || plate.getTop() != top
                 || plate.getRight() != right || plate.getBottom() != bottom) {
             plate.layout(left, top, right, bottom);
+            if (ModuleDiagnostics.isRecording() && (!resize.isRunning() || visibleHeight == targetHeight)) reportPlate();
         }
     }
 

@@ -69,6 +69,16 @@ final class MiniPlayerLayout {
         }
         return null;
     }
+    // 只有收起态能压缩到设置页的小条高度，展开态保留宿主的整张卡片。
+    static int settingsHeightCap(int height, int bottom, int pageHeight, float density) {
+        if (height <= bottom || height - bottom > MAX_COMPACT_HEIGHT_DP * density) return 0;
+        return Math.round(Math.max(44 * density, Math.min(54 * density, pageHeight * .08f)));
+    }
+
+    static int occupiedHeight(int height, int bottom, int cap) {
+        return cap > 0 ? Math.min(height, cap + bottom) : height;
+    }
+
     private void updateMoreClearance(View list, FrameLayout player, int height) {
         if (paddedList != list && paddedList != null) adjustListPadding(paddedList, -addedPadding);
         if (paddedList != list) { paddedList = list; addedPadding = 0; }
@@ -77,6 +87,8 @@ final class MiniPlayerLayout {
         int overlap = Math.max(0, listPos[1]+list.getHeight() - (miniPos[1]+player.getHeight()-height) + Math.round(6*density));
         int base = Math.max(0,list.getPaddingBottom()-addedPadding);
         int extra = Math.max(0,Math.min(overlap,list.getHeight()/2)-base);
+        if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.changed("moreClearance",
+                "overlap=" + overlap + " base=" + base + " extra=" + extra + " listHeight=" + list.getHeight());
         if (extra != addedPadding) { int delta=extra-addedPadding; addedPadding=extra; adjustListPadding(list,delta); }
     }
     private static void adjustListPadding(View list,int delta) {
@@ -112,7 +124,10 @@ final class MiniPlayerLayout {
     private final java.util.ArrayList<View> playerTips = new java.util.ArrayList<>(2);
 
     private void spacePlayerTip(View tip, int playerHeight) {
-        if (!(tip.getLayoutParams() instanceof ViewGroup.MarginLayoutParams)) return;
+        if (!(tip.getLayoutParams() instanceof ViewGroup.MarginLayoutParams)) {
+            ModuleDiagnostics.changed("playerTip", "UNSUPPORTED_PARAMS");
+            return;
+        }
         ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) tip.getLayoutParams();
         int[] margins = (int[]) tip.getTag(R.id.qm_glass_tip_margins);
         // 记录宿主原值和上次写入值，宿主重新布局或收起展开卡片时可恢复。
@@ -121,6 +136,16 @@ final class MiniPlayerLayout {
             tip.setTag(R.id.qm_glass_tip_margins, margins);
         }
         int target = tipBottomMargin(margins[0], playerHeight, Math.round(4 * density));
+        if (ModuleDiagnostics.isRecording()) {
+            tip.getLocationInWindow(listPos);
+            int tipBottom = listPos[1] + tip.getHeight();
+            String type = tip.getClass().getSimpleName();
+            ModuleDiagnostics.changed("playerTip:" + type,
+                    "top=" + listPos[1] + " bottom=" + tipBottom + " margin=" + margins[0] + "/"
+                    + lp.bottomMargin + " target=" + target + " pending=" + (lp.bottomMargin != target)
+                    + " playerTop=" + miniPos[1] + " overlap=" +
+                    (playerHeight > 0 && tip.getHeight() > 0 ? Math.max(0, tipBottom - miniPos[1]) : -1));
+        }
         if (lp.bottomMargin == target) return;
         margins[1] = lp.bottomMargin = target;
         tip.setLayoutParams(lp);
@@ -131,7 +156,10 @@ final class MiniPlayerLayout {
     }
 
     void update(ViewGroup dock, ViewGroup page, FrameLayout outerDock) {
-        if (!dock.getClass().getName().endsWith(".ClipBottomConstraintLayout")) return;
+        if (!dock.getClass().getName().endsWith(".ClipBottomConstraintLayout")) {
+            if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.changed("playerLayout", "NO_DOCK " + dock.getClass().getName());
+            return;
+        }
         FrameLayout container = activeContainer;
         ViewGroup mini = activeMini;
         if (container == null || container.getParent() != dock || mini == null || mini.getParent() != container) {
@@ -161,6 +189,14 @@ final class MiniPlayerLayout {
             }
         }
         int playerHeight = container != null && container.getVisibility() == View.VISIBLE ? container.getHeight() : 0;
+        if (ModuleDiagnostics.isRecording()) {
+            if (playerHeight > 0) container.getLocationInWindow(miniPos);
+            else miniPos[1] = -1;
+            String state = mini == null ? "NO_PLAYER" : container.getVisibility() != View.VISIBLE
+                    ? "HIDDEN" : playerHeight == 0 ? "UNMEASURED" : "READY";
+            ModuleDiagnostics.changed("playerLayout", state + " top=" + miniPos[1] + " height=" + playerHeight
+                    + " dock=" + dock.getWidth() + "x" + dock.getHeight() + " tips=" + playerTips.size());
+        }
         for (int i = 0; i < playerTips.size(); i++) spacePlayerTip(playerTips.get(i), playerHeight);
         playerTips.clear();
         if(mini==null)return;
@@ -212,11 +248,18 @@ final class MiniPlayerLayout {
         }
         if (miniGlassTransition != null) {
             View more = morePage.get();
-            int cap = more == null ? 0 : Math.round(Math.max(44*density, Math.min(54*density, page.getHeight()*.08f)));
+            int cap = more == null ? 0 : settingsHeightCap(playerHeight, bottom, page.getHeight(), density);
             miniGlassTransition.bind(container, side, bottom, cap);
-            updateMoreClearance(more == null ? null : moreList(more), container,
-                    Math.min(container.getHeight(),cap+bottom));
+            View list = more == null ? null : moreList(more);
+            if (ModuleDiagnostics.isRecording()) {
+                mini.getLocationInWindow(groupPos);
+                ModuleDiagnostics.changed("playerBinding", "compactPage=" + (more != null)
+                        + " list=" + (list != null) + " cap=" + cap + " controlsTop=" + groupPos[1]
+                        + " controlsHeight=" + mini.getHeight() + " children=" + mini.getChildCount());
+            }
+            updateMoreClearance(playerHeight > 0 ? list : null, container, occupiedHeight(playerHeight, bottom, cap));
         } else if (miniPlate.getParent() != container) {
+            ModuleDiagnostics.changed("playerBinding", "fallback=direct");
             if (miniPlate.getParent() instanceof ViewGroup) {
                 ((ViewGroup) miniPlate.getParent()).removeView(miniPlate);
             }
@@ -284,6 +327,10 @@ final class MiniPlayerLayout {
             float nativeY = progress.getTop() + progress.getHeight() * 0.5f;
             float targetX = centerX - groupPos[0] + group.getScrollX();
             float targetY = centerY - groupPos[1] + group.getScrollY();
+            if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.changed("playerCover",
+                    "size=" + progressSize + " compactHeight=" + Math.round(compactHeight)
+                    + " offset=" + Math.round((targetX - nativeX) * compactWeight) + ","
+                    + Math.round((targetY - nativeY) * compactWeight) + " plateTop=" + platePos[1]);
             for (int position = 0; position < group.getChildCount(); position++) {
                 View layer = group.getChildAt(position);
                 float middleX = layer.getLeft() + layer.getWidth() * 0.5f;

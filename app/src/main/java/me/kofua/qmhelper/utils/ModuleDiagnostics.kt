@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.kofua.qmhelper.BuildConfig
 import java.io.File
+import java.util.UUID
 
 /** Opt-in module execution trace. Disk writes run off the UI thread. */
 object ModuleDiagnostics {
@@ -25,6 +26,7 @@ object ModuleDiagnostics {
 
     private val INITIAL_STAGES = setOf("recording", "binding", "hookPlan", "hookMiss", "startup")
     private val NAVIGATION_STAGES = setOf(
+        "playerBinding", "playerPlate", "playerLayout", "playerTip", "playerCover", "navigationGesture", "webBackdrop",
         "layout", "width", "insets", "selection", "selectionSource", "theme",
         "settingsRoute", "settingsConstructor", "settingsPackage",
         "importStart", "importResult", "importPreview", "importEnd",
@@ -55,6 +57,11 @@ object ModuleDiagnostics {
     @JvmStatic fun isRecording() = active != null
     @JvmStatic fun sessionId() = active?.started ?: 0L
 
+    private fun batchFile(context: Context) = File(context.cacheDir, "qmhelper_recording.id")
+
+    private fun readBatch(context: Context) =
+        runCatching { batchFile(context).readText().trim().takeIf { it.length == 36 } }.getOrNull()
+
     @Synchronized
     fun setEnabled(context: Context, enabled: Boolean) {
         if (!enabled) {
@@ -77,21 +84,47 @@ object ModuleDiagnostics {
         val process = HookEnv.processName.ifEmpty { context.packageName }
         val suffix = process.substringAfter(':', "").replace(Regex("[^A-Za-z0-9_]"), "_")
         val filename = if (suffix.isEmpty()) FILE_NAME else "$PROCESS_FILE_PREFIX$suffix.txt"
-        val session = Session(File(context.cacheDir, filename), "$header\nprocess=$process")
+        // A fresh main-process recording owns a batch. Never reuse an unverified child file.
+        val batch = if (suffix.isEmpty()) {
+            UUID.randomUUID().toString().also { id ->
+                runCatching {
+                    val marker = batchFile(context)
+                    val tmp = File(marker.parentFile, marker.name + ".tmp")
+                    tmp.writeText(id)
+                    check(tmp.renameTo(marker))
+                }.onFailure { android.util.Log.w("QMHelperGlass", "录制批次写入失败", it) }
+            }
+        } else readBatch(context)
+        val session = Session(File(context.cacheDir, filename), "$header\nprocess=$process\n" +
+            "recordingId=${batch.orEmpty()} startedAtMs=${System.currentTimeMillis()} " +
+            "processStartElapsedMs=${android.os.Process.getStartElapsedRealtime()}")
         latest = session
         active = session
         writer.start()
         event("recording", "start")
+        if (batch == null) event("recording", "missing main marker")
         if (suffix.isNotEmpty()) mainScope.launch(Dispatchers.IO) {
             while (active === session) {
                 delay(2_000)
+                if (active !== session) break
                 if (!sPrefs.getBoolean(KEY, false)) setEnabled(context, false)
+                else if (readBatch(context)?.let { it != batch } == true) {
+                    setEnabled(context, false)
+                    setEnabled(context, true)
+                    event("recording", "joined new main recording")
+                }
             }
         }
     }
 
     @JvmStatic fun event(stage: String, detail: String) = append(stage, detail, deduplicate = false)
     @JvmStatic fun changed(stage: String, detail: String) = append(stage, detail, deduplicate = true)
+
+    @JvmStatic fun result(target: String, reason: String, failed: Boolean = false) {
+        val session = active ?: return
+        session.result(target, reason, failed)
+        pending.trySend(Unit)
+    }
 
     private fun append(stage: String, detail: String, deduplicate: Boolean) {
         val session = active ?: return
@@ -105,15 +138,31 @@ object ModuleDiagnostics {
         File(context.cacheDir, "module_debug_share/$FILE_NAME").apply {
             parentFile?.mkdirs()
             bufferedWriter().use { output ->
-                if (current != null) output.write(current.snapshot()) else output.write(archived.readText())
+                val main = current?.snapshot() ?: AtomicFile(archived).openRead().bufferedReader().use { it.readText() }
+                output.write(main)
+                val batch = recordingId(main)
                 val children = context.cacheDir.listFiles { _, name ->
                     name.startsWith(PROCESS_FILE_PREFIX) && name.endsWith(".txt")
-                }.orEmpty().sortedByDescending { it.lastModified() }.take(6)
+                }.orEmpty().sortedByDescending { it.lastModified() }
+                var included = 0
+                var stale = 0
+                var unreadable = 0
+                var excess = 0
                 for (child in children) {
-                    if (child.length() == 0L) continue
-                    output.newLine()
-                    runCatching { AtomicFile(child).openRead().bufferedReader().use { it.copyTo(output) } }
+                    val text = runCatching { AtomicFile(child).openRead().bufferedReader().use { it.readText() } }.getOrNull()
+                    when {
+                        text.isNullOrBlank() -> unreadable++
+                        !sameRecording(batch, text) -> stale++
+                        included >= 6 -> excess++
+                        else -> {
+                            output.newLine()
+                            output.write(text)
+                            included++
+                        }
+                    }
                 }
+                output.appendLine()
+                output.appendLine("childFiles included=$included stale=$stale unreadable=$unreadable excess=$excess")
             }
         }
     }
@@ -142,12 +191,17 @@ object ModuleDiagnostics {
         private var pinnedChars = 0
         private var traceChars = 0
         private var evicted = 0
+        private val results = DiagnosticResults()
+
+        @Synchronized fun result(target: String, reason: String, failed: Boolean) {
+            results.add(target, reason, failed, SystemClock.elapsedRealtime() - started)
+        }
 
         @Synchronized
         fun append(stage: String, detail: String, deduplicate: Boolean): Boolean {
             if (deduplicate && previous.put(stage, detail) == detail) return false
             val line = "+${SystemClock.elapsedRealtime() - started} ms · $stage · $detail"
-            if (stage in NAVIGATION_STAGES || stage.startsWith("tabs[")) navigation[stage] = line
+            if (stage in NAVIGATION_STAGES || stage.startsWith("tabs[") || stage.startsWith("playerTip:") || stage == "moreClearance") navigation[stage] = line
             if (stage.startsWith("nativeTabs") || stage in INITIAL_STAGES || stage == "hookInstall") {
                 val key = when (stage) {
                     "hookInstall", "binding", "hookPlan", "hookMiss" -> stage + detail
@@ -171,6 +225,7 @@ object ModuleDiagnostics {
         fun snapshot(): String = buildString {
             appendLine(header)
             appendLine("olderEventsDiscarded=$evicted")
+            results.writeTo(this)
             appendLine("Initial targets and layout")
             pinned.values.forEach { appendLine(it) }
             if (navigation.isNotEmpty()) {

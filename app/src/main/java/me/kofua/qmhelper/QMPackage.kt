@@ -162,9 +162,19 @@ class QMPackage private constructor() {
 
         /** Player service can use the main process's locators without opening DexKit. */
         internal fun readCachedFeatureMethods(): Map<FeatureMethod, LocatedHostMethod> {
-            val key = hookInfoCacheKey() ?: return emptyMap()
+            val key = hookInfoCacheKey() ?: run {
+                ModuleDiagnostics.result("audioCache", "NO_FINGERPRINT", true)
+                return emptyMap()
+            }
             val cache = HookInfoCache(File(currentContext.noBackupFilesDir, "qmhelper_hookinfo.dat"))
-            return runCatching { cache.read(key)?.featureMethods }.getOrNull().orEmpty()
+            val methods = runCatching { cache.read(key)?.featureMethods }.getOrElse {
+                ModuleDiagnostics.result("audioCache", "READ_FAILED", true)
+                return emptyMap()
+            }
+            ModuleDiagnostics.result("audioCache", if (methods != null) "HIT"
+                else if (File(currentContext.noBackupFilesDir, "qmhelper_hookinfo.dat").exists()) "MISS" else "NOT_WRITTEN",
+                methods == null)
+            return methods.orEmpty()
         }
     }
 }

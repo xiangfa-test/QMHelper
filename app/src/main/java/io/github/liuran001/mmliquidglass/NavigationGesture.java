@@ -4,6 +4,7 @@ import android.os.Build;
 import android.view.View;
 import android.view.ViewGroup;
 import androidx.annotation.RequiresApi;
+import me.kofua.qmhelper.utils.ModuleDiagnostics;
 import android.graphics.Rect;
 import android.view.MotionEvent;
 
@@ -15,6 +16,27 @@ final class NavigationGesture {
     private final Rect childBounds = new Rect();
     private float downX, downY;
     private boolean tracking, scrollCandidate;
+    private long recording;
+    private String scrollReason, pagerReason;
+    private float dx, dy;
+
+    void finish(boolean cancelled) {
+        if (recording != 0 && recording == ModuleDiagnostics.sessionId()) {
+            ModuleDiagnostics.event("navigationGesture", "scroll=" + scrollReason + " pager=" + pagerReason
+                    + " dx=" + Math.round(dx) + " dy=" + Math.round(dy)
+                    + " threshold=" + Math.round(48 * density) + " cancelled=" + cancelled);
+            ModuleDiagnostics.result("gesture", scrollReason, false);
+        }
+        recording = 0;
+        cancelScroll();
+    }
+
+    void multiTouch() {
+        if (scrollCandidate) scrollReason = "MULTI_TOUCH";
+        cancelScroll();
+    }
+
+    void pageChanged() { scrollReason = "PAGE_CHANGED"; }
 
     NavigationGesture(float density) { this.density = density; }
 
@@ -25,17 +47,27 @@ final class NavigationGesture {
 
     void begin(MotionEvent event, View desktop, ViewGroup row, boolean scroll, boolean swipe) {
         reset();
+        recording = ModuleDiagnostics.sessionId();
+        dx = dy = 0;
+        scrollReason = scroll ? "NO_DESKTOP" : "DISABLED";
+        pagerReason = swipe ? "NO_DESKTOP" : "DISABLED_OR_HIDDEN";
         if (desktop == null || !desktop.getGlobalVisibleRect(bounds)) return;
         downX = event.getRawX();
         downY = event.getRawY();
         scrollCandidate = scroll && bounds.contains((int) downX, (int) downY)
                 && downY > bounds.top + 32 * density && downY < bounds.bottom - 96 * density;
         int gutter = Math.round(32 * density);
-        tracking = swipe && TabBarBridge.selectedIndex(row) >= 0
-                && downX > bounds.left + gutter && downX < bounds.right - gutter
+        if (scroll) scrollReason = scrollCandidate ? "BELOW_THRESHOLD_OR_DIAGONAL" : "OUTSIDE_AREA";
+        if (!swipe) return;
+        if (TabBarBridge.selectedIndex(row) < 0) {
+            pagerReason = "NO_SELECTION";
+            return;
+        }
+        tracking = downX > bounds.left + gutter && downX < bounds.right - gutter
                 && downY > bounds.top + bounds.height() * .20f
-                && downY < bounds.top + bounds.height() * .75f
-                && !conflictingChild(desktop, (int) downX, (int) downY);
+                && downY < bounds.top + bounds.height() * .75f;
+        pagerReason = tracking ? "ELIGIBLE" : "OUTSIDE_AREA";
+        if (tracking && conflictingChild(desktop, (int) downX, (int) downY)) tracking = false;
     }
 
     enum Motion { WAIT, CANCEL, HIDE, SHOW }
@@ -50,6 +82,11 @@ final class NavigationGesture {
     Motion move(MotionEvent event) {
         if (!scrollCandidate) return Motion.WAIT;
         Motion motion = classify(event.getRawX() - downX, event.getRawY() - downY, density);
+        if (recording != 0) {
+            dx = event.getRawX() - downX;
+            dy = event.getRawY() - downY;
+            if (motion != Motion.WAIT) scrollReason = motion == Motion.CANCEL ? "HORIZONTAL" : motion.name();
+        }
         if (motion != Motion.WAIT) scrollCandidate = false;
         return motion;
     }
@@ -58,7 +95,10 @@ final class NavigationGesture {
         Rect bounds = childBounds;
         if (!v.getGlobalVisibleRect(bounds) || !bounds.contains(x,y)) return false;
         if (!v.getClass().getName().endsWith(".MainDeskViewPager") && (v.canScrollHorizontally(-1) || v.canScrollHorizontally(1)
-                || v instanceof android.widget.SeekBar || v instanceof android.widget.EditText || v instanceof android.webkit.WebView)) return true;
+                || v instanceof android.widget.SeekBar || v instanceof android.widget.EditText || v instanceof android.webkit.WebView)) {
+            if (recording != 0) pagerReason = "CONFLICT:" + v.getClass().getSimpleName();
+            return true;
+        }
         if (v instanceof ViewGroup) {
             ViewGroup group = (ViewGroup)v;
             for(int i=group.getChildCount()-1;i>=0;i--) if(conflictingChild(group.getChildAt(i),x,y)) return true;

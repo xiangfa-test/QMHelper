@@ -435,18 +435,21 @@ public final class MusicNavigation {
                 boolean desktop = (scrollHide || (halfSwipe && navigationVisible)) && isDesktopOnTop();
                 gesture.begin(e, desktop ? desktopPage : null, row, scrollHide, halfSwipe && navigationVisible);
             } else if (action == MotionEvent.ACTION_POINTER_DOWN) {
-                gesture.cancelScroll();
+                gesture.multiTouch();
             } else if (action == MotionEvent.ACTION_MOVE) {
                 NavigationGesture.Motion motion = gesture.move(e);
-                if ((motion == NavigationGesture.Motion.HIDE || motion == NavigationGesture.Motion.SHOW)
-                        && isDesktopOnTop()) {
+                if (motion == NavigationGesture.Motion.HIDE || motion == NavigationGesture.Motion.SHOW) {
+                    if (!isDesktopOnTop()) {
+                        gesture.pageChanged();
+                        return false;
+                    }
                     setScrollHidden(motion == NavigationGesture.Motion.HIDE);
                     animateNavigation(!scrollHidden);
                 }
             } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
                 fingerDown = false;
                 resetIdle();
-                gesture.cancelScroll();
+                gesture.finish(action == MotionEvent.ACTION_CANCEL);
             }
             return false;
         }

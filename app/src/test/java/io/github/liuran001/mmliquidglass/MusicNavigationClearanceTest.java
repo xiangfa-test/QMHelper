@@ -6,6 +6,28 @@ import static org.junit.Assert.assertEquals;
 
 public class MusicNavigationClearanceTest {
     @Test
+    public void expandedSettingsPlayerReservesWholeNativeCard() {
+        int cap = MiniPlayerLayout.settingsHeightCap(384, 11, 1920, 1.75f);
+        assertEquals(0, cap);
+        assertEquals(384, MiniPlayerLayout.occupiedHeight(384, 11, cap));
+    }
+
+    @Test
+    public void collapsedPlayerRestoresCompactSettingsBar() {
+        int cap = MiniPlayerLayout.settingsHeightCap(124, 11, 1920, 1.75f);
+        assertEquals(95, cap);
+        assertEquals(106, MiniPlayerLayout.occupiedHeight(124, 11, cap));
+        assertEquals(80, MiniPlayerLayout.occupiedHeight(80, 11, cap));
+    }
+
+    @Test
+    public void compactThresholdTracksDensityAndIgnoresEmptyPlayer() {
+        assertEquals(108, MiniPlayerLayout.settingsHeightCap(164, 12, 1920, 2f));
+        assertEquals(0, MiniPlayerLayout.settingsHeightCap(165, 12, 1920, 2f));
+        assertEquals(0, MiniPlayerLayout.occupiedHeight(0, 12, 0));
+    }
+
+    @Test
     public void topTipClearsPlayerAndKeepsLargerHostSpacing() {
         assertEquals(144, MiniPlayerLayout.tipBottomMargin(77, 136, 8));
         assertEquals(160, MiniPlayerLayout.tipBottomMargin(160, 136, 8));

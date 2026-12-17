@@ -339,6 +339,7 @@ object SettingsHook : BaseHook("SettingsHook") {
                 if (!purifyRedDots) return@hookBefore
                 call.args[0] = 0
                 call.args[1] = false
+                ModuleDiagnostics.result("badge:mine", "CLEARED")
             }) 1 else 0
         val installed = listOf(FeatureMethod.SETTING_BADGE_BIND, FeatureMethod.MESSAGE_BADGE_BIND)
             .count { hookSettingBadges(host, it) }
@@ -377,15 +378,39 @@ object SettingsHook : BaseHook("SettingsHook") {
     }
 
     private fun hookSettingBadges(host: HostApi, target: FeatureMethod): Boolean {
-        val method = host.featureMethod(target) ?: return false
+        val key = "badge:${target.name}"
+        val method = host.featureMethod(target) ?: run {
+            ModuleDiagnostics.result(key, "NO_METHOD")
+            return false
+        }
         val fields = hookInfo.settingsBadgeFields[target].orEmpty().mapNotNull { name ->
             host.locator.field(method.declaringClass, name)?.takeIf { View::class.java.isAssignableFrom(it.type) }
         }
-        if (fields.isEmpty()) return false
+        if (fields.isEmpty()) {
+            ModuleDiagnostics.result(key, "NO_FIELDS", true)
+            return false
+        }
         return host.hookAfter(method) { param ->
-            if (!purifyRedDots) return@hookAfter
-            val row = param.thisObject ?: return@hookAfter
-            fields.forEach { field -> (field.get(row) as? View)?.visibility = View.GONE }
+            if (!purifyRedDots) return@hookAfter ModuleDiagnostics.result(key, "DISABLED")
+            val row = param.thisObject ?: return@hookAfter ModuleDiagnostics.result(key, "NO_ROW", true)
+            val session = ModuleDiagnostics.sessionId()
+            var valid = 0
+            var hidden = 0
+            fields.forEach { field ->
+                val view = field.get(row) as? View ?: return@forEach
+                valid++
+                if (session != 0L && view.visibility != View.GONE) {
+                    hidden++
+                    view.postOnAnimation {
+                        if (session == ModuleDiagnostics.sessionId() && view.isAttachedToWindow) {
+                            val visible = view.visibility == View.VISIBLE
+                            ModuleDiagnostics.result(key, if (visible) "VISIBLE_NEXT_FRAME" else "STILL_HIDDEN", visible)
+                        }
+                    }
+                }
+                view.visibility = View.GONE
+            }
+            if (session != 0L) ModuleDiagnostics.result(key, "fields=${fields.size}/valid=$valid/hidden=$hidden", valid == 0)
         }
     }
 
