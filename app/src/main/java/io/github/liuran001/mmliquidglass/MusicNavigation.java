@@ -23,27 +23,39 @@ import androidx.annotation.RequiresApi;
 public final class MusicNavigation {
     private MusicNavigation() {}
 
-    private static boolean idleCompact, halfSwipe, scrollHide, classic;
+    enum CompactMode {
+        OFF, IDLE, PINNED;
+
+        static CompactMode resolve(boolean idle, boolean pinned) {
+            return pinned ? PINNED : idle ? IDLE : OFF;
+        }
+
+        boolean allowScrollHide(boolean enabled) { return enabled && this != PINNED; }
+    }
+
+    private static CompactMode compactMode = CompactMode.OFF;
+    private static boolean halfSwipe, scrollHide, classic;
     private static final java.util.WeakHashMap<Window, java.lang.ref.WeakReference<Binding>> bindings = new java.util.WeakHashMap<>();
     private static final java.util.WeakHashMap<View, Boolean> compactPages = new java.util.WeakHashMap<>();
-    public static void configureMotion(boolean idle, boolean swipe, boolean scroll, boolean legacy) {
-        idleCompact = idle; halfSwipe = swipe; scrollHide = scroll; classic = legacy;
+    public static void configureMotion(boolean idle, boolean swipe, boolean scroll, boolean legacy, boolean pinned) {
+        compactMode = CompactMode.resolve(idle, pinned);
+        halfSwipe = swipe;
+        scrollHide = compactMode.allowScrollHide(scroll);
+        classic = legacy;
+        if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.changed("compactMode",
+                "mode=" + compactMode + " classic=" + classic + " scrollHide=" + scrollHide + " swipe=" + swipe);
         for (java.lang.ref.WeakReference<Binding> ref : bindings.values()) {
             Binding b = ref.get();
             if (b == null) continue;
             b.gesture.reset();
-            if (!scroll && b.scrollHidden) { b.setScrollHidden(false); b.sync(); }
-            b.host.removeCallbacks(b.compactAfterIdle);
-            if (idle) b.resetIdle(); else {
-                b.setCompact(false);
-                b.restoreLabelAlpha();
-            }
+            if (!scrollHide && b.scrollHidden) { b.setScrollHidden(false); b.sync(); }
+            b.applyCompactMode();
         }
     }
     public static void setClassicStyle(boolean legacy) {
         if (classic == legacy) return;
         classic = legacy;
-        if (!idleCompact) return;
+        if (compactMode == CompactMode.OFF) return;
         for (java.lang.ref.WeakReference<Binding> ref : bindings.values()) {
             Binding binding = ref.get();
             if (binding != null) binding.applyIdleFrame();
@@ -65,7 +77,7 @@ public final class MusicNavigation {
         return false;
     }
     public static boolean onWindowTouch(Window window, MotionEvent e) {
-        if (!idleCompact && !halfSwipe && !scrollHide) return false;
+        if (compactMode != CompactMode.IDLE && !halfSwipe && !scrollHide) return false;
         java.lang.ref.WeakReference<Binding> ref = bindings.get(window);
         Binding b = ref == null ? null : ref.get();
         return b != null && b.host.isAttachedToWindow() && b.touch(e);
@@ -283,7 +295,7 @@ public final class MusicNavigation {
                 applyIdleFrame();
             });
             if (window != null) bindings.put(window, new java.lang.ref.WeakReference<>(this));
-            if (idleCompact && showNavigation) host.postDelayed(compactAfterIdle, 5000);
+            applyCompactMode();
             ViewTreeObserver.OnGlobalLayoutListener layout = () -> {
                 playerLayout.update(dock, page, outerDock);
                 updateWebBackdrop();
@@ -292,7 +304,7 @@ public final class MusicNavigation {
             host.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
                 public void onViewAttachedToWindow(View v) {
                     host.getViewTreeObserver().addOnGlobalLayoutListener(layout);
-                    resetIdle();
+                    applyCompactMode();
                 }
                 public void onViewDetachedFromWindow(View v) {
                     ViewTreeObserver observer = host.getViewTreeObserver();
@@ -421,8 +433,24 @@ public final class MusicNavigation {
             idleAnimator.start();
         }
         private final android.animation.ValueAnimator idleAnimator = new android.animation.ValueAnimator();
+        private void applyCompactMode() {
+            host.removeCallbacks(compactAfterIdle);
+            if (compactMode == CompactMode.PINNED) {
+                // 页面返回和重新挂载时直接使用最终尺寸，不先显示展开态。
+                idleAnimator.cancel();
+                compact = true;
+                idleProgress = 1f;
+                applyIdleFrame();
+            } else if (compactMode == CompactMode.IDLE) {
+                resetIdle();
+            } else {
+                setCompact(false);
+                restoreLabelAlpha();
+            }
+        }
+
         private void resetIdle() {
-            if (!idleCompact) return;
+            if (compactMode != CompactMode.IDLE) return;
             host.removeCallbacks(compactAfterIdle);
             setCompact(false);
             if (navigationVisible && !fingerDown) host.postDelayed(compactAfterIdle, 5000);
@@ -558,6 +586,7 @@ public final class MusicNavigation {
             if (navigationVisible == show) return;
             navigationVisible = show;
             resetIdle();
+            if (compactMode == CompactMode.PINNED) applyPlayerTravel(playerLayout.container());
             ModuleDiagnostics.event("page", show ? "show navigation" : "hide navigation");
             setNavigationInteractive(show);
             // The outgoing tabs can slide with the previous backdrop while the new page lays out.
@@ -603,7 +632,7 @@ public final class MusicNavigation {
                     if (label == null && child instanceof TextView) label = (TextView) child;
                 }
                 float tabTop = rowTop + tab.getTop() + tab.getTranslationY();
-                if (idleCompact && label != null) label.setAlpha(classic ? 1f : 1f-idleProgress);
+                if (compactMode != CompactMode.OFF && label != null) label.setAlpha(classic ? 1f : 1f-idleProgress);
                 if (themedIcon == null && icon != null && icon.getWidth() > 44 * density) themedIcon = icon;
                 if (themedIcon != null) {
                     fitThemedIcon(tab, themedIcon, label, tabTop);

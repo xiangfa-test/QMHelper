@@ -119,12 +119,21 @@ class Setting {
     var onSwitchChanged: OnSwitchChanged? = null
     var clickListener: View.OnClickListener? = null
     var longClickListener: View.OnLongClickListener? = null
-    var enabled: Boolean = true
-        private set
+    private var supported = true
+    internal var disabledBy: Setting? = null
+    internal var refreshDependents: (() -> Unit)? = null
+    val enabled: Boolean
+        get() = supported && disabledBy?.isSwitchOn?.invoke() != true
+
+    internal fun changeSwitch(checked: Boolean) {
+        if (!enabled || (refreshDependents != null && isSwitchOn?.invoke() == checked)) return
+        onSwitchChanged?.invoke(checked)
+        refreshDependents?.invoke()
+    }
 
     fun requiresHost(supported: Boolean): Setting = apply {
-        if (!supported && enabled) {
-            enabled = false
+        if (!supported && this.supported) {
+            this.supported = false
             val reason = string(R.string.prefs_hook_unavailable)
             summary = listOfNotNull(summary?.takeIf(String::isNotBlank), reason).joinToString("\n")
         }
@@ -167,7 +176,7 @@ class Setting {
         val hostType = hostTypeValue(settingClass, type.key) ?: return null
         builder.callMethod("type", hostType)
         builder.callMethod("title", title ?: "")
-        if (!enabled) builder.callMethod("setEnable", false)
+        if (!enabled && disabledBy == null) builder.callMethod("setEnable", false)
         summary?.takeIf { it.isNotBlank() }?.let {
             builder.callMethodOrNull("bottomTitle", it)
         }
@@ -179,7 +188,7 @@ class Setting {
             if (on != null && changed != null) {
                 NativeSettingsPage.switchListenerProxy(
                     { runCatching { on() }.getOrDefault(false) },
-                    { if (enabled) changed(it) }
+                    { changeSwitch(it) }
                 )?.let { listener ->
                     runCatching { builder.callMethod("switcher", listener) }
                 }
@@ -188,7 +197,9 @@ class Setting {
         clickListener?.let { listener ->
             builder.callMethod("click", if (enabled) listener else View.OnClickListener {})
         }
-        if (enabled) longClickListener?.let { builder.callMethod("longClick", it) }
+        if (enabled || disabledBy != null) longClickListener?.let { listener ->
+            builder.callMethod("longClick", View.OnLongClickListener { enabled && listener.onLongClick(it) })
+        }
         builder.callMethod("build")
     }
 }

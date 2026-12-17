@@ -111,6 +111,13 @@ object ModuleSettingsDialog {
             }
         }
 
+        specs.forEachIndexed { index, spec ->
+            spec.disabledBy?.refreshDependents = {
+                root.removeViewAt(index)
+                root.addView(buildSwitchRow(context, spec, textColor, subColor, highlight), index)
+            }
+        }
+
         if (specs.isEmpty()) {
             root.addView(
                 TextView(context).apply {
@@ -166,7 +173,7 @@ object ModuleSettingsDialog {
             isChecked = runCatching { spec.isSwitchOn?.invoke() ?: false }.getOrDefault(false)
         }
         if (spec.enabled) switch.setOnCheckedChangeListener { _, checked ->
-            runCatching { spec.onSwitchChanged?.invoke(checked) }
+            runCatching { spec.changeSwitch(checked) }
                 .onFailure { Log.e("开关 ${spec.title} 写入失败"); Log.e(it) }
         }
         row.addView(switch)

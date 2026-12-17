@@ -29,6 +29,7 @@ internal object BackupPreferences {
         HomePageHook.PREF_MINE_SKIN,
         LiquidGlassHook.PREF_ENABLED,
         LiquidGlassHook.PREF_IDLE,
+        LiquidGlassHook.PREF_PINNED,
         LiquidGlassHook.PREF_SCROLL,
         LiquidGlassHook.PREF_CLASSIC,
         LiquidGlassHook.PREF_SWIPE,

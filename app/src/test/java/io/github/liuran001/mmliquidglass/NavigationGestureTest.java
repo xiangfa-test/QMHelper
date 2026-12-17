@@ -1,10 +1,23 @@
 package io.github.liuran001.mmliquidglass;
 
 import org.junit.Test;
+import io.github.liuran001.mmliquidglass.MusicNavigation.CompactMode;
 import static org.junit.Assert.assertEquals;
 import static io.github.liuran001.mmliquidglass.NavigationGesture.Motion.*;
 
 public class NavigationGestureTest {
+    @Test public void pinnedModeOverridesIdleAndScrollUntilDisabled() {
+        for (boolean idle : new boolean[]{false, true}) {
+            CompactMode mode = CompactMode.resolve(idle, true);
+            assertEquals(CompactMode.PINNED, mode);
+            assertEquals(false, mode.allowScrollHide(true));
+            CompactMode restored = CompactMode.resolve(idle, false);
+            assertEquals(idle ? CompactMode.IDLE : CompactMode.OFF, restored);
+            assertEquals(true, restored.allowScrollHide(true));
+            assertEquals(false, restored.allowScrollHide(false));
+        }
+    }
+
     @Test public void verticalMovementMustCrossDensityAdjustedThreshold() {
         assertEquals(WAIT, NavigationGesture.classify(0, -96, 2f));
         assertEquals(HIDE, NavigationGesture.classify(0, -97, 2f));

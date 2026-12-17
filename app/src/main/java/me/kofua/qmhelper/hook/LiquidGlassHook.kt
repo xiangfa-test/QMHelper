@@ -16,6 +16,7 @@ import me.kofua.qmhelper.utils.sPrefs
 
 object LiquidGlassHook : BaseHook("LiquidGlassHook") {
     const val PREF_ENABLED = "desktop_navigation_glass"
+    const val PREF_PINNED = "glass_pinned_compact"
     const val PREF_IDLE = "glass_idle_compact"
     const val PREF_CLASSIC = "glass_idle_classic"
     fun updateClassicStyle(classic: Boolean) {
@@ -78,7 +79,8 @@ object LiquidGlassHook : BaseHook("LiquidGlassHook") {
 
     fun refreshMotion() {
         if (isDeviceSupported()) MusicNavigation.configureMotion(sPrefs.getBoolean(PREF_IDLE, false),
-            sPrefs.getBoolean(PREF_SWIPE, false), sPrefs.getBoolean(PREF_SCROLL, false), sPrefs.getBoolean(PREF_CLASSIC, false))
+            sPrefs.getBoolean(PREF_SWIPE, false), sPrefs.getBoolean(PREF_SCROLL, false), sPrefs.getBoolean(PREF_CLASSIC, false),
+            sPrefs.getBoolean(PREF_PINNED, false))
     }
 
     @RequiresApi(Build.VERSION_CODES.S)

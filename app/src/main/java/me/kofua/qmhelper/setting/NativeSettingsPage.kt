@@ -6,7 +6,9 @@ import android.graphics.ColorFilter
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.os.Bundle
+import android.view.View
 import android.view.ViewGroup
+import java.lang.ref.WeakReference
 import android.widget.ImageView
 import me.kofua.qmhelper.classLoader
 import me.kofua.qmhelper.from
@@ -48,6 +50,20 @@ object NativeSettingsPage {
     private val fragmentHandler = ThreadLocal<InvocationHandler>()
 
     // Native rows can be recycled. Restore the original appearance before the next binding.
+    private val dependentSettings = WeakHashMap<Any, WeakReference<Setting>>()
+    private val boundRows = WeakHashMap<ViewGroup, WeakReference<Setting>>()
+    private val originalEnabled = WeakHashMap<View, Boolean>()
+
+    private fun setRowBlocked(view: View, blocked: Boolean) {
+        if (blocked) {
+            if (!originalEnabled.containsKey(view)) originalEnabled[view] = view.isEnabled
+            view.isEnabled = false
+        } else {
+            originalEnabled.remove(view)?.let { view.isEnabled = it }
+        }
+        if (view is ViewGroup) view.children.forEach { setRowBlocked(it, blocked) }
+    }
+
     private val disabledSettings = WeakHashMap<Any, Unit>()
     private val originalOpacity = WeakHashMap<ViewGroup, Float>()
     private val originalIconFilters = WeakHashMap<ImageView, ColorFilter?>()
@@ -55,6 +71,7 @@ object NativeSettingsPage {
     internal var rendersDisabledRows = false
 
     internal fun restoreRowAppearance(row: ViewGroup) {
+        if (boundRows.remove(row) != null) setRowBlocked(row, false)
         val alpha = originalOpacity.remove(row) ?: return
         row.alpha = alpha
         row.children.filterIsInstance<ImageView>().forEach { icon ->
@@ -63,7 +80,24 @@ object NativeSettingsPage {
     }
 
     internal fun renderAvailability(row: ViewGroup, setting: Any?) {
-        if (setting == null || !disabledSettings.containsKey(setting)) return
+        if (setting == null) return
+        val spec = dependentSettings[setting]?.get()
+        if (spec != null) {
+            bindDependent(row, spec)
+            return
+        }
+        if (disabledSettings.containsKey(setting)) dimRow(row)
+    }
+
+    private fun bindDependent(row: ViewGroup, spec: Setting) {
+        boundRows[row] = WeakReference(spec)
+        if (!spec.enabled) {
+            setRowBlocked(row, true)
+            dimRow(row)
+        }
+    }
+
+    private fun dimRow(row: ViewGroup) {
         originalOpacity[row] = row.alpha
         row.alpha *= 0.60f
         row.children.filterIsInstance<ImageView>().forEach { icon ->
@@ -94,7 +128,16 @@ object NativeSettingsPage {
             var refresh: () -> Unit = {}
             fun currentRows() = settings ?: SettingPack.forActivity(activity).getSettings { refresh() }
             val settingsToDisplay = currentRows()
-            if (settingsToDisplay.any { !it.enabled } && !rendersDisabledRows) return false
+            if (!rendersDisabledRows && settingsToDisplay.any { !it.enabled || it.disabledBy != null }) return false
+            settingsToDisplay.forEach { spec ->
+                spec.disabledBy?.refreshDependents = {
+                    // 宿主重建数据后可能跳过相同条目的重绑，直接更新仍绑定此项的行。
+                    boundRows.filterValues { it.get() === spec }.keys.forEach { row ->
+                        restoreRowAppearance(row)
+                        bindDependent(row, spec)
+                    }
+                }
+            }
             var providers = buildProviders(activity, event, providerConstructor, settingsToDisplay)
             check(providers.isNotEmpty()) { "未能构建任何原生设置项" }
 
@@ -228,7 +271,8 @@ object NativeSettingsPage {
         val list = CopyOnWriteArrayList<Any>()
         for (spec in settings) {
             val hostSetting = checkNotNull(spec.toHostSetting(activity)) { "无法构建设置项：${spec.title}" }
-            if (!spec.enabled) disabledSettings[hostSetting] = Unit
+            if (spec.disabledBy != null) dependentSettings[hostSetting] = WeakReference(spec)
+            else if (!spec.enabled) disabledSettings[hostSetting] = Unit
             list.add(withHandler(providerHandler, InvocationHandler { _, _, _ -> hostSetting }) {
                 constructor.newInstance(activity, event)
             })

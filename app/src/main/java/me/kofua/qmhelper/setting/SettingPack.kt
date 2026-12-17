@@ -176,7 +176,9 @@ class SettingPack private constructor(host: Activity) {
                 }
             },
         ))
+        val pinned = motionSwitch(LiquidGlassHook.PREF_PINNED, R.string.prefs_glass_pinned, R.string.prefs_glass_pinned_summary)
         add(motionSwitch(LiquidGlassHook.PREF_IDLE, R.string.prefs_glass_idle, R.string.prefs_glass_idle_summary).apply {
+            disabledBy = pinned
             longClickListener = android.view.View.OnLongClickListener {
                 val classic = !sPrefs.getBoolean(LiquidGlassHook.PREF_CLASSIC, false)
                 sPrefs.edit { putBoolean(LiquidGlassHook.PREF_CLASSIC, classic) }
@@ -185,6 +187,7 @@ class SettingPack private constructor(host: Activity) {
                 true
             }
         })
+        add(pinned)
         add(motionSwitch(LiquidGlassHook.PREF_SCROLL, R.string.prefs_glass_scroll, R.string.prefs_glass_scroll_summary))
         add(motionSwitch(LiquidGlassHook.PREF_SWIPE, R.string.prefs_glass_swipe, R.string.prefs_glass_swipe_summary))
         add(Setting.button(R.string.prefs_glass_selection_color_title, R.string.prefs_glass_selection_color_summary) {

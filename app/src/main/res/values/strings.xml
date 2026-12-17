@@ -120,6 +120,8 @@
     <string name="prefs_purify_search_timing">重新打开搜索页后生效。「首页」和「我的」页的元宝入口需要重启 QQ 音乐。</string>
     <string name="prefs_category_about">关于</string>
     <string name="prefs_next_binding">已保存，下次创建或刷新对应控件时生效</string>
+    <string name="prefs_glass_pinned">底栏常驻压缩</string>
+    <string name="prefs_glass_pinned_summary">开启后底栏保持紧凑，停用空闲自动隐藏，滚动时仍显示。关闭后恢复原有设置。</string>
     <string name="prefs_glass_idle">底栏空闲自动隐藏</string>
     <string name="glass_classic_on">已选经典压扁样式</string>
     <string name="glass_classic_off">已选紧凑样式</string>
