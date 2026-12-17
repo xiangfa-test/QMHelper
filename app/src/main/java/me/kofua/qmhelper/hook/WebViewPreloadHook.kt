@@ -14,7 +14,7 @@ object WebViewPreloadHook : BaseHook("WebViewPreloadHook") {
     fun isSupported() = hookInfo.featureMethods.containsKey(FeatureMethod.WEBVIEW_POOL)
 
     override fun install(host: HostApi) {
-        if (!isSupported() || !sPrefs.getBoolean(PREF_SKIP_WEBVIEW_PRELOAD, false)) {
+        if (!isSupported()) {
             return
         }
 
@@ -23,6 +23,7 @@ object WebViewPreloadHook : BaseHook("WebViewPreloadHook") {
 
         val logged = AtomicBoolean(false)
         host.hookBefore(preload) { param ->
+            if (!sPrefs.getBoolean(PREF_SKIP_WEBVIEW_PRELOAD, false)) return@hookBefore
             param.result = null
             if (logged.compareAndSet(false, true)) Log.i("网页预建：已跳过备用 WebView 创建")
         }

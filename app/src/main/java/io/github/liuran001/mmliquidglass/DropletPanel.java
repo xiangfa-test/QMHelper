@@ -58,8 +58,8 @@ final class DropletPanel extends View {
             + "    sd = min(sd, 0.0);\n"
             + "    float d = circleMap(1.0 - -sd / refractionHeight) * refractionAmount;\n"
             + "    float gradRadius = min(radius * 1.5, min(halfSize.x, halfSize.y));\n"
-            + "    float2 grad = normalize(gradSdRoundedRect(centeredCoord, halfSize,"
-            + "            gradRadius) + depthEffect * normalize(centeredCoord));\n"
+            + "    float2 grad = safeUnit(gradSdRoundedRect(centeredCoord, halfSize,"
+            + "            gradRadius) + depthEffect * safeUnit(centeredCoord));\n"
             + "    float2 refractedCoord = coord + d * grad;\n"
             + "    float dispersionIntensity = chromaticAberration"
             + "            * ((centeredCoord.x * centeredCoord.y) / (halfSize.x * halfSize.y));\n"
@@ -562,7 +562,15 @@ final class DropletPanel extends View {
     }
 
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private boolean webBackdrop;
+    void setWebBackdrop(boolean value) {
+        if (webBackdrop == value) return;
+        webBackdrop = value;
+        invalidate();
+    }
+
     private boolean drawLens(Canvas canvas, int w, int h, float radius, float p) {
+        if (webBackdrop) return false;
         ViewGroup pager = mPagerRef.get();
         ViewGroup tabRow = mTabRowRef.get();
         if (pager == null) {

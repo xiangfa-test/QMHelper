@@ -28,9 +28,44 @@ public final class MusicNavigation {
     private static final java.util.WeakHashMap<View, Boolean> compactPages = new java.util.WeakHashMap<>();
     public static void configureMotion(boolean idle, boolean swipe, boolean scroll, boolean legacy) {
         idleCompact = idle; halfSwipe = swipe; scrollHide = scroll; classic = legacy;
+        for (java.lang.ref.WeakReference<Binding> ref : bindings.values()) {
+            Binding b = ref.get();
+            if (b == null) continue;
+            b.tracking = false; b.scrollCandidate = false;
+            if (!scroll && b.scrollHidden) { b.setScrollHidden(false); b.sync(); }
+            b.host.removeCallbacks(b.compactAfterIdle);
+            if (idle) b.resetIdle(); else {
+                b.setCompact(false);
+                b.restoreLabelAlpha();
+            }
+        }
+    }
+    public static void setClassicStyle(boolean legacy) {
+        if (classic == legacy) return;
+        classic = legacy;
+        if (!idleCompact) return;
+        for (java.lang.ref.WeakReference<Binding> ref : bindings.values()) {
+            Binding binding = ref.get();
+            if (binding != null) binding.applyIdleFrame();
+        }
     }
     public static void markMorePage(View page) { compactPages.put(page, true); page.requestLayout(); }
+    public static void finishPagerGesture(Window window) {
+        java.lang.ref.WeakReference<Binding> ref = bindings.get(window);
+        Binding b = ref == null ? null : ref.get();
+        if (b != null) b.tracking = false;
+    }
+    public static boolean allowPagerGesture(View pager) {
+        if (!halfSwipe) return false;
+        java.lang.ref.WeakReference<Binding> ref = bindings.get(activityWindow(pager.getContext()));
+        Binding b = ref == null ? null : ref.get();
+        if (b == null || !b.tracking || !b.isDesktopOnTop()) return false;
+        for (View v = pager; v != null; v = v.getParent() instanceof View ? (View)v.getParent() : null)
+            if (v == b.desktopPage) return true;
+        return false;
+    }
     public static boolean onWindowTouch(Window window, MotionEvent e) {
+        if (!idleCompact && !halfSwipe && !scrollHide) return false;
         java.lang.ref.WeakReference<Binding> ref = bindings.get(window);
         Binding b = ref == null ? null : ref.get();
         return b != null && b.host.isAttachedToWindow() && b.touch(e);
@@ -242,32 +277,22 @@ public final class MusicNavigation {
             navigationContainer = container;
             navigationVisible = showNavigation;
             idleAnimator.setDuration(180);
+            scrollTravel.setDuration(PAGE_TRANSITION_MS);
+            scrollTravel.setInterpolator(PAGE_TRANSITION);
+            scrollTravel.addUpdateListener(a -> {
+                scrollFraction = (float)a.getAnimatedValue();
+                applyPlayerTravel(activeContainer);
+            });
             idleAnimator.setInterpolator(PAGE_TRANSITION);
             idleAnimator.addUpdateListener(a -> {
                 idleProgress = (float)a.getAnimatedValue();
-                if (classic) {
-                    navigationContainer.setPivotY(navigationContainer.getHeight() - navigationBleed);
-                    navigationContainer.setScaleY(1f - .26f * idleProgress);
-                    applyPlayerTravel(activeContainer);
-                    return;
-                }
-                updateNavigationWidth();
-                int heightNow = expandedPillHeight - idleTravel();
-                ViewGroup.LayoutParams hp = host.getLayoutParams();
-                if (hp.height != heightNow) { hp.height = heightNow; host.setLayoutParams(hp); }
-                if (navigationContainer != dockSlot) {
-                    ViewGroup.LayoutParams cp = navigationContainer.getLayoutParams();
-                    int slotHeight = heightNow + 2 * navigationBleed;
-                    if (cp.height != slotHeight) { cp.height = slotHeight; navigationContainer.setLayoutParams(cp); }
-                }
-                applyPlayerTravel(activeContainer);
-                host.invalidate();
+                applyIdleFrame();
             });
             if (window != null) bindings.put(window, new java.lang.ref.WeakReference<>(this));
             if (idleCompact && showNavigation) host.postDelayed(compactAfterIdle, 5000);
             host.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
                 public void onViewAttachedToWindow(View v) { resetIdle(); }
-                public void onViewDetachedFromWindow(View v) { host.removeCallbacks(compactAfterIdle); idleAnimator.cancel(); tracking = false; fingerDown = false; }
+                public void onViewDetachedFromWindow(View v) { host.removeCallbacks(compactAfterIdle); idleAnimator.cancel(); scrollTravel.cancel(); scrollFraction=0; scrollHidden=false; applyPlayerTravel(activeContainer); tracking = false; fingerDown = false; }
             });
             if (ModuleDiagnostics.isRecording()) {
                 ModuleDiagnostics.event("binding", "applied: outer=" + (outerDock != null)
@@ -282,8 +307,10 @@ public final class MusicNavigation {
             }
             dock.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
                 separateMiniPlayer(dock, page);
+                updateWebBackdrop();
                 sync();
             });
+            updateWebBackdrop();
             bar.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> sync());
             host.setOnApplyWindowInsetsListener((view, insets) -> {
                 blendGestureArea(insets);
@@ -358,19 +385,61 @@ public final class MusicNavigation {
         }
         private boolean compact, tracking, fingerDown;
         private boolean scrollCandidate, scrollHidden;
+        private final android.animation.ValueAnimator scrollTravel = new android.animation.ValueAnimator();
+        private float scrollFraction;
+        private void setScrollHidden(boolean hidden) {
+            if (scrollHidden == hidden) return;
+            scrollHidden = hidden;
+            scrollTravel.cancel();
+            scrollTravel.setFloatValues(scrollFraction, hidden ? 1f : 0f);
+            scrollTravel.start();
+        }
         private float playerOffset, appliedPlayerY = Float.NaN;
+        private View travelOwner;
         private void applyPlayerTravel(View player) {
             if (player == null) return;
-            float y = player.getTranslationY();
+            View owner = outerDock != null && player.getParent() instanceof View && ((View)player.getParent()).getParent() == outerDock
+                    ? (View)player.getParent() : player;
+            if (travelOwner != owner) {
+                if (travelOwner != null && travelOwner.getTranslationY() == appliedPlayerY) travelOwner.setTranslationY(appliedPlayerY-playerOffset);
+                travelOwner = owner; appliedPlayerY = Float.NaN; playerOffset = 0;
+            }
+            float y = owner.getTranslationY();
             float base = y == appliedPlayerY ? y - playerOffset : y;
-            playerOffset = navigationVisible ? (classic ? expandedPillHeight*.26f*idleProgress : idleTravel()) : 0f;
+            float idle = classic ? expandedPillHeight*.26f*idleProgress : idleTravel();
+            int room = player.getParent() instanceof View ? Math.max(0, ((View)player.getParent()).getHeight()-player.getBottom()) : 0;
+            if (owner != player) {
+                outerDock.getLocationOnScreen(dockPosition); player.getLocationOnScreen(miniPos);
+                room = Math.max(0, Math.round(dockPosition[1]+outerDock.getHeight()-outerDock.getPaddingBottom()
+                        -(miniPos[1]+player.getHeight())+(y==appliedPlayerY ? playerOffset : 0)));
+            }
+            playerOffset = (navigationVisible || scrollHidden || scrollFraction>0) ? idle*(1-scrollFraction)
+                    + Math.min(room,expandedPillHeight)*scrollFraction : 0f;
             appliedPlayerY = base + playerOffset;
-            if (y != appliedPlayerY) player.setTranslationY(appliedPlayerY);
+            if (y != appliedPlayerY) owner.setTranslationY(appliedPlayerY);
+            if (scrollHidden && scrollFraction == 1f && ModuleDiagnostics.isRecording())
+                ModuleDiagnostics.changed("playerTravel", "room="+room+" offset="+playerOffset+" dock="+(owner!=player));
         }
         private float downX, downY;
         private int downIndex;
         private final android.graphics.Rect touchBounds = new android.graphics.Rect();
         private final Runnable compactAfterIdle = () -> setCompact(true);
+
+        private void applyIdleFrame() {
+            updateNavigationWidth();
+            int height = expandedPillHeight - (classic ? 0 : idleTravel());
+            ViewGroup.LayoutParams hp = host.getLayoutParams();
+            if (hp.height != height) { hp.height = height; host.setLayoutParams(hp); }
+            if (navigationContainer != dockSlot) {
+                ViewGroup.LayoutParams cp = navigationContainer.getLayoutParams();
+                int slotHeight = height + 2 * navigationBleed;
+                if (cp.height != slotHeight) { cp.height = slotHeight; navigationContainer.setLayoutParams(cp); }
+            }
+            navigationContainer.setPivotY(navigationContainer.getHeight() - navigationBleed);
+            navigationContainer.setScaleY(classic ? 1f - .26f * idleProgress : 1f);
+            applyPlayerTravel(activeContainer);
+            host.invalidate();
+        }
 
         private int idleTravel() {
             int compactHeight = Math.min(expandedPillHeight, Math.max(Math.round(40*density), Math.round(expandedPillHeight*.74f)));
@@ -408,33 +477,17 @@ public final class MusicNavigation {
                 tracking = downIndex >= 0 && downX > touchBounds.left + gutter && downX < touchBounds.right - gutter
                         && downY > touchBounds.top + touchBounds.height() * .20f && downY < touchBounds.top + touchBounds.height() * .75f
                         && !conflictingChild(desktopPage, (int)downX, (int)downY);
-            } else if (action == MotionEvent.ACTION_POINTER_DOWN) { tracking = false; scrollCandidate = false; }
+            } else if (action == MotionEvent.ACTION_POINTER_DOWN) { scrollCandidate = false; }
             else if (action == MotionEvent.ACTION_MOVE && scrollCandidate) {
                 float dy=e.getRawY()-downY, dx=e.getRawX()-downX;
                 if (Math.abs(dx)>32*density && Math.abs(dx)>Math.abs(dy)) scrollCandidate=false;
                 else if (Math.abs(dy)>48*density && Math.abs(dy)>1.6f*Math.abs(dx)) {
-                    tracking=false; scrollCandidate=false;
-                    if (isDesktopOnTop()) { scrollHidden=dy>0; animateNavigation(!scrollHidden); }
+                    scrollCandidate=false;
+                    if (isDesktopOnTop()) { setScrollHidden(dy<0); animateNavigation(!scrollHidden); }
                 }
             }
-            else if (action == MotionEvent.ACTION_MOVE && tracking && Math.abs(e.getRawY()-downY) > 32*density) tracking = false;
             else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                fingerDown = false; resetIdle(); boolean candidate = tracking; tracking = false;
-                float dx = e.getRawX()-downX;
-                if (!candidate || action != MotionEvent.ACTION_UP || !isDesktopOnTop()
-                        || Math.abs(dx) < touchBounds.width()*.5f || Math.abs(e.getRawY()-downY)>32*density
-                        || downIndex != TabBarBridge.selectedIndex(row)) return false;
-                View target = TabBarBridge.tabAt(row, downIndex + (dx<0 ? 1 : -1));
-                if (target == null || !target.isEnabled() || !target.hasOnClickListeners()) return false;
-                MotionEvent cancel = MotionEvent.obtain(e);
-                try { cancel.setAction(MotionEvent.ACTION_CANCEL); window.superDispatchTouchEvent(cancel); } finally { cancel.recycle(); }
-                if (target.performClick()) {
-                    android.view.animation.TranslateAnimation slide = new android.view.animation.TranslateAnimation(
-                            Math.copySign(Math.min(64*density,touchBounds.width()*.15f),-dx),0,0,0);
-                    slide.setDuration(PAGE_TRANSITION_MS); slide.setInterpolator(PAGE_TRANSITION);
-                    desktopPage.startAnimation(slide);
-                }
-                return true;
+                fingerDown = false; resetIdle(); scrollCandidate = false;
             }
             return false;
         }
@@ -472,6 +525,42 @@ public final class MusicNavigation {
             float compactWeight = fraction * fraction * (3f - 2f * fraction);
             roundArtwork(mini, mini, platePos[0] + compactHeight * 0.5f,
                     platePos[1] + height * 0.5f, compactHeight, compactWeight);
+        }
+        private java.lang.ref.WeakReference<View> webContent;
+        private static View findVisibleWebView(View view) {
+            if (view.getVisibility() != View.VISIBLE || view.getAlpha() == 0f) return null;
+            if (view instanceof android.webkit.WebView || view.getClass().getName().equals("com.tencent.mobileqq.webviewplugin.CustomWebView")) return view;
+            if (view instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup)view;
+                for (int i = group.getChildCount()-1; i >= 0; i--) {
+                    View child = findVisibleWebView(group.getChildAt(i));
+                    if (child != null) return child;
+                }
+            }
+            return null;
+        }
+        private void updateWebBackdrop() {
+            View front = null;
+            if (topPage != null) try {
+                Object top = topPage.invoke(pageStack);
+                if (top instanceof View && top != desktopPage) front = (View)top;
+            } catch (ReflectiveOperationException ignored) {}
+            View content = webContent == null ? null : webContent.get();
+            if (front == null) content = null;
+            else if (content == null || !content.isShown() || !within(content, front)) {
+                content = findVisibleWebView(front);
+                webContent = content == null ? null : new java.lang.ref.WeakReference<>(content);
+            }
+            boolean skip = content != null;
+            navigationGlass.setWebBackdrop(skip);
+            if (miniPlate != null) miniPlate.setWebBackdrop(skip);
+            drop.setWebBackdrop(skip);
+            if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.changed("webBackdrop", skip ? "flat" : "sampled");
+        }
+        private static boolean within(View child, View parent) {
+            for (View v=child; v!=null; v=v.getParent() instanceof View ? (View)v.getParent() : null)
+                if (v==parent) return true;
+            return false;
         }
         private void separateMiniPlayer(ViewGroup dock, ViewGroup page){
             if (!dock.getClass().getName().endsWith(".ClipBottomConstraintLayout")) return;
@@ -522,11 +611,6 @@ public final class MusicNavigation {
                 controls.bottomMargin += Math.round(3 * density);
                 mini.setTag(R.id.qm_glass_minibar_inset, Boolean.TRUE);
                 mini.setLayoutParams(controls);
-            }
-            if (activeContainer != container) {
-                if (activeContainer != null && activeContainer.getTranslationY() == appliedPlayerY)
-                    activeContainer.setTranslationY(appliedPlayerY - playerOffset);
-                playerOffset = 0f; appliedPlayerY = Float.NaN;
             }
             activeMini = mini; activeContainer = container; activeSide = side; activeBottom = bottom;
             applyPlayerTravel(container);
@@ -859,7 +943,7 @@ public final class MusicNavigation {
                     if (label == null && child instanceof TextView) label = (TextView) child;
                 }
                 float tabTop = rowTop + tab.getTop() + tab.getTranslationY();
-                if (idleCompact && !classic && label != null) label.setAlpha(1f-idleProgress);
+                if (idleCompact && label != null) label.setAlpha(classic ? 1f : 1f-idleProgress);
                 if (themedIcon == null && icon != null && icon.getWidth() > 44 * density) themedIcon = icon;
                 if (themedIcon != null) {
                     fitThemedIcon(tab, themedIcon, label, tabTop);
@@ -881,6 +965,17 @@ public final class MusicNavigation {
                             && child.getWidth() == icon.getWidth() && child.getHeight() == icon.getHeight()) {
                         child.setTranslationY(iconTop - child.getTop());
                     }
+                }
+            }
+        }
+
+        private void restoreLabelAlpha() {
+            for (int i = 0; i < row.getChildCount(); i++) {
+                if (!(row.getChildAt(i) instanceof ViewGroup)) continue;
+                ViewGroup tab = (ViewGroup) row.getChildAt(i);
+                for (int j = 0; j < tab.getChildCount(); j++) {
+                    View child = tab.getChildAt(j);
+                    if (child instanceof TextView) { child.setAlpha(1f); break; }
                 }
             }
         }
@@ -940,7 +1035,7 @@ public final class MusicNavigation {
 
         void sync() {
             boolean show = isDesktopOnTop();
-            if (!show) scrollHidden = false;
+            if (!show) setScrollHidden(false);
             show = show && !scrollHidden;
             int width = updateNavigationWidth();
             animateNavigation(show);

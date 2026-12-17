@@ -18,6 +18,9 @@ object LiquidGlassHook : BaseHook("LiquidGlassHook") {
     const val PREF_ENABLED = "desktop_navigation_glass"
     const val PREF_IDLE = "glass_idle_compact"
     const val PREF_CLASSIC = "glass_idle_classic"
+    fun updateClassicStyle(classic: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) MusicNavigation.setClassicStyle(classic)
+    }
     const val PREF_SCROLL = "glass_scroll_hide"
     const val PREF_SWIPE = "glass_half_swipe"
 
@@ -42,16 +45,23 @@ object LiquidGlassHook : BaseHook("LiquidGlassHook") {
             return
         }
         updateSelectionContentColor(sPrefs.getString(GlassSelectionColorPreference.KEY, "").orEmpty())
-        val idle = sPrefs.getBoolean(PREF_IDLE, false)
-        val swipe = sPrefs.getBoolean(PREF_SWIPE, false)
-        val scroll = sPrefs.getBoolean(PREF_SCROLL, false)
-        MusicNavigation.configureMotion(idle, swipe, scroll, sPrefs.getBoolean(PREF_CLASSIC, false))
-        if (idle || swipe || scroll) {
-            host.hookBefore(Activity::class.java.getDeclaredMethod("dispatchTouchEvent", MotionEvent::class.java)) { call ->
+        refreshMotion()
+        val dispatch = Activity::class.java.getDeclaredMethod("dispatchTouchEvent", MotionEvent::class.java)
+        host.hookBefore(dispatch) { call ->
                 val activity = call.thisObject as? Activity ?: return@hookBefore
                 val event = call.args.firstOrNull() as? MotionEvent ?: return@hookBefore
-                if (MusicNavigation.onWindowTouch(activity.window, event)) call.result = true
+                MusicNavigation.onWindowTouch(activity.window, event)
             }
+        host.hookAfter(dispatch) { call ->
+            val event = call.args.firstOrNull() as? MotionEvent ?: return@hookAfter
+            if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL)
+                (call.thisObject as? Activity)?.let { MusicNavigation.finishPagerGesture(it.window) }
+        }
+        val pager = host.clazz(ClassLocator("com.tencent.qqmusic.fragment.mainpage.MainDeskViewPager", "桌面分页"))
+        val gate = pager?.methods?.singleOrNull { it.name == "isViewPagerScroll" && it.parameterCount == 0 && it.returnType == Boolean::class.javaPrimitiveType }
+        if (gate != null) host.hookBefore(gate) { call ->
+            val view = call.thisObject as? View ?: return@hookBefore
+            if (view.javaClass == pager && MusicNavigation.allowPagerGesture(view)) call.result = true
         }
         host.clazz(ClassLocator("com.tencent.qqmusic.fragment.morefeatures.MoreFeaturesFragment", "更多页"))
             ?.declaredMethods?.firstOrNull { it.name == "onViewCreated" && it.parameterTypes.firstOrNull() == View::class.java }
@@ -64,6 +74,11 @@ object LiquidGlassHook : BaseHook("LiquidGlassHook") {
                 }
             } }
         installNavigationHook(host)
+    }
+
+    fun refreshMotion() {
+        if (isDeviceSupported()) MusicNavigation.configureMotion(sPrefs.getBoolean(PREF_IDLE, false),
+            sPrefs.getBoolean(PREF_SWIPE, false), sPrefs.getBoolean(PREF_SCROLL, false), sPrefs.getBoolean(PREF_CLASSIC, false))
     }
 
     @RequiresApi(Build.VERSION_CODES.S)

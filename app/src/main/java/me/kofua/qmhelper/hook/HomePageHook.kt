@@ -134,9 +134,10 @@ object HomePageHook : BaseHook("HomePageHook") {
 
     private fun hookSearchBarEntrances(host: HostApi): Int {
         var count = 0
-        if (prefs.getBoolean(PREF_HOME_EARNING, false)) {
+        homeEarningMethod(host)?.let { method ->
             // 普通图标和 PAG 变体使用同一个 ViewStub。
-            val installed = host.hookBefore(homeEarningMethod(host)) {
+            val installed = host.hookBefore(method) {
+                if (!prefs.getBoolean(PREF_HOME_EARNING, false)) return@hookBefore
                 it.result = null
                 ModuleDiagnostics.changed("homeEarning", "已阻止首页赚钱入口创建")
             }
@@ -147,14 +148,14 @@ object HomePageHook : BaseHook("HomePageHook") {
             }
         }
 
-        val fields = buildList {
-            if (prefs.getBoolean(PREF_MINE_CALENDAR, false)) addAll(calendarFields)
-            if (prefs.getBoolean(PREF_MINE_SKIN, false)) addAll(skinFields)
-        }
-        if (fields.isEmpty()) return count
+        if (calendarFields.isEmpty() && skinFields.isEmpty()) return count
         val constructor = mineHeaderConstructor ?: return count
         val installed = host.hookAfterConstructor(constructor.declaringClass, constructor.parameterTypes) { param ->
             val header = param.thisObject ?: return@hookAfterConstructor
+            val fields = buildList {
+                if (prefs.getBoolean(PREF_MINE_CALENDAR, false)) addAll(calendarFields)
+                if (prefs.getBoolean(PREF_MINE_SKIN, false)) addAll(skinFields)
+            }
             // 保留宿主的绑定字段，只将对应的入口和角标移出视图。
             for (field in fields) {
                 val view = field.get(header) as? View ?: continue
@@ -216,16 +217,14 @@ object HomePageHook : BaseHook("HomePageHook") {
     }
 
     private fun hookVipBubble(host: HostApi): Int {
-        if (!prefs.getBoolean("hide_vip_bubble", false)) return 0
-
         var count = 0
         val holderOwner = hookInfo.userInfoHolder.clazz.from(classLoader)
-        if (host.replace(host.methodOf(holderOwner, hookInfo.userInfoHolder.showBubble)) { null }) count++
+        if (host.hookBefore(host.methodOf(holderOwner, hookInfo.userInfoHolder.showBubble)) { if (prefs.getBoolean("hide_vip_bubble", false)) it.result = null }) count++
 
         hookInfo.vipAdBarData.from(classLoader)?.declaredConstructors
             ?.find { it.parameterTypes.let { types -> types.size == 10 && types[8] == Boolean::class.javaPrimitiveType } }
             ?.let { ctor ->
-                if (runCatching { ctor.hookBefore { param -> param.args[8] = true } != null }.getOrDefault(false)) {
+                if (runCatching { ctor.hookBefore { param -> if (prefs.getBoolean("hide_vip_bubble", false)) param.args[8] = true } != null }.getOrDefault(false)) {
                     count++
                 }
             }
@@ -233,15 +232,14 @@ object HomePageHook : BaseHook("HomePageHook") {
     }
 
     private fun hookLiveGuide(host: HostApi): Int {
-        if (!prefs.getBoolean("purify_live_guide", false)) return 0
-
+        fun enabled() = prefs.getBoolean("purify_live_guide", false)
         val owner = hookInfo.topAreaDelegate.clazz.from(classLoader)
         var count = 0
-        if (host.replace(host.methodOf(owner, hookInfo.topAreaDelegate.initLiveGuide)) { null }) count++
+        if (host.hookBefore(host.methodOf(owner, hookInfo.topAreaDelegate.initLiveGuide)) { if (enabled()) it.result = null }) count++
         if (hookInfo.topAreaDelegate.showCurListen.name.isNotEmpty()) {
-            if (host.replace(host.methodOf(owner, hookInfo.topAreaDelegate.showCurListen)) { null }) count++
+            if (host.hookBefore(host.methodOf(owner, hookInfo.topAreaDelegate.showCurListen)) { if (enabled()) it.result = null }) count++
         }
-        if (host.replace(host.featureMethod(FeatureMethod.CURRENT_LISTEN)) { false }) {
+        if (host.hookBefore(host.featureMethod(FeatureMethod.CURRENT_LISTEN)) { if (enabled()) it.result = false }) {
             Log.done("当前收听：已关闭歌曲页和歌词页的在听标签")
             count++
         }
@@ -268,9 +266,9 @@ object HomePageHook : BaseHook("HomePageHook") {
     }
 
     private fun hookAdBar(host: HostApi): Int {
-        if (!prefs.getBoolean(PREF_FAVORITE_PROMO, false)) return 0
         val (show, hide) = favoritePromoMethods(host) ?: return 0
         val installed = host.hookBefore(show) { param ->
+            if (!prefs.getBoolean(PREF_FAVORITE_PROMO, false)) return@hookBefore
             hide.invoke(param.thisObject)
             param.result = null
         }

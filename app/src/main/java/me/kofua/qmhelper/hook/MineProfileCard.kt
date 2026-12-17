@@ -71,14 +71,13 @@ internal object MineProfileCard {
         val constructor = constructor ?: return 0
         val parts = controller ?: return 0
         fun selected(key: String) = sPrefs.getBoolean(key, key == ART) && supports(key)
-        val hideVip = selected(VIP)
-        val hideCash = selected(CASH)
-        val hideCoin = selected(COIN)
-        val hideStreak = selected(STREAK)
-        val hideArt = selected(ART)
-        if (!hideVip && !hideCash && !hideCoin && !hideStreak && !hideArt) return 0
-
         val installed = host.hookAfterConstructor(constructor.declaringClass, constructor.parameterTypes) { param ->
+            val hideVip = selected(VIP)
+            val hideCash = selected(CASH)
+            val hideCoin = selected(COIN)
+            val hideStreak = selected(STREAK)
+            val hideArt = selected(ART)
+            if (!hideVip && !hideCash && !hideCoin && !hideStreak && !hideArt) return@hookAfterConstructor
             val instance = param.thisObject ?: return@hookAfterConstructor
             val vip = parts.membership.view(instance)
             val cash = parts.cashGroup.view(instance) as? ViewGroup

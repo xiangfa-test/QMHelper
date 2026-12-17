@@ -67,6 +67,13 @@ class SettingPack private constructor(host: Activity) {
     private fun restartSwitch(key: String, title: Int, summary: Int? = null, defValue: Boolean = false) =
         switchWithNotice(key, title, R.string.prefs_restart_required, summary, defValue)
 
+    private fun nextBindSwitch(key: String, title: Int, summary: Int? = null, defValue: Boolean = false) =
+        switchWithNotice(key, title, R.string.prefs_next_binding, summary, defValue)
+
+    private fun motionSwitch(key: String, title: Int, summary: Int) = Setting.switch(key, title, summary) {
+        LiquidGlassHook.refreshMotion()
+    }.requiresHost(LiquidGlassHook.isDeviceSupported() && SettingCompatibility.switch(key))
+
     private fun switchWithNotice(key: String, title: Int, notice: Int, summary: Int? = null, defValue: Boolean = false) =
         Setting.switch(key, title, summary, defValue) {
             BannerTips.success(notice)
@@ -105,13 +112,13 @@ class SettingPack private constructor(host: Activity) {
             R.string.prefs_hide_home_vip_banner_summary,
             defValue = true,
         ))
-        add(restartSwitch(HomePageHook.PREF_HOME_EARNING, R.string.prefs_hide_home_earning_entry_title))
+        add(nextBindSwitch(HomePageHook.PREF_HOME_EARNING, R.string.prefs_hide_home_earning_entry_title))
     }
 
     private fun mineSettings() = buildList {
         add(Setting.category(R.string.prefs_category_mine_entries))
-        add(restartSwitch(HomePageHook.PREF_MINE_CALENDAR, R.string.prefs_hide_mine_calendar_entry_title))
-        add(restartSwitch(HomePageHook.PREF_MINE_SKIN, R.string.prefs_hide_mine_skin_entry_title))
+        add(nextBindSwitch(HomePageHook.PREF_MINE_CALENDAR, R.string.prefs_hide_mine_calendar_entry_title))
+        add(nextBindSwitch(HomePageHook.PREF_MINE_SKIN, R.string.prefs_hide_mine_skin_entry_title))
         add(switchWithNotice(
             HomePageHook.PREF_HIDE_MINE_PULL,
             R.string.prefs_hide_mine_pull_entrance_title,
@@ -124,8 +131,8 @@ class SettingPack private constructor(host: Activity) {
             R.string.prefs_hide_song_list_guide_title,
             R.string.prefs_hide_song_list_guide_summary,
         ))
-        add(restartSwitch(HomePageHook.PREF_FAVORITE_PROMO, R.string.prefs_hide_ad_bar_title))
-        add(restartSwitch(
+        add(nextBindSwitch(HomePageHook.PREF_FAVORITE_PROMO, R.string.prefs_hide_ad_bar_title))
+        add(nextBindSwitch(
             "hide_vip_bubble",
             R.string.prefs_hide_vip_bubble_title,
             R.string.prefs_hide_vip_bubble_summary,
@@ -138,17 +145,17 @@ class SettingPack private constructor(host: Activity) {
             R.string.prefs_mine_reopen_required,
             defValue = true,
         ))
-        add(restartSwitch("hide_mine_profile_vip", R.string.prefs_hide_mine_profile_vip_title))
-        add(restartSwitch("hide_mine_profile_cash", R.string.prefs_hide_mine_profile_cash_title))
-        add(restartSwitch("hide_mine_profile_coin", R.string.prefs_hide_mine_profile_coin_title))
-        add(restartSwitch("hide_mine_profile_streak", R.string.prefs_hide_mine_profile_streak_title))
-        add(restartSwitch("hide_mine_card_art", R.string.prefs_hide_mine_card_art_title, defValue = true))
+        add(nextBindSwitch("hide_mine_profile_vip", R.string.prefs_hide_mine_profile_vip_title))
+        add(nextBindSwitch("hide_mine_profile_cash", R.string.prefs_hide_mine_profile_cash_title))
+        add(nextBindSwitch("hide_mine_profile_coin", R.string.prefs_hide_mine_profile_coin_title))
+        add(nextBindSwitch("hide_mine_profile_streak", R.string.prefs_hide_mine_profile_streak_title))
+        add(nextBindSwitch("hide_mine_card_art", R.string.prefs_hide_mine_card_art_title, defValue = true))
 
         add(Setting.category(R.string.prefs_category_more))
         add(Setting.button(R.string.prefs_purify_more_items_title) {
             optionDialogs.onPurifyMorePageClicked()
         }.requiresHost(stringArray(R.array.more_items_values).any(SettingCompatibility::more)))
-        add(restartSwitch(
+        add(nextBindSwitch(
             "purify_red_dots",
             R.string.prefs_purify_red_dots_title,
             R.string.prefs_purify_red_dots_summary,
@@ -169,16 +176,17 @@ class SettingPack private constructor(host: Activity) {
                 }
             },
         ))
-        add(restartSwitch(LiquidGlassHook.PREF_IDLE, R.string.prefs_glass_idle, R.string.prefs_glass_idle_summary).requiresHost(LiquidGlassHook.isDeviceSupported()).apply {
+        add(motionSwitch(LiquidGlassHook.PREF_IDLE, R.string.prefs_glass_idle, R.string.prefs_glass_idle_summary).apply {
             longClickListener = android.view.View.OnLongClickListener {
                 val classic = !sPrefs.getBoolean(LiquidGlassHook.PREF_CLASSIC, false)
                 sPrefs.edit { putBoolean(LiquidGlassHook.PREF_CLASSIC, classic) }
+                LiquidGlassHook.updateClassicStyle(classic)
                 BannerTips.success(if (classic) R.string.glass_classic_on else R.string.glass_classic_off)
                 true
             }
         })
-        add(restartSwitch(LiquidGlassHook.PREF_SCROLL, R.string.prefs_glass_scroll, R.string.prefs_glass_scroll_summary).requiresHost(LiquidGlassHook.isDeviceSupported()))
-        add(restartSwitch(LiquidGlassHook.PREF_SWIPE, R.string.prefs_glass_swipe, R.string.prefs_glass_swipe_summary).requiresHost(LiquidGlassHook.isDeviceSupported()))
+        add(motionSwitch(LiquidGlassHook.PREF_SCROLL, R.string.prefs_glass_scroll, R.string.prefs_glass_scroll_summary))
+        add(motionSwitch(LiquidGlassHook.PREF_SWIPE, R.string.prefs_glass_swipe, R.string.prefs_glass_swipe_summary))
         add(Setting.button(R.string.prefs_glass_selection_color_title, R.string.prefs_glass_selection_color_summary) {
             optionDialogs.onGlassSelectionColorClicked()
         }.requiresHost(LiquidGlassHook.isDeviceSupported()))
@@ -200,7 +208,7 @@ class SettingPack private constructor(host: Activity) {
             R.string.prefs_skip_video_preload_summary,
         ))
 
-        add(restartSwitch(
+        add(hostSwitch(
             WebViewPreloadHook.PREF_SKIP_WEBVIEW_PRELOAD,
             R.string.prefs_skip_webview_preload_title,
             R.string.prefs_skip_webview_preload_summary,
@@ -277,7 +285,7 @@ class SettingPack private constructor(host: Activity) {
         add(Setting.button(R.string.prefs_player_cover_menu_title) {
             optionDialogs.onPlayerMenuClicked()
         }.requiresHost(SettingCompatibility.player("hidden_player_menu_actions")))
-        add(restartSwitch(
+        add(nextBindSwitch(
             "purify_live_guide",
             R.string.prefs_purify_live_guide_title,
             R.string.prefs_purify_live_guide_summary,

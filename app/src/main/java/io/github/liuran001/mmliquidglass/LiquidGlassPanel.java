@@ -37,6 +37,7 @@ final class LiquidGlassPanel extends View {
     private static final float SATURATION = 1.5f;
 
     static final String SDF_SOURCE = ""
+            + "float2 safeUnit(float2 v) { return v / max(length(v), 0.0001); }\n"
             + "float radiusAt(float2 coord, float4 radii) {\n"
             + "    if (coord.x >= 0.0) {\n"
             + "        if (coord.y <= 0.0) return radii.y; else return radii.z;\n"
@@ -53,7 +54,7 @@ final class LiquidGlassPanel extends View {
             + "float2 gradSdRoundedRect(float2 coord, float2 halfSize, float radius) {\n"
             + "    float2 cornerCoord = abs(coord) - (halfSize - float2(radius));\n"
             + "    if (cornerCoord.x >= 0.0 || cornerCoord.y >= 0.0) {\n"
-            + "        return sign(coord) * normalize(max(cornerCoord, 0.0));\n"
+            + "        return sign(coord) * safeUnit(max(cornerCoord, 0.0));\n"
             + "    } else {\n"
             + "        float gradX = step(cornerCoord.y, cornerCoord.x);\n"
             + "        return sign(coord) * float2(gradX, 1.0 - gradX);\n"
@@ -79,8 +80,8 @@ final class LiquidGlassPanel extends View {
             + "    sd = min(sd, 0.0);\n"
             + "    float d = circleMap(1.0 - -sd / refractionHeight) * refractionAmount;\n"
             + "    float gradRadius = min(radius * 1.5, min(halfSize.x, halfSize.y));\n"
-            + "    float2 grad = normalize(gradSdRoundedRect(centeredCoord, halfSize,"
-            + "            gradRadius) + depthEffect * normalize(centeredCoord));\n"
+            + "    float2 grad = safeUnit(gradSdRoundedRect(centeredCoord, halfSize,"
+            + "            gradRadius) + depthEffect * safeUnit(centeredCoord));\n"
             + "    float2 refractedCoord = coord + d * grad;\n"
             + "    return content.eval(refractedCoord);\n"
             + "}\n";
@@ -205,6 +206,13 @@ final class LiquidGlassPanel extends View {
     boolean usesLightTheme() { return !mNight; }
 
     private boolean slideReveal;
+    private boolean webBackdrop;
+    void setWebBackdrop(boolean value) {
+        if (webBackdrop == value) return;
+        webBackdrop = value;
+        mCaptured = false;
+        invalidate();
+    }
     void setSlideReveal(boolean value) {
         slideReveal = value;
         invalidate();
@@ -262,7 +270,7 @@ final class LiquidGlassPanel extends View {
 
     /** Fresh capture needed only when the pager is dirty, redrawn externally, or this view moved/scaled. */
     private boolean backdropStale() {
-        if (mBackdropUpdatesPaused) return false;
+        if (webBackdrop || mBackdropUpdatesPaused) return false;
         ViewGroup pager = mBackdropRef.get();
         if (!mSupported || pager == null || getWidth() <= 0 || getHeight() <= 0
                 || !isShown() || getAlpha() == 0f || !pager.isShown()) {
@@ -299,7 +307,7 @@ final class LiquidGlassPanel extends View {
     /** @param self unscaled screen position; getLocationOnScreen would include the drag scale. */
     private void drawPanel(Canvas canvas, int w, int h, float radius,
                            RenderNode node, int[] self, float captureScale) {
-        if (!slideReveal && mSupported && canvas.isHardwareAccelerated()) {
+        if (!webBackdrop && !slideReveal && mSupported && canvas.isHardwareAccelerated()) {
             try {
                 drawGlass(canvas, w, h, radius, node, self, captureScale);
             } catch (Throwable t) {
@@ -379,9 +387,10 @@ final class LiquidGlassPanel extends View {
                 mLens.setFloatUniform("size", w, h);
                 mLens.setFloatUniform("offset", -mPad, -mPad);
                 mLens.setFloatUniform("cornerRadii", radius, radius, radius, radius);
-                mLens.setFloatUniform("refractionHeight", REFRACTION_DP * mDensity);
+                float band = Math.min(REFRACTION_DP * mDensity, .44f * Math.min(w, h));
+                mLens.setFloatUniform("refractionHeight", band);
                 // KernelSU passes the amount negated.
-                mLens.setFloatUniform("refractionAmount", -REFRACTION_DP * mDensity);
+                mLens.setFloatUniform("refractionAmount", -band);
                 mLens.setFloatUniform("depthEffect", 0f);
                 mChain = RenderEffect.createChainEffect(
                         RenderEffect.createRuntimeShaderEffect(mLens, "content"), frost);

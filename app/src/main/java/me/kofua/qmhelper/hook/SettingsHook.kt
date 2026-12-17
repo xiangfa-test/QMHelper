@@ -42,7 +42,7 @@ object SettingsHook : BaseHook("SettingsHook") {
 
     private const val CLS_TOP_ENTRANCE = "com.tencent.qqmusic.fragment.morefeatures.ui.TopEntranceView"
 
-    private val purifyRedDots by lazy { sPrefs.getBoolean("purify_red_dots", false) }
+    private val purifyRedDots get() = sPrefs.getBoolean("purify_red_dots", false)
     internal const val PREF_MORE_ITEMS = "purify_more_items"
     private val drawerPreferences by lazy { sPrefs }
     private val purifyMoreItems: Set<String>
@@ -334,9 +334,9 @@ object SettingsHook : BaseHook("SettingsHook") {
     // ------------------------------------------------------------------ 红点
 
     private fun hookRedDots(host: HostApi): Int {
-        if (!purifyRedDots) return 0
         val mineBadge = host.featureMethod(FeatureMethod.MINE_MESSAGE_BADGE_UPDATE)
         val mineInstalled = if (mineBadge != null && host.hookBefore(mineBadge) { call ->
+                if (!purifyRedDots) return@hookBefore
                 call.args[0] = 0
                 call.args[1] = false
             }) 1 else 0
@@ -349,6 +349,7 @@ object SettingsHook : BaseHook("SettingsHook") {
         if (hookInfo.personalEntryView.update.name.isNotEmpty()) {
             val owner = hookInfo.personalEntryView.clazz.from(classLoader)
             if (host.hookAfter(host.methodOf(owner, hookInfo.personalEntryView.update)) { param ->
+                    if (!purifyRedDots) return@hookAfter
                     runCatchingOrNull {
                         (param.thisObject?.getObjectFieldOrNull(hookInfo.personalEntryView.rightDescView.name) as? TextView)
                             ?.text = ""
@@ -363,6 +364,7 @@ object SettingsHook : BaseHook("SettingsHook") {
             && hookInfo.setting.redDotListener.name.isNotEmpty()) {
             val owner = hookInfo.settingFragment.clazz.from(classLoader)
             if (host.hookBefore(host.methodOf(owner, hookInfo.settingFragment.resume)) { param ->
+                    if (!purifyRedDots) return@hookBefore
                     runCatchingOrNull {
                         (param.thisObject?.getObjectFieldOrNull(hookInfo.settingFragment.settingList.name) as? List<*>)
                             ?.forEach { entry -> entry?.setObjectField(hookInfo.setting.redDotListener.name, null) }
@@ -380,6 +382,7 @@ object SettingsHook : BaseHook("SettingsHook") {
         }
         if (fields.isEmpty()) return false
         return host.hookAfter(method) { param ->
+            if (!purifyRedDots) return@hookAfter
             val row = param.thisObject ?: return@hookAfter
             fields.forEach { field -> (field.get(row) as? View)?.visibility = View.GONE }
         }
