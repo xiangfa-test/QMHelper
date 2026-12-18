@@ -12,6 +12,7 @@ private const val COMMENT_MANAGER_EMPTY = "onAdLoaded: no ad"
 private const val HOME_AD_LOAD = "loadAdAndShow, onAdLoaded(), fromPageSwitch ="
 private const val MINE_AD = "[processAdIfNeed] ad expectIndex:"
 private const val MINE_BANNER = "return dynamic banner"
+private const val SINGER_BANNER = "[homepageHeaderDataLiveData] bannerData.size="
 private const val MINE_PROFILE = "[getAllModels] unified banner added, source="
 private const val FREE_DIALOG = "[showAdVipBlockDialog]scene:"
 private const val POPUP_PARSED = "popup_query_on_parsed"
@@ -46,6 +47,7 @@ private const val SPLASH_WARM_START_LOG = "startHotLaunchSplash activity="
 private const val SPLASH_WARM_OVERLAY_LOG = "DialogShowHotLaunchSplashManager"
 
 internal val adAnchors = listOf(
+    SINGER_BANNER,
     HOME_AD_LOAD, COMMENT_VIEW_EMPTY, COMMENT_MANAGER_EMPTY, MINE_AD, MINE_BANNER, MINE_PROFILE,
     FREE_DIALOG, POPUP_QUERY, POPUP_SCHEDULED, POPUP_KUIKLY, GREEN_DIALOG, GREEN_RESET,
     GREEN_NATIVE_RESPONSE, REWARD_TASK_FIELD, CLOSE_POPUP_PAGER, HYBRID_VIEW_ERROR, HYBRID_LAUNCH,
@@ -71,6 +73,13 @@ internal fun FeatureHookDiscovery.resolveAds(info: HookInfo) {
     info.record(FREE_LISTEN_ROUTE, anchor(ROUTE) { signature("void", CONTEXT, STRING) })
 
     resolveGreenTrial(info)
+
+    // 只拦截歌手页专用轮播，避免影响共用 banner 数据模型的其他主页。
+    info.record(SINGER_HEADER_BANNER, anchor(SINGER_BANNER) {
+        belongsTo("homepage.header.viewdelegate.singernew.") && Modifier.isStatic(modifiers) &&
+            returnTypeName == "kotlin.Unit" && paramCount == 2 && paramTypeNames.first() == declaredClassName &&
+            declaredClass?.fields?.count { it.typeName == "android.view.ViewGroup" } == 1
+    })
 
     val profile = anchor(MINE_PROFILE) { belongsTo("fragment.mymusic.recommend.") }
     val getters = profile?.invokes.orEmpty().filter {

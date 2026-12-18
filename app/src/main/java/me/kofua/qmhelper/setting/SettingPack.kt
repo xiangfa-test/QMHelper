@@ -251,6 +251,12 @@ class SettingPack private constructor(host: Activity) {
         ))
         add(restartSwitch(SplashHook.PREF_ENABLED, R.string.prefs_purify_splash_title))
         add(hostSwitch(
+            CommonAdsHook.PREF_HIDE_SINGER_BANNER,
+            R.string.prefs_hide_singer_banner_title,
+            R.string.prefs_hide_singer_banner_summary,
+            defValue = true,
+        ))
+        add(hostSwitch(
             CommonAdsHook.PREF_HIDE_PLAYLIST_PROMOS,
             R.string.prefs_hide_playlist_promos_title,
             R.string.prefs_hide_playlist_promos_summary,

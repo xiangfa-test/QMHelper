@@ -48,6 +48,7 @@ internal object SettingCompatibility {
         VipPromoHook.PREF_HIDE_HOME_VIP_BANNER ->
             any(HOME_VIP_PLACE, HOME_VIP_INSERT, HOME_VIP_DIALOG, LONG_AUDIO_BANNER, LONG_AUDIO_DIALOG) ||
                 all(MINIBAR_SHOW, MINIBAR_DISMISS, MINIBAR_TEXT)
+        CommonAdsHook.PREF_HIDE_SINGER_BANNER -> all(SINGER_HEADER_BANNER)
         CommonAdsHook.PREF_HIDE_PLAYLIST_PROMOS -> CommonAdsHook.supportsPlaylistPromos(host)
         CommonAdsHook.PREF_HIDE_MINE_PROFILE_PROMOTION -> any(MINE_AD_BANNER, MINE_PROMO_PRIMARY, MINE_PROMO_SECONDARY)
         HomePageHook.PREF_HIDE_MINE_PULL -> HomePageHook.supportsMinePullEntrance

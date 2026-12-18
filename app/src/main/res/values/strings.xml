@@ -217,6 +217,8 @@
     <string name="prefs_skip_webview_preload_summary">跳过提前创建备用网页组件，打开内置网页时按需创建。</string>
     <string name="prefs_skip_video_preload_title">减少视频组件预加载</string>
     <string name="prefs_skip_video_preload_summary">跳过启动时的视频组件预加载，打开相关内容时按需初始化。</string>
+    <string name="prefs_hide_singer_banner_title">隐藏歌手页推广横幅</string>
+    <string name="prefs_hide_singer_banner_summary">隐藏播放和关注按钮下方的整条轮播横幅，重新进入歌手页后生效。</string>
     <string name="prefs_hide_playlist_promos_title">隐藏歌单儿童专区和会员推广</string>
     <string name="prefs_hide_playlist_promos_summary">隐藏歌单播放按钮下方的儿童专区和会员推广横幅，重新进入歌单后生效。</string>
     <string name="prefs_block_common_ads_title">屏蔽第三方推广</string>

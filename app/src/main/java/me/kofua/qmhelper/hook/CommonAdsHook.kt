@@ -5,6 +5,8 @@ import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
+import android.view.ViewGroup
+import me.kofua.qmhelper.utils.findFieldByExactType
 import android.widget.ViewFlipper
 import me.kofua.qmhelper.host.MethodLocator
 import me.kofua.qmhelper.from
@@ -22,6 +24,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 /** 过滤带广告标记的推广及单独下发的广告卡片和弹窗；字段读取走 [RobustReflection]，缺字段只少一条判定。 */
 object CommonAdsHook : BaseHook("CommonAdsHook") {
 
+    const val PREF_HIDE_SINGER_BANNER = "hide_singer_header_banner"
     const val PREF_BLOCK_COMMON_ADS = "block_common_ads"
     // 沿用儿童专区测试版的偏好键，保留开关与备份。
     const val PREF_HIDE_PLAYLIST_PROMOS = "hide_child_playlist_banner"
@@ -51,6 +54,7 @@ object CommonAdsHook : BaseHook("CommonAdsHook") {
                 if (call.args[0] == "isAllowShowSplashInteractiveAd") call.args[1] = 0
             }) installed++
 
+        if (hookSingerBanner(host, prefs)) installed++
         if (hookPlaylistPromos(host, prefs)) installed++
 
         installed += hookSeparatePromotions(host, prefs)
@@ -61,6 +65,24 @@ object CommonAdsHook : BaseHook("CommonAdsHook") {
             }
         }
         if (installed > 0) Log.done("推广：已接管 $installed 处")
+    }
+
+    private fun hookSingerBanner(host: HostApi, prefs: SharedPreferences): Boolean {
+        val bind = host.featureMethod(FeatureMethod.SINGER_HEADER_BANNER) ?: return false
+        val container = bind.declaringClass.findFieldByExactType<ViewGroup>() ?: return false
+        // 回调返回宿主类加载器中的 Kotlin Unit。
+        val unit = runCatching { bind.returnType.getField("INSTANCE").get(null) }.getOrElse {
+            Log.w("推广：歌手页横幅返回值定位失败，${it.javaClass.simpleName}")
+            return false
+        }
+        val reported = AtomicBoolean()
+        return host.hookBefore(bind) { call ->
+            if (!prefs.getBoolean(PREF_HIDE_SINGER_BANNER, true)) return@hookBefore
+            val view = container.get(call.args[0]) as? ViewGroup ?: return@hookBefore
+            view.visibility = View.GONE
+            call.result = unit
+            if (reported.compareAndSet(false, true)) Log.i("推广：已屏蔽歌手页横幅，入口=$bind")
+        }
     }
 
     private const val CHILD_BANNER = "com.tencent.qqmusic.fragment.folderalbum.vip.ChildPlaylistBannerView"
