@@ -17,6 +17,7 @@ internal object BackupPreferences {
         CoinCenterSignIn.PREF_ENABLED,
         CoinSignInPopupHook.PREF_ENABLED,
         CommonAdsHook.PREF_BLOCK_COMMON_ADS,
+        CommonAdsHook.PREF_HIDE_PLAYLIST_PROMOS,
         CommonAdsHook.PREF_HIDE_MINE_PROFILE_PROMOTION,
         HomeFeedRefreshHook.PREF_DISABLE_AUTO_REFRESH,
         HomeFortuneCard.PREF_HIDE_FORTUNE,

@@ -14,9 +14,14 @@ import me.kofua.qmhelper.utils.Log
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal data class MusicEasterEgg(val menuTitle: String, val songMid: String) {
+internal data class MusicEasterEgg(val menuTitle: String, val songMid: String, val introducedIn: String) {
     companion object {
-        val current = MusicEasterEgg("赞美挽昼女士！", "001bJ9vS49MmOi")
+        // 新彩蛋放在最前面，保留旧条目。解锁标记仍使用原来的歌曲和标题。
+        val history = listOf(
+            MusicEasterEgg("赞美挽昼女士！", "001bJ9vS49MmOi", "1.5.1（303）"),
+        )
+        val current get() = history.first()
+
         private const val CHANNEL = "qmhelper.music_easter_egg"
     }
 

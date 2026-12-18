@@ -118,6 +118,8 @@
     <string name="consent_save_failed">无法保存确认状态，请重试</string>
     <string name="prefs_more_reopen_required">已保存，重新打开「更多」后生效</string>
     <string name="prefs_purify_search_timing">重新打开搜索页后生效。「首页」和「我的」页的元宝入口需要重启 QQ 音乐。</string>
+    <string name="prefs_egg_history">彩蛋历史</string>
+    <string name="prefs_egg_introduced">首次加入版本：%1$s · 点击播放</string>
     <string name="prefs_category_about">关于</string>
     <string name="prefs_next_binding">已保存，下次创建或刷新对应控件时生效</string>
     <string name="prefs_glass_pinned">底栏常驻压缩</string>
@@ -215,6 +217,8 @@
     <string name="prefs_skip_webview_preload_summary">跳过提前创建备用网页组件，打开内置网页时按需创建。</string>
     <string name="prefs_skip_video_preload_title">减少视频组件预加载</string>
     <string name="prefs_skip_video_preload_summary">跳过启动时的视频组件预加载，打开相关内容时按需初始化。</string>
+    <string name="prefs_hide_playlist_promos_title">隐藏歌单儿童专区和会员推广</string>
+    <string name="prefs_hide_playlist_promos_summary">隐藏歌单播放按钮下方的儿童专区和会员推广横幅，重新进入歌单后生效。</string>
     <string name="prefs_block_common_ads_title">屏蔽第三方推广</string>
     <string name="prefs_block_common_ads_summary">隐藏首页推荐流和「我的」页短剧广告，阻止云端运营弹窗请求及展示。部分活动提醒也会被屏蔽。</string>
     <string name="prefs_block_promotional_push_title">拦截推广通知</string>

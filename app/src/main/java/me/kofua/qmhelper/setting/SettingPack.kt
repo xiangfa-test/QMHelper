@@ -251,6 +251,12 @@ class SettingPack private constructor(host: Activity) {
         ))
         add(restartSwitch(SplashHook.PREF_ENABLED, R.string.prefs_purify_splash_title))
         add(hostSwitch(
+            CommonAdsHook.PREF_HIDE_PLAYLIST_PROMOS,
+            R.string.prefs_hide_playlist_promos_title,
+            R.string.prefs_hide_playlist_promos_summary,
+            defValue = true,
+        ))
+        add(hostSwitch(
             CommonAdsHook.PREF_BLOCK_COMMON_ADS,
             R.string.prefs_block_common_ads_title,
             R.string.prefs_block_common_ads_summary,
@@ -433,13 +439,22 @@ class SettingPack private constructor(host: Activity) {
                         runCatching(onEggUnlocked).onFailure { Log.w("彩蛋菜单将在下次进入设置时刷新") }
                     }
                     egg.announce(host)
-                    playCurrentEasterEgg()
+                    playEasterEgg(egg)
                 }
                 true
             }
         })
         if (sPrefs.getString(unlockKey, null) == egg.unlockToken) {
-            add(Setting.button(egg.menuTitle) { playCurrentEasterEgg() })
+            add(Setting.button(egg.menuTitle) { playEasterEgg(egg) })
+            add(pageEntry(R.string.prefs_egg_history) {
+                MusicEasterEgg.history.map { item ->
+                    Setting.button(
+                        item.menuTitle,
+                        summary = string(R.string.prefs_egg_introduced, item.introducedIn),
+                        arrow = false,
+                    ) { playEasterEgg(item) }
+                }
+            })
         }
         add(Setting.button(
             R.string.prefs_check_update_title,
@@ -480,10 +495,10 @@ class SettingPack private constructor(host: Activity) {
         }
     }
 
-    private fun playCurrentEasterEgg() {
+    private fun playEasterEgg(egg: MusicEasterEgg) {
         val host = activity ?: return
         try {
-            host.startActivity(Intent(Intent.ACTION_VIEW, MusicEasterEgg.current.playbackUri()).setPackage(host.packageName))
+            host.startActivity(Intent(Intent.ACTION_VIEW, egg.playbackUri()).setPackage(host.packageName))
         } catch (_: ActivityNotFoundException) {
             BannerTips.error(R.string.jump_failed)
         } catch (_: SecurityException) {

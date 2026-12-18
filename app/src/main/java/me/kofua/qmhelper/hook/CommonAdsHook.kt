@@ -4,12 +4,16 @@ import android.app.Activity
 import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Bundle
+import android.view.View
+import android.widget.ViewFlipper
+import me.kofua.qmhelper.host.MethodLocator
 import me.kofua.qmhelper.from
 import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.host.RobustReflection
 import me.kofua.qmhelper.utils.Log
+import me.kofua.qmhelper.utils.probeClass
 import me.kofua.qmhelper.utils.sPrefs
 import org.json.JSONObject
 import java.lang.reflect.Modifier
@@ -19,6 +23,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 object CommonAdsHook : BaseHook("CommonAdsHook") {
 
     const val PREF_BLOCK_COMMON_ADS = "block_common_ads"
+    // 沿用儿童专区测试版的偏好键，保留开关与备份。
+    const val PREF_HIDE_PLAYLIST_PROMOS = "hide_child_playlist_banner"
     const val PREF_HIDE_MINE_PROFILE_PROMOTION = "hide_mine_profile_promotion"
 
     override fun install(host: HostApi) {
@@ -45,6 +51,8 @@ object CommonAdsHook : BaseHook("CommonAdsHook") {
                 if (call.args[0] == "isAllowShowSplashInteractiveAd") call.args[1] = 0
             }) installed++
 
+        if (hookPlaylistPromos(host, prefs)) installed++
+
         installed += hookSeparatePromotions(host, prefs)
 
         installed += listOf(FeatureMethod.MINE_PROMO_PRIMARY, FeatureMethod.MINE_PROMO_SECONDARY).count { target ->
@@ -53,6 +61,39 @@ object CommonAdsHook : BaseHook("CommonAdsHook") {
             }
         }
         if (installed > 0) Log.done("推广：已接管 $installed 处")
+    }
+
+    private const val CHILD_BANNER = "com.tencent.qqmusic.fragment.folderalbum.vip.ChildPlaylistBannerView"
+    private const val VIP_BANNER = "com.tencent.qqmusic.fragment.folderalbum.vip.TopVipAdBar"
+    private val addCarouselItem = MethodLocator(
+        "android.widget.ViewAnimator", "addView",
+        listOf(View::class.java, Int::class.javaPrimitiveType!!, android.view.ViewGroup.LayoutParams::class.java),
+    )
+
+    private fun hasPlaylistPromo(host: HostApi) =
+        CHILD_BANNER.probeClass(host.classLoader) != null || VIP_BANNER.probeClass(host.classLoader) != null
+
+    fun supportsPlaylistPromos(host: HostApi): Boolean =
+        hasPlaylistPromo(host) && host.method(addCarouselItem) != null
+
+    private fun hookPlaylistPromos(host: HostApi, prefs: SharedPreferences): Boolean {
+        if (!hasPlaylistPromo(host)) return false
+        val childReported = AtomicBoolean()
+        val vipReported = AtomicBoolean()
+        // 仅拒绝两种推广子项，由宿主根据实际卡片数决定是否展示轮播。
+        return host.hookBefore(addCarouselItem) { call ->
+            if (call.thisObject !is ViewFlipper) return@hookBefore
+            val reported = when (call.args.firstOrNull()?.javaClass?.name) {
+                CHILD_BANNER -> childReported
+                VIP_BANNER -> vipReported
+                else -> return@hookBefore
+            }
+            val hide = prefs.getBoolean(PREF_HIDE_PLAYLIST_PROMOS, true)
+            if (hide) call.result = null
+            if (reported.compareAndSet(false, true)) {
+                Log.i("推广：歌单卡片 ${call.args[0]?.javaClass?.simpleName} hide=$hide")
+            }
+        }
     }
 
     private fun hookSeparatePromotions(host: HostApi, prefs: SharedPreferences): Int {
