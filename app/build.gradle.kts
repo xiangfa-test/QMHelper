@@ -28,6 +28,9 @@ val consentRevision = MessageDigest.getInstance("SHA-256")
 
 val gitCommitCount = "git rev-list HEAD --count".execute().toInt()
 val gitCommitHash = "git rev-parse --verify --short HEAD".execute()
+val testFeature = providers.gradleProperty("testFeature").orNull?.trim()?.also {
+    require(it.matches(Regex("[A-Za-z][A-Za-z0-9]*"))) { "testFeature must be a short alphanumeric feature name" }
+}
 
 // Changes to discovery or its serialized model invalidate cached host method signatures.
 val locatorRevision = MessageDigest.getInstance("SHA-256").apply {
@@ -78,14 +81,14 @@ android {
         }
 
         versionCode = gitCommitCount
-        versionName = appVerName
+        versionName = testFeature?.let { "${appVerName.substringBefore('-')}-$gitCommitHash-$it" } ?: appVerName
         buildConfigField("String", "CONSENT_REVISION", "String.valueOf(\"$consentRevision\")")
         // Keep Kotlin callers from inlining stale version literals across incremental builds.
         buildConfigField("String", "MODULE_VERSION_NAME", "String.valueOf(BuildConfig.VERSION_NAME)")
         buildConfigField("int", "MODULE_VERSION_CODE", "Integer.valueOf(BuildConfig.VERSION_CODE).intValue()")
         buildConfigField("String", "HOOK_LOCATOR_REVISION", "\"$locatorRevision\"")
 
-        if (buildWithGitSuffix.toBoolean())
+        if (testFeature == null && buildWithGitSuffix.toBoolean())
             versionNameSuffix = ".r$gitCommitCount.$gitCommitHash"
     }
 

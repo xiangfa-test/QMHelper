@@ -152,15 +152,25 @@ object HomePageHook : BaseHook("HomePageHook") {
         val constructor = mineHeaderConstructor ?: return count
         val installed = host.hookAfterConstructor(constructor.declaringClass, constructor.parameterTypes) { param ->
             val header = param.thisObject ?: return@hookAfterConstructor
-            val fields = buildList {
-                if (prefs.getBoolean(PREF_MINE_CALENDAR, false)) addAll(calendarFields)
-                if (prefs.getBoolean(PREF_MINE_SKIN, false)) addAll(skinFields)
+            val hideCalendar = prefs.getBoolean(PREF_MINE_CALENDAR, false)
+            val hideSkin = prefs.getBoolean(PREF_MINE_SKIN, false)
+            fun detach(field: Field, keepAnchor: Boolean = false) {
+                val view = field.get(header) as? View ?: return
+                val parent = view.parent as? ViewGroup ?: return
+                val index = parent.indexOfChild(view)
+                parent.removeView(view)
+                // 7858 的日历约束指向换肤，换肤再指向消息。保留原约束，避免宿主刷新时重新显示图标。
+                if (keepAnchor && view.id != View.NO_ID) {
+                    val anchor = View(view.context).apply {
+                        id = view.id
+                        visibility = View.GONE
+                    }
+                    parent.addView(anchor, index, view.layoutParams)
+                    ModuleDiagnostics.changed("mineSkinAnchor", "保留换肤定位 id=${view.id} parent=${parent.javaClass.name}")
+                }
             }
-            // 保留宿主的绑定字段，只将对应的入口和角标移出视图。
-            for (field in fields) {
-                val view = field.get(header) as? View ?: continue
-                (view.parent as? ViewGroup)?.removeView(view)
-            }
+            if (hideCalendar) calendarFields.forEach { detach(it) }
+            if (hideSkin) skinFields.forEach { detach(it, keepAnchor = !hideCalendar) }
         }
         mineHeaderInstalled = installed
         if (installed) {
