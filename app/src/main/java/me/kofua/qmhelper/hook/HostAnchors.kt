@@ -3,14 +3,15 @@ package me.kofua.qmhelper.hook
 /** 宿主版本表与功能锚点表。 */
 object HostAnchors {
 
-    /** 当前适配目标（版本号 = versionCode）。基于 21.0.5.8 制作。 */
-    const val TARGET_VERSION_CODE = 7758
+    /** 当前适配目标（版本号 = versionCode）。QQ 音乐 21.0.7.8。 */
+    const val TARGET_VERSION_CODE = 7858
 
     /** versionCode → 版本名；只读表，新增适配在这里加一行。 */
     val verified: Map<Int, String> = linkedMapOf(
         7753 to "21.0.5.3",
         7755 to "21.0.5.5",
         7758 to "21.0.5.8",
+        7858 to "21.0.7.8",
     )
 
     /** 功能 → 依赖的宿主定位点。 */

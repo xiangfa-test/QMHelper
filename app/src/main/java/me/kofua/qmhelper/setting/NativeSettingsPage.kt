@@ -113,7 +113,7 @@ object NativeSettingsPage {
         activity: Activity,
         addSecondFragment: me.kofua.qmhelper.data.Method,
         title: String = PAGE_TITLE,
-        settings: List<Setting>? = null,
+        settings: ((() -> Unit) -> List<Setting>)? = null,
     ): Boolean {
         if (!isAvailable()) return false
         return runCatching {
@@ -126,7 +126,7 @@ object NativeSettingsPage {
                 eventTarget?.let { method.invoke(it, *(args ?: emptyArray())) }
             }
             var refresh: () -> Unit = {}
-            fun currentRows() = settings ?: SettingPack.forActivity(activity).getSettings { refresh() }
+            fun currentRows() = settings?.invoke { refresh() } ?: SettingPack.forActivity(activity).getSettings()
             val settingsToDisplay = currentRows()
             if (!rendersDisabledRows && settingsToDisplay.any { !it.enabled || it.disabledBy != null }) return false
             settingsToDisplay.forEach { spec ->
@@ -162,6 +162,9 @@ object NativeSettingsPage {
                     nativeUi.titleMethod -> title
                     nativeUi.settingPackageMethod -> {
                         ModuleDiagnostics.event("settingsPackage", "requested page=" + fragment.javaClass.name)
+                        activity.window.decorView.post {
+                            RestartAction.attach(activity, fragment, title)
+                        }
                         if (eventClass.isInstance(fragment)) eventTarget = fragment
                         pack
                     }

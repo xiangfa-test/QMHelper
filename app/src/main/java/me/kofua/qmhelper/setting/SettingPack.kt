@@ -79,10 +79,12 @@ class SettingPack private constructor(host: Activity) {
             BannerTips.success(notice)
         }.requiresHost(SettingCompatibility.switch(key))
 
-    private fun pageEntry(title: Int, settings: () -> List<Setting>) = Setting.button(title) {
+    private fun pageEntry(title: Int, settings: () -> List<Setting>) =
+        refreshablePage(title) { settings() }
+
+    private fun refreshablePage(title: Int, rows: (() -> Unit) -> List<Setting>) = Setting.button(title) {
         val host = activity ?: return@button
         val pageTitle = string(title)
-        val rows = settings()
         if (!ModuleSettingsDialog.isShowing &&
             NativeSettingsPage.openInHost(host, hookInfo.appStarterActivity.addSecondFragment, pageTitle, rows)
         ) return@button
@@ -123,7 +125,6 @@ class SettingPack private constructor(host: Activity) {
             HomePageHook.PREF_HIDE_MINE_PULL,
             R.string.prefs_hide_mine_pull_entrance_title,
             R.string.prefs_mine_reopen_required,
-            R.string.prefs_hide_mine_pull_entrance_summary,
         ))
         add(hostSwitch("remove_mine_kol", R.string.prefs_remove_mine_kol_title))
         add(hostSwitch(
@@ -163,6 +164,8 @@ class SettingPack private constructor(host: Activity) {
     }
 
     private fun experimentalSettings() = buildList {
+        add(Setting.category(R.string.prefs_experimental_notice))
+        add(Setting.category(R.string.prefs_section_glass))
         add(Setting.switch(
             R.string.prefs_liquid_glass_title,
             R.string.prefs_liquid_glass_summary,
@@ -190,9 +193,10 @@ class SettingPack private constructor(host: Activity) {
         add(pinned)
         add(motionSwitch(LiquidGlassHook.PREF_SCROLL, R.string.prefs_glass_scroll, R.string.prefs_glass_scroll_summary))
         add(motionSwitch(LiquidGlassHook.PREF_SWIPE, R.string.prefs_glass_swipe, R.string.prefs_glass_swipe_summary))
-        add(Setting.button(R.string.prefs_glass_selection_color_title, R.string.prefs_glass_selection_color_summary) {
+        add(Setting.button(R.string.prefs_glass_selection_color_title) {
             optionDialogs.onGlassSelectionColorClicked()
         }.requiresHost(LiquidGlassHook.isDeviceSupported()))
+        add(Setting.category(R.string.prefs_section_push_refresh))
         add(hostSwitch(
             PushNotificationHook.PREF_BLOCK_PROMOTIONAL_PUSH,
             R.string.prefs_block_promotional_push_title,
@@ -205,16 +209,15 @@ class SettingPack private constructor(host: Activity) {
             R.string.prefs_disable_home_auto_refresh_summary,
         ))
 
+        add(Setting.category(R.string.prefs_section_preload))
         add(restartSwitch(
             VideoPreloadHook.PREF_SKIP_VIDEO_PRELOAD,
             R.string.prefs_skip_video_preload_title,
-            R.string.prefs_skip_video_preload_summary,
         ))
 
         add(hostSwitch(
             WebViewPreloadHook.PREF_SKIP_WEBVIEW_PRELOAD,
             R.string.prefs_skip_webview_preload_title,
-            R.string.prefs_skip_webview_preload_summary,
         ))
 
         add(restartSwitch(
@@ -224,25 +227,30 @@ class SettingPack private constructor(host: Activity) {
         ))
     }
 
-    fun getSettings(onEggUnlocked: () -> Unit = {}) = buildList {
-        add(pageEntry(R.string.prefs_page_experimental) {
-            listOf(Setting.category(R.string.prefs_experimental_notice)) + experimentalSettings()
-        })
-
-        addGeneralSettings()
-        addSearchSettings()
-        addPlayerSettings()
-        addLocalMusicSettings()
-        addHiddenSettings()
-        addAll(diagnostics.settings())
-        addManagementSettings()
-        addAboutSettings(onEggUnlocked)
-    }
-
-    private fun MutableList<Setting>.addGeneralSettings() {
-        add(Setting.category(R.string.prefs_category_purify))
+    fun getSettings() = buildList {
+        add(Setting.category(R.string.prefs_category_pages))
         add(pageEntry(R.string.prefs_page_home, ::homeSettings))
         add(pageEntry(R.string.prefs_page_mine, ::mineSettings))
+        add(pageEntry(R.string.prefs_category_search_comments, ::searchSettings))
+        add(pageEntry(R.string.prefs_category_player, ::playerSettings))
+
+        add(Setting.category(R.string.prefs_category_features))
+        add(pageEntry(R.string.prefs_page_promos, ::promotionSettings))
+        add(pageEntry(R.string.prefs_page_tools, ::toolSettings))
+        add(pageEntry(R.string.prefs_category_misc, ::localMusicSettings))
+        add(pageEntry(R.string.prefs_page_experimental, ::experimentalSettings))
+        if (sPrefs.getBoolean("hidden", false)) {
+            add(pageEntry(R.string.prefs_category_hidden, ::hiddenSettings))
+        }
+
+        add(Setting.category(R.string.prefs_category_settings))
+        add(pageEntry(R.string.prefs_category_backup, ::backupSettings))
+        add(pageEntry(R.string.prefs_category_dev, diagnostics::settings))
+        add(refreshablePage(R.string.prefs_category_about, ::aboutSettings))
+    }
+
+    private fun promotionSettings() = buildList {
+        add(Setting.category(R.string.prefs_section_global))
         add(restartSwitch(
             HomePageHook.PREF_DESKTOP_FREE_ENTRY,
             R.string.prefs_hide_free_entry_title,
@@ -250,6 +258,13 @@ class SettingPack private constructor(host: Activity) {
             defValue = HomePageHook.desktopFreeEntryDefault(sPrefs),
         ))
         add(restartSwitch(SplashHook.PREF_ENABLED, R.string.prefs_purify_splash_title))
+        add(hostSwitch(
+            CommonAdsHook.PREF_BLOCK_COMMON_ADS,
+            R.string.prefs_block_common_ads_title,
+            R.string.prefs_block_common_ads_summary,
+        ))
+
+        add(Setting.category(R.string.prefs_section_banners))
         add(hostSwitch(
             CommonAdsHook.PREF_HIDE_SINGER_BANNER,
             R.string.prefs_hide_singer_banner_title,
@@ -262,15 +277,12 @@ class SettingPack private constructor(host: Activity) {
             R.string.prefs_hide_playlist_promos_summary,
             defValue = true,
         ))
-        add(hostSwitch(
-            CommonAdsHook.PREF_BLOCK_COMMON_ADS,
-            R.string.prefs_block_common_ads_title,
-            R.string.prefs_block_common_ads_summary,
-        ))
+    }
 
-        add(Setting.category(R.string.prefs_category_main))
+    private fun toolSettings() = buildList {
         add(restartSwitch(CopyHook.PREF_ENABLED, R.string.prefs_copy_enhance_title, R.string.prefs_copy_enhance_summary))
-        add(Setting.switch(CoinCenterSignIn.PREF_ENABLED, R.string.prefs_daily_sign_in_title, R.string.prefs_daily_sign_in_summary))
+        add(Setting.category(R.string.prefs_section_signin))
+        add(Setting.switch(CoinCenterSignIn.PREF_ENABLED, R.string.prefs_daily_sign_in_title))
         add(switchWithNotice(
             VipStationSignIn.PREF_ENABLED,
             R.string.prefs_vip_station_sign_in_title,
@@ -280,8 +292,7 @@ class SettingPack private constructor(host: Activity) {
             R.string.prefs_vip_level_sign_in_summary))
     }
 
-    private fun MutableList<Setting>.addSearchSettings() {
-        add(Setting.category(R.string.prefs_category_search_comments))
+    private fun searchSettings() = buildList {
         add(Setting.button(R.string.prefs_purify_search_title, R.string.prefs_purify_search_timing) {
             optionDialogs.onPurifySearchClicked()
         }.requiresHost(stringArray(R.array.purify_search_values).any(SettingCompatibility::search)))
@@ -295,8 +306,8 @@ class SettingPack private constructor(host: Activity) {
         ))
     }
 
-    private fun MutableList<Setting>.addPlayerSettings() {
-        add(Setting.category(R.string.prefs_category_player))
+    private fun playerSettings() = buildList {
+        add(Setting.category(R.string.prefs_section_controls))
         add(Setting.button(R.string.prefs_player_cover_menu_title) {
             optionDialogs.onPlayerMenuClicked()
         }.requiresHost(SettingCompatibility.player("hidden_player_menu_actions")))
@@ -317,6 +328,7 @@ class SettingPack private constructor(host: Activity) {
         ) {
             optionDialogs.onBlockCoverAdsClicked()
         }.requiresHost(stringArray(R.array.block_cover_ads_values).any(SettingCompatibility::cover)))
+        add(Setting.category(R.string.prefs_section_entrances))
         add(switchWithNotice(
             PlayerTopEntrancesHook.PREF_HIDE_EARNING,
             R.string.prefs_hide_player_earning_entry_title,
@@ -338,9 +350,9 @@ class SettingPack private constructor(host: Activity) {
             VipPromoHook.PREF_HIDE_VIP_REMINDER,
             R.string.prefs_hide_vip_weak_reminder_title,
             R.string.prefs_player_reopen_required,
-            R.string.prefs_hide_vip_weak_reminder_summary,
             defValue = true,
         ))
+        add(Setting.category(R.string.prefs_section_effects))
         val lightEffect = LightEffectPreference.connect()
         add(Setting.switch(
             R.string.prefs_global_light_effect_title,
@@ -350,13 +362,11 @@ class SettingPack private constructor(host: Activity) {
         add(hostSwitch(
             LockScreenHook.PREF_ENABLED,
             R.string.prefs_disable_lock_screen_title,
-            R.string.prefs_disable_lock_screen_summary,
             defValue = true,
         ))
     }
 
-    private fun MutableList<Setting>.addLocalMusicSettings() {
-        add(Setting.category(R.string.prefs_category_misc))
+    private fun localMusicSettings() = buildList {
         add(hostSwitch(
             MiscHook.PREF_FIX_FILENAME,
             R.string.prefs_fix_song_filename_title,
@@ -380,43 +390,31 @@ class SettingPack private constructor(host: Activity) {
         ) { fileActions.scanLocalCovers() })
     }
 
-    private fun MutableList<Setting>.addHiddenSettings() {
-        if (sPrefs.getBoolean("hidden", false)) {
-            add(Setting.category(R.string.prefs_category_hidden))
-            add(Setting.switch("hidden", R.string.prefs_hidden_title) { enabled ->
-                BannerTips.success(if (enabled) R.string.hidden_enabled else R.string.hidden_disabled)
-            })
-            add(Setting.button(
-                string(R.string.prefs_decrypt_downloads_title),
-                FeatureAvailability.note("EKeyHook").takeIf { it.isNotEmpty() },
-            ) {
-                fileActions.onDecryptButtonClicked()
-            })
-            add(hostSwitch(
-                "unlock_theme",
-                R.string.prefs_unlock_theme_title
-            ))
-            add(hostSwitch(
-                "unlock_font",
-                R.string.prefs_unlock_font_title,
-                R.string.prefs_unlock_font_summary
-            ))
-            add(hostSwitch(
-                "unlock_lyric_kinetic",
-                R.string.prefs_unlock_lyric_kinetic_title
-            ))
-        }
+    private fun hiddenSettings() = buildList {
+        add(Setting.switch("hidden", R.string.prefs_hidden_title) { enabled ->
+            BannerTips.success(if (enabled) R.string.hidden_enabled else R.string.hidden_disabled)
+        })
+        add(Setting.button(
+            string(R.string.prefs_decrypt_downloads_title),
+            FeatureAvailability.note("EKeyHook").takeIf { it.isNotEmpty() },
+        ) {
+            fileActions.onDecryptButtonClicked()
+        })
+        add(hostSwitch(
+            "unlock_theme",
+            R.string.prefs_unlock_theme_title
+        ))
+        add(hostSwitch(
+            "unlock_font",
+            R.string.prefs_unlock_font_title,
+        ))
+        add(hostSwitch(
+            "unlock_lyric_kinetic",
+            R.string.prefs_unlock_lyric_kinetic_title
+        ))
     }
 
-    private fun MutableList<Setting>.addManagementSettings() {
-        add(Setting.category(R.string.prefs_category_settings))
-        add(Setting.button(
-            R.string.reboot_host,
-        ) {
-            activity?.let { restartApplication(it) }
-        })
-
-        add(Setting.category(R.string.prefs_category_backup))
+    private fun backupSettings() = buildList {
         add(Setting.button(R.string.prefs_export_title) {
             fileActions.onExportClicked()
         })
@@ -425,10 +423,9 @@ class SettingPack private constructor(host: Activity) {
         })
     }
 
-    private fun MutableList<Setting>.addAboutSettings(onEggUnlocked: () -> Unit) {
+    private fun aboutSettings(onEggUnlocked: () -> Unit) = buildList {
         val egg = MusicEasterEgg.current
         val unlockKey = "unlocked_music_easter_egg"
-        add(Setting.category(R.string.prefs_category_about))
         add(Setting.button(R.string.consent_title) {
             activity?.let(ModuleConsent::showAbout)
         })
@@ -559,7 +556,7 @@ class SettingPack private constructor(host: Activity) {
         }
         val pageTitle = string(title)
         if (NativeSettingsPage.openInHost(
-                host, hookInfo.appStarterActivity.addSecondFragment, pageTitle, settings
+                host, hookInfo.appStarterActivity.addSecondFragment, pageTitle, { settings }
             )
         ) return
         AlertDialog.Builder(host, themeIdForDialog)

@@ -35,7 +35,7 @@ object ModuleSettingsDialog {
                 dialog?.dismiss()
                 dialog = null
             }
-            val settings = SettingPack.forActivity(activity).getSettings { show(activity) }
+            val settings = SettingPack.forActivity(activity).getSettings()
             val d = buildDialog(activity, string(R.string.app_name), settings, android.R.string.cancel)
             d.setOnDismissListener { if (dialog === d) dialog = null }
             d.show()
@@ -56,8 +56,16 @@ object ModuleSettingsDialog {
 
     // ------------------------------------------------------------------ 渲染
 
-    fun showSubpage(context: Context, title: String, settings: List<Setting>) {
-        buildDialog(context, title, settings, R.string.back).show()
+    fun showSubpage(context: Context, title: String, settings: (() -> Unit) -> List<Setting>) {
+        lateinit var page: AlertDialog
+        val rows = settings {
+            if (page.isShowing) {
+                page.dismiss()
+                showSubpage(context, title, settings)
+            }
+        }
+        page = buildDialog(context, title, rows, R.string.back)
+        page.show()
     }
 
     private fun buildDialog(context: Context, title: String, specs: List<Setting>, closeLabel: Int): AlertDialog {
@@ -67,7 +75,11 @@ object ModuleSettingsDialog {
         }
         val closeText = if (closeLabel == R.string.back) string(closeLabel) else context.getText(closeLabel)
         return AlertDialog.Builder(context)
-            .setTitle(title)
+            .apply {
+                if (context is android.app.Activity) {
+                    setCustomTitle(me.kofua.qmhelper.setting.RestartAction.header(context, title, dark))
+                } else setTitle(title)
+            }
             .setView(buildContent(context, dark, specs))
             .setNegativeButton(closeText, null)
             .create()

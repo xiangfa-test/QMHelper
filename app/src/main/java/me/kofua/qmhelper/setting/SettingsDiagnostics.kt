@@ -19,6 +19,7 @@ import me.kofua.qmhelper.utils.StartupDiagnostics
 import me.kofua.qmhelper.utils.edit
 import me.kofua.qmhelper.utils.sPrefs
 import me.kofua.qmhelper.utils.string
+import me.kofua.qmhelper.utils.showMessageDialog
 import me.kofua.qmhelper.utils.themeIdForDialog
 import me.kofua.qmhelper.utils.toUri
 import java.io.File
@@ -27,18 +28,31 @@ internal class SettingsDiagnostics(private val currentActivity: () -> Activity?)
     private val activity get() = currentActivity()
 
     fun settings() = buildList {
-        add(Setting.category(R.string.prefs_category_dev))
+        val status = if (HookReporter.lastResults.isEmpty()) string(R.string.prefs_hook_status_summary)
+            else HookReporter.counts()
+        add(Setting.button(string(R.string.prefs_hook_status_title), status) { showHookStatus() })
+        add(Setting.category(R.string.prefs_section_diagnostics))
         add(Setting.switch(StartupDiagnostics.KEY, R.string.prefs_startup_diagnostics_title,
             R.string.prefs_startup_diagnostics_summary))
         add(Setting.button(R.string.prefs_share_startup_diagnostics_title) { shareStartupDiagnostics() })
         add(Setting.switch(ModuleDiagnostics.KEY, R.string.prefs_module_diagnostics_title,
             R.string.prefs_module_diagnostics_summary) { ModuleDiagnostics.setEnabled(currentContext, it) })
         add(Setting.button(R.string.prefs_share_module_diagnostics_title) { shareModuleDiagnostics() })
+        add(Setting.category(R.string.prefs_section_logging))
         add(Setting.button(string(R.string.prefs_log_level_title), string(R.string.prefs_log_level_summary),
             rightDesc = Log.levelName()) { showLogLevel() })
         add(Setting.switch(Log.KEY_TO_XPOSED, R.string.prefs_log_to_xposed_title,
             R.string.prefs_log_to_xposed_summary, defValue = true) { Log.refresh() })
 
+        add(Setting.switch(
+            string(R.string.prefs_save_log_title),
+            string(R.string.prefs_save_log_summary, FileLog.currentFile.absolutePath),
+            isSwitchOn = { FileLog.isEnabled },
+            onSwitchChanged = FileLog::updateEnabled,
+        ))
+        add(Setting.button(R.string.prefs_share_log_title) { shareLog() })
+
+        add(Setting.category(R.string.prefs_section_network))
         add(recordingSwitch(AdCgiDump.KEY, AdCgiDump.log, R.string.prefs_dump_ad_cgi_title,
             R.string.prefs_dump_ad_cgi_summary, R.string.ad_cgi_recording_started, R.string.ad_cgi_recording_stopped))
         add(shareSession(AdCgiDump.log, "ad_cgi.txt", R.string.prefs_share_ad_cgi_title,
@@ -47,17 +61,6 @@ internal class SettingsDiagnostics(private val currentActivity: () -> Activity?)
             R.string.prefs_dump_web_traffic_summary, R.string.web_traffic_recording_started, R.string.web_traffic_recording_stopped))
         add(shareSession(WebTraffic.log, "web_traffic.txt", R.string.prefs_share_web_traffic_title,
             R.string.web_traffic_not_found, R.string.web_traffic_share_failed))
-
-        val status = if (HookReporter.lastResults.isEmpty()) string(R.string.prefs_hook_status_summary)
-            else HookReporter.counts()
-        add(Setting.button(string(R.string.prefs_hook_status_title), status) { showHookStatus() })
-        add(Setting.switch(
-            string(R.string.prefs_save_log_title),
-            string(R.string.prefs_save_log_summary, FileLog.currentFile.absolutePath),
-            isSwitchOn = { FileLog.isEnabled },
-            onSwitchChanged = FileLog::updateEnabled,
-        ))
-        add(Setting.button(R.string.prefs_share_log_title) { shareLog() })
     }
 
     // The recorder can stop at its size limit while the saved preference stays on.
@@ -168,12 +171,12 @@ internal class SettingsDiagnostics(private val currentActivity: () -> Activity?)
         title: Int,
         failure: Int,
     ) {
-        AlertDialog.Builder(host, themeIdForDialog)
-            .setTitle(string(title))
-            .setMessage(string(R.string.diagnostic_share_privacy))
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(android.R.string.ok) { _, _ -> shareConfirmed(host, source, fileName, mimeType, title, failure) }
-            .show()
+        host.showMessageDialog(
+            title = string(title),
+            message = string(R.string.diagnostic_share_privacy),
+            posText = host.getString(android.R.string.ok),
+            negText = host.getString(android.R.string.cancel),
+        ) { shareConfirmed(host, source, fileName, mimeType, title, failure) }
     }
 
     private fun shareConfirmed(host: Activity, source: File, fileName: String, mimeType: String, title: Int, failure: Int) {
