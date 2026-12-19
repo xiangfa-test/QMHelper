@@ -45,6 +45,11 @@ final class NavigationGesture {
     void cancelScroll() { scrollCandidate = false; }
     void reset() { tracking = scrollCandidate = false; }
 
+    // 滚动收起只影响底栏显示，其他原因隐藏时仍不接管横滑。
+    static boolean allowSwipe(boolean enabled, boolean visible, boolean scrollHidden) {
+        return enabled && (visible || scrollHidden);
+    }
+
     void begin(MotionEvent event, View desktop, ViewGroup row, boolean scroll, boolean swipe) {
         reset();
         recording = ModuleDiagnostics.sessionId();

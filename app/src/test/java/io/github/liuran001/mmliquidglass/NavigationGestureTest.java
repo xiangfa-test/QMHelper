@@ -18,6 +18,14 @@ public class NavigationGestureTest {
         }
     }
 
+    @Test public void scrollHideKeepsEnabledSwipeWithoutEnablingOtherHiddenPages() {
+        assertEquals(true, NavigationGesture.allowSwipe(true, true, false));
+        assertEquals(true, NavigationGesture.allowSwipe(true, false, true));
+        assertEquals(false, NavigationGesture.allowSwipe(true, false, false));
+        assertEquals(false, NavigationGesture.allowSwipe(false, false, true));
+        assertEquals(false, NavigationGesture.allowSwipe(false, true, false));
+    }
+
     @Test public void verticalMovementMustCrossDensityAdjustedThreshold() {
         assertEquals(WAIT, NavigationGesture.classify(0, -96, 2f));
         assertEquals(HIDE, NavigationGesture.classify(0, -97, 2f));

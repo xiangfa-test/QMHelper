@@ -460,8 +460,9 @@ public final class MusicNavigation {
             if (action == MotionEvent.ACTION_DOWN) {
                 fingerDown = true;
                 resetIdle();
-                boolean desktop = (scrollHide || (halfSwipe && navigationVisible)) && isDesktopOnTop();
-                gesture.begin(e, desktop ? desktopPage : null, row, scrollHide, halfSwipe && navigationVisible);
+                boolean swipe = NavigationGesture.allowSwipe(halfSwipe, navigationVisible, scrollHidden);
+                boolean desktop = (scrollHide || swipe) && isDesktopOnTop();
+                gesture.begin(e, desktop ? desktopPage : null, row, scrollHide, swipe);
             } else if (action == MotionEvent.ACTION_POINTER_DOWN) {
                 gesture.multiTouch();
             } else if (action == MotionEvent.ACTION_MOVE) {
