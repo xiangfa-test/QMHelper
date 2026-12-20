@@ -41,11 +41,9 @@ internal class MusicDialog(
     // 7858 的 QQMusicDialogBuilder.h 替换正文，保留宿主标题和操作栏。
     private fun nativeDialog(): Dialog {
         val type = context.classLoader.loadClass("com.tencent.qqmusic.ui.QQMusicDialog\$QQMusicDialogBuilder")
-        val builder = type.getConstructor(Context::class.java).newInstance(context)
-        val buttonTypes = arrayOf(String::class.java, View.OnClickListener::class.java)
-        val build = type.getMethod("d")
-        check(Dialog::class.java.isAssignableFrom(build.returnType))
-        type.getMethod("F", String::class.java).invoke(builder, if (header == null) title.toString() else "")
+        val api = cachedApi?.takeIf { it.type === type } ?: BuilderApi(type).also { cachedApi = it }
+        val builder = api.constructor.newInstance(context)
+        api.title.invoke(builder, if (header == null) title.toString() else "")
         // 自定义正文槽不限制高度，长列表必须自己滚动，给标题和底部按钮留出空间。
         val scroll = ScrollView(context).apply {
             addView(body, MATCH_PARENT, WRAP_CONTENT)
@@ -54,13 +52,31 @@ internal class MusicDialog(
                 View.MeasureSpec.makeMeasureSpec(maxHeight, View.MeasureSpec.AT_MOST))
             layoutParams = android.view.ViewGroup.LayoutParams(MATCH_PARENT, measuredHeight)
         }
-        type.getMethod("h", View::class.java).invoke(builder, scroll)
-        type.getMethod("g", Boolean::class.javaPrimitiveType).invoke(builder, false)
-        negative?.let { type.getMethod("t", *buttonTypes).invoke(builder, it.first, it.second) }
-        positive?.let { type.getMethod("x", *buttonTypes).invoke(builder, it.first, it.second) }
-        val result = build.invoke(builder) as Dialog
+        api.content.invoke(builder, scroll)
+        api.option.invoke(builder, false)
+        negative?.let { api.negative.invoke(builder, it.first, it.second) }
+        positive?.let { api.positive.invoke(builder, it.first, it.second) }
+        val result = api.build.invoke(builder) as Dialog
         check(scroll.parent != null)
         return result
+    }
+
+    // 仅缓存当前宿主类的反射成员，不持有页面、监听器或弹窗实例。
+    private class BuilderApi(val type: Class<*>) {
+        val constructor = type.getConstructor(Context::class.java)
+        val build = type.getMethod("d").also { check(Dialog::class.java.isAssignableFrom(it.returnType)) }
+        val title = type.getMethod("F", String::class.java)
+        val content = type.getMethod("h", View::class.java)
+        val option = type.getMethod("g", Boolean::class.javaPrimitiveType)
+        // 无对应按钮的弹窗不依赖可选签名，查找失败时下次仍可重试。
+        val negative by lazy { button("t") }
+        val positive by lazy { button("x") }
+
+        private fun button(name: String) = type.getMethod(name, String::class.java, View.OnClickListener::class.java)
+    }
+
+    private companion object {
+        @Volatile var cachedApi: BuilderApi? = null
     }
 
     private fun fallback(): Dialog {
