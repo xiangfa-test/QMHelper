@@ -69,23 +69,17 @@ object ModuleSettingsDialog {
     }
 
     private fun buildDialog(context: Context, title: String, specs: List<Setting>, closeLabel: Int): android.app.Dialog {
-        val dark = false
         val closeText = if (closeLabel == R.string.back) string(closeLabel) else context.getText(closeLabel)
         val header = (context as? android.app.Activity)?.let {
-            me.kofua.qmhelper.setting.RestartAction.header(it, title, dark)
+            me.kofua.qmhelper.setting.RestartAction.header(it, title, dark = false)
         }
         return MusicDialog(context, title, header).apply {
-            content(buildContent(context, dark, specs))
+            content(buildContent(context, specs))
             action(closeText, primary = true)
         }.dialog
     }
 
-    private fun buildContent(context: Context, dark: Boolean, specs: List<Setting>): View {
-        val textColor = if (dark) Color.WHITE else Color.BLACK
-        val subColor = if (dark) 0xFFAAAAAA.toInt() else 0xFF666666.toInt()
-        val divider = if (dark) 0xFF333333.toInt() else 0xFFE0E0E0.toInt()
-        val highlight = if (dark) 0xFF1F1F1F.toInt() else 0xFFFFFFFF.toInt()
-
+    private fun buildContent(context: Context, specs: List<Setting>): View {
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, 6.dp, 0, 6.dp)
@@ -107,21 +101,21 @@ object ModuleSettingsDialog {
                         layoutParams = LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT, 1.dp
                         )
-                        setBackgroundColor(divider)
+                        setBackgroundColor(0xFFE0E0E0.toInt())
                         setPadding(0, 0, 0, 0)
                     }
                 )
 
-                Setting.Type.SWITCH -> root.addView(buildSwitchRow(context, spec, textColor, subColor, highlight))
+                Setting.Type.SWITCH -> root.addView(buildSwitchRow(context, spec))
 
-                else -> root.addView(buildButtonRow(context, spec, textColor, subColor, highlight))
+                else -> root.addView(buildButtonRow(context, spec))
             }
         }
 
         specs.forEachIndexed { index, spec ->
             spec.disabledBy?.refreshDependents = {
                 root.removeViewAt(index)
-                root.addView(buildSwitchRow(context, spec, textColor, subColor, highlight), index)
+                root.addView(buildSwitchRow(context, spec), index)
             }
         }
 
@@ -138,26 +132,17 @@ object ModuleSettingsDialog {
         return root
     }
 
-    private fun buildSwitchRow(
-        context: Context,
-        spec: Setting,
-        textColor: Int,
-        subColor: Int,
-        highlight: Int,
-    ): View {
-        val row = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(20.dp, 10.dp, 20.dp, 10.dp)
-            setBackgroundColor(highlight)
-        }
+    // 宿主自定义内容和系统回退均使用浅色面板。
+    private val subColor = 0xFF666666.toInt()
+
+    private fun buildLabels(context: Context, spec: Setting): LinearLayout {
         val texts = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
         texts.addView(TextView(context).apply {
             text = spec.title
-            setTextColor(textColor)
+            setTextColor(Color.BLACK)
             textSize = 16f
         })
         spec.summary?.takeIf { it.isNotEmpty() }?.let {
@@ -167,6 +152,20 @@ object ModuleSettingsDialog {
                 textSize = 12f
             })
         }
+        return texts
+    }
+
+    private fun buildSwitchRow(
+        context: Context,
+        spec: Setting,
+    ): View {
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(20.dp, 10.dp, 20.dp, 10.dp)
+            setBackgroundColor(Color.WHITE)
+        }
+        val texts = buildLabels(context, spec)
         row.addView(texts)
 
         val switch = Switch(context).apply {
@@ -187,34 +186,16 @@ object ModuleSettingsDialog {
     private fun buildButtonRow(
         context: Context,
         spec: Setting,
-        textColor: Int,
-        subColor: Int,
-        highlight: Int,
     ): View {
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(20.dp, 12.dp, 20.dp, 12.dp)
-            setBackgroundColor(highlight)
+            setBackgroundColor(Color.WHITE)
             isEnabled = spec.enabled
             if (!isEnabled) alpha = 0.55f
         }
-        val texts = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        texts.addView(TextView(context).apply {
-            text = spec.title
-            setTextColor(textColor)
-            textSize = 16f
-        })
-        spec.summary?.takeIf { it.isNotEmpty() }?.let {
-            texts.addView(TextView(context).apply {
-                text = it
-                setTextColor(subColor)
-                textSize = 12f
-            })
-        }
+        val texts = buildLabels(context, spec)
         row.addView(texts)
         spec.rightDesc?.takeIf { it.isNotEmpty() }?.let {
             row.addView(TextView(context).apply {
