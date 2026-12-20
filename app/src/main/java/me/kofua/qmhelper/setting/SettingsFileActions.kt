@@ -45,7 +45,7 @@ internal class SettingsFileActions(
     @Suppress("DEPRECATION")
     fun scanLocalCovers() {
         if (pendingCovers != null) return BannerTips.error("请先完成系统授权")
-        val host = activity ?: return
+        val host = activity ?: return ModuleDiagnostics.result("coverPermission", "NO_ACTIVITY", true)
         if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) {
             val declared = runCatching {
                 host.packageManager.getPackageInfo(host.packageName, android.content.pm.PackageManager.GET_PERMISSIONS)
@@ -56,11 +56,13 @@ internal class SettingsFileActions(
                 BannerTips.success("开启后返回自动扫描，也可不开启并按歌曲授权")
                 val pending = CoverReturn(host, null)
                 try {
+                    ModuleDiagnostics.result("coverPermission", "OPEN_SETTINGS")
                     pending.watch()
                     host.startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
                         Uri.fromParts("package", host.packageName, null)))
                     return
                 } catch (e: Exception) {
+                    ModuleDiagnostics.result("coverPermission", "SETTINGS_UNAVAILABLE", true)
                     pending.clear()
                     Log.w("补封面：系统设置不可用，改用媒体授权 ${e.javaClass.simpleName}")
                 }
@@ -89,11 +91,13 @@ internal class SettingsFileActions(
             if (pendingCovers !== this) return
             clear()
             if (files == null) {
+                ModuleDiagnostics.result("coverPermission", if (Environment.isExternalStorageManager()) "GRANTED" else "FALLBACK")
                 Log.i("补封面：从设置返回，所有文件访问=${Environment.isExternalStorageManager()}")
                 scanCovers(null)
                 return
             }
             if (result != null && result != Activity.RESULT_OK) {
+                ModuleDiagnostics.result("coverPermission", "CANCELLED")
                 BannerTips.error("已取消，未重试受限歌曲")
                 return
             }
@@ -104,6 +108,7 @@ internal class SettingsFileActions(
                 }.getOrDefault(false)
             }
             Log.i("补封面：授权返回 result=$result，重试 ${allowed.size}/${files.size} 首")
+            ModuleDiagnostics.result("coverPermission", if (allowed.isEmpty()) "DENIED" else "RETRY", allowed.isEmpty())
             if (allowed.isEmpty()) BannerTips.error("未检测到歌曲写入权限，未修改原曲")
             else scanCovers(allowed)
         }
@@ -143,6 +148,7 @@ internal class SettingsFileActions(
                 else explainStorageLimit(result.denied)
             }
         }
+        ModuleDiagnostics.result("coverRequest", if (started) "QUEUED" else "BUSY")
         BannerTips.success(
             if (started) R.string.prefs_scan_local_covers_started else R.string.prefs_scan_local_covers_running,
         )
@@ -184,7 +190,10 @@ internal class SettingsFileActions(
                 if (requestCode == CODE_IMPORT) {
                     ModuleDiagnostics.event("importResult", "code=$resultCode hasUri=" + (uri != null))
                 }
-                if (uri == null || resultCode != Activity.RESULT_OK) return
+                val target = if (requestCode == CODE_IMPORT) "importPicker" else "exportPicker"
+                if (resultCode != Activity.RESULT_OK) return ModuleDiagnostics.result(target, "CANCELLED")
+                if (uri == null) return ModuleDiagnostics.result(target, "NO_URI", true)
+                ModuleDiagnostics.result(target, "SELECTED")
                 if (requestCode == CODE_IMPORT) previewImport(uri) else exportPreferences(uri)
             }
 
@@ -229,6 +238,7 @@ internal class SettingsFileActions(
                 runCatching { backup.applyTo(sPrefs) }
             }
             result.onSuccess {
+                ModuleDiagnostics.result("import", "APPLIED")
                 ModuleDiagnostics.event("importEnd", "applied=" + backup.count)
                 Log.i("配置导入：已写入 ${backup.count} 个设置项")
                 activity?.showMessageDialog(
@@ -243,6 +253,7 @@ internal class SettingsFileActions(
 
     private fun showImportError(error: Throwable) {
         // A backup can contain private or untrusted text. Keep it out of diagnostics.
+        ModuleDiagnostics.result("import", error.javaClass.simpleName, true)
         ModuleDiagnostics.event("importEnd", "failed=" + error.javaClass.simpleName)
         Log.w("配置导入失败（${error.javaClass.simpleName}）")
         BannerTips.error(R.string.prefs_import_failed)
@@ -250,12 +261,14 @@ internal class SettingsFileActions(
 
     private fun exportPreferences(uri: Uri) {
         mainScope.launch {
+            val operation = ModuleDiagnostics.begin("export")
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     checkNotNull(currentContext.contentResolver.openOutputStream(uri, "wt"))
                         .use { PreferenceBackup.export(sPrefs, it) }
                 }
             }
+            operation?.end(result.exceptionOrNull()?.javaClass?.simpleName ?: "WRITTEN")
             result.onSuccess {
                 BannerTips.success(R.string.prefs_export_success)
             }.onFailure {

@@ -166,6 +166,7 @@ object CoverSweeper {
 
     private fun sweep(reason: String, manual: Boolean = false, downloads: List<File>? = null, grants: Map<File, Uri> = emptyMap()): ScanResult? {
         if (!manual && !sPrefs.getBoolean(KEY_SWITCH, false)) return null
+        val operation = ModuleDiagnostics.begin("cover:$reason")
         try {
             if (!loaded) {
                 loadDone()
@@ -218,8 +219,10 @@ object CoverSweeper {
                 Log.w("补封面（$reason）：权限受限 $denied，写入失败 $writeFailed，可申请 ${requests.size} $details".trim())
             }
             if (manual || added > 0) Log.done("补封面（$reason）：已添加 $added，已有封面 $alreadyCovered，未添加 $skipped，缺图 $noImage，格式不支持 $unsupported，文件变化 $changed，读取失败 $readFailed")
+            operation?.end("added=$added covered=$alreadyCovered skipped=$skipped")
             return result
         } catch (e: Exception) {
+            operation?.end(e.javaClass.simpleName)
             ModuleDiagnostics.result("coverScan:$reason", e.javaClass.simpleName, true)
             Log.w("补封面（$reason）异常：${e.message}")
             return null
