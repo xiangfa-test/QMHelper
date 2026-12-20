@@ -53,9 +53,11 @@ fun Activity.showMessageDialog(
     posClick: ButtonClickListener? = null,
 ): Dialog? {
     if (isDestroyed || isFinishing) return null
-    return hookInfo.appStarterActivity.showMessageDialog.name.ifNotEmpty { showMethod ->
+    // 同意前尚未初始化宿主定位，沿用强制更新弹窗的稳定入口。
+    val method = if (Log.consentEntryOnly) "showMessageDialog" else hookInfo.appStarterActivity.showMessageDialog.name
+    return method.ifNotEmpty { showMethod ->
         showHostMessageDialog(showMethod, title, message, posText, negText, posClick, negClick)
-    } ?: MusicDialog(this, title).apply {
+    } ?: MusicDialog(this, title, useHostSkin = !Log.consentEntryOnly).apply {
         message(message)
         if (negText.isNotBlank()) action(negText, click = negClick)
         action(posText, primary = true, click = posClick)

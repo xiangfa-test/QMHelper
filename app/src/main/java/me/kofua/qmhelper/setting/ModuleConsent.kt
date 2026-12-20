@@ -2,7 +2,7 @@ package me.kofua.qmhelper.setting
 
 import android.app.Activity
 import android.app.ActivityManager
-import me.kofua.qmhelper.ui.MusicDialog
+import me.kofua.qmhelper.utils.showMessageDialog
 import android.os.Process
 import android.widget.Toast
 import me.kofua.qmhelper.BuildConfig
@@ -56,31 +56,28 @@ internal object ModuleConsent {
         if (activity.isFinishing || activity.isDestroyed) return
         val dataDir = activity.applicationInfo.dataDir
         val accepted = isAccepted(dataDir)
-        val cancelText = if (accepted) activity.getText(android.R.string.cancel) else string(R.string.consent_decline)
+        val cancelText = if (accepted) activity.getString(android.R.string.cancel) else string(R.string.consent_decline)
         val confirmText = string(if (accepted) R.string.reboot_host else R.string.consent_agree)
-        MusicDialog(activity, string(R.string.consent_title), wide = !accepted, useHostSkin = false).apply {
-            message(if (accepted) string(R.string.consent_restart_pending) else disclaimerText())
-            action(cancelText)
-            action(confirmText, primary = true) {
-                runCatching {
-                    accept(dataDir)
-                    stopHostChildProcesses(activity)
-                    SettingPack.restartApplication(activity)
-                }.onFailure {
-                    Toast.makeText(activity, string(R.string.consent_save_failed), Toast.LENGTH_SHORT).show()
-                }
+        activity.showMessageDialog(
+            string(R.string.consent_title),
+            if (accepted) string(R.string.consent_restart_pending) else disclaimerText(),
+            confirmText,
+            cancelText,
+        ) {
+            runCatching {
+                accept(dataDir)
+                stopHostChildProcesses(activity)
+                SettingPack.restartApplication(activity)
+            }.onFailure {
+                Toast.makeText(activity, string(R.string.consent_save_failed), Toast.LENGTH_SHORT).show()
             }
-            show()
         }
     }
 
     fun showAbout(activity: Activity) {
-        if (activity.isFinishing || activity.isDestroyed) return
-        MusicDialog(activity, string(R.string.consent_title), wide = true).apply {
-            message(disclaimerText())
-            action(activity.getText(android.R.string.ok), primary = true)
-            show()
-        }
+        activity.showMessageDialog(
+            string(R.string.consent_title), disclaimerText(), activity.getString(android.R.string.ok)
+        )
     }
 
     private fun stopHostChildProcesses(activity: Activity) {
