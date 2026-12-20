@@ -28,6 +28,21 @@ class ReflectionLocatorTest {
         constructor(value: Int)
     }
 
+    private open class Parent {
+        private fun inherited(value: Long) = value
+    }
+
+    private class Child : Parent()
+
+    @Test
+    fun exactLookupStillHandlesInheritedWildcardAndArrayNames() {
+        val inherited = findMethodExactOrNull(Child::class.java, "inherited", "long")
+        assertEquals(42L, inherited?.invoke(Child(), 42L))
+        assertNotNull(findMethodExactOrNull(clazz, "oneString", null))
+        assertNotNull(findMethodExactOrNull(clazz, "oneByteArray", "byte[]"))
+        assertNotNull(findMethodExactOrNull(clazz, "oneByteArray", "[B"))
+    }
+
     private val clazz = Sample::class.java
 
     @Test

@@ -68,10 +68,28 @@ fun findMethodExactOrNull(clazz: Class<*>, name: String?, vararg args: Any?): Me
 }
 
 // Raw lookup: callers with a richer diagnostic anchor report their own miss.
-internal fun Class<*>.lookupExactMethod(name: String, specs: Array<out Any?>): Method? =
-    findMethod { m ->
-        m.name == name && m.matchesSignature(specs)
-    }
+internal fun Class<*>.lookupExactMethod(name: String, specs: Array<out Any?>): Method? {
+    // 已知签名直接查询，避免枚举宿主类的所有方法。继承、通配和规范名仍由原逻辑匹配。
+    val direct = runCatching {
+        val types = Array<Class<*>>(specs.size) { index ->
+            when (val spec = specs[index]) {
+                is Class<*> -> spec
+                "int" -> Integer.TYPE
+                "long" -> java.lang.Long.TYPE
+                "boolean" -> java.lang.Boolean.TYPE
+                "float" -> java.lang.Float.TYPE
+                "double" -> java.lang.Double.TYPE
+                "byte" -> java.lang.Byte.TYPE
+                "short" -> java.lang.Short.TYPE
+                "char" -> Character.TYPE
+                is String -> Class.forName(spec, false, classLoader)
+                else -> return@runCatching null
+            }
+        }
+        getDeclaredMethod(name, *types).apply { isAccessible = true }
+    }.getOrNull()
+    return direct ?: findMethod { it.name == name && it.matchesSignature(specs) }
+}
 
 @PublishedApi
 internal fun findConstructorOrNull(clazz: Class<*>, vararg args: Any?): Constructor<*>? {
