@@ -1,5 +1,6 @@
 package me.kofua.qmhelper.hook
 
+import me.kofua.qmhelper.utils.ModuleDiagnostics
 import android.os.Bundle
 import android.text.Editable
 import android.text.SpannableString
@@ -24,11 +25,14 @@ object SearchPageHook : BaseHook("SearchPageHook") {
         val previousVisibility = WeakHashMap<View, Int>()
         fun hideIfEnabled(view: View, option: String): Boolean {
             if (!enabled(option)) {
-                previousVisibility.remove(view)?.let { view.visibility = it }
+                val previous = previousVisibility.remove(view)
+                if (previous != null) view.visibility = previous
+                if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.result("search:$option", if (previous == null) "DISABLED" else "RESTORED")
                 return false
             }
             previousVisibility.putIfAbsent(view, view.visibility)
             view.visibility = View.GONE
+            if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.result("search:$option", "HIDDEN")
             return true
         }
 

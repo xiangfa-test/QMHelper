@@ -1,5 +1,6 @@
 package me.kofua.qmhelper.hook
 
+import me.kofua.qmhelper.utils.ModuleDiagnostics
 import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.host.HostApi
@@ -36,6 +37,7 @@ object HomeFeedRefreshHook : BaseHook("HomeFeedRefreshHook") {
         val logged = ConcurrentHashMap.newKeySet<String>()
         fun enabled() = prefs.getBoolean(PREF_DISABLE_AUTO_REFRESH, false)
         fun report(reason: String) {
+            ModuleDiagnostics.result("homeRefresh", reason)
             if (logged.add(reason)) Log.done("首页自动刷新：$reason")
         }
 

@@ -1,5 +1,6 @@
 package me.kofua.qmhelper.hook
 
+import me.kofua.qmhelper.utils.ModuleDiagnostics
 import android.app.Activity
 import me.kofua.qmhelper.ui.MusicDialog
 import android.content.Context
@@ -88,14 +89,16 @@ object CopyHook : BaseHook("CopyHook") {
         val method = host.methodOf(plugin.clazz.from(classLoader), plugin.handleJsRequest)
         return host.hookBefore(method) { param ->
             if (param.args.getOrNull(2) != "setClipboard") return@hookBefore
-            val args = param.args.getOrNull(3) as? Array<*> ?: return@hookBefore
+            val args = param.args.getOrNull(3) as? Array<*> ?: return@hookBefore ModuleDiagnostics.result("copyComment", "BAD_ARGUMENTS", true)
             val text = (args.firstOrNull() as? String)
                 ?.runCatchingOrNull { toJSONObject() }
                 ?.optString("text")?.replace("\\n", "\n")
-                ?.takeIf { it.isNotBlank() } ?: return@hookBefore
-            val runtime = RobustReflection.get(param.thisObject, plugin.runtime.name) ?: return@hookBefore
-            val activity = RobustReflection.call(runtime, plugin.activity.name) as? Activity ?: return@hookBefore
-            if (showCopyDialog(activity, text)) param.result = null
+                ?.takeIf { it.isNotBlank() } ?: return@hookBefore ModuleDiagnostics.result("copyComment", "EMPTY_TEXT", true)
+            val runtime = RobustReflection.get(param.thisObject, plugin.runtime.name) ?: return@hookBefore ModuleDiagnostics.result("copyComment", "NO_RUNTIME", true)
+            val activity = RobustReflection.call(runtime, plugin.activity.name) as? Activity ?: return@hookBefore ModuleDiagnostics.result("copyComment", "NO_ACTIVITY", true)
+            val shown = showCopyDialog(activity, text)
+            if (shown) param.result = null
+            ModuleDiagnostics.result("copyComment", if (shown) "SHOWN" else "NOT_SHOWN", !shown)
         }
     }
 
