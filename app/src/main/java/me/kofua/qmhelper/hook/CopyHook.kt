@@ -1,7 +1,7 @@
 package me.kofua.qmhelper.hook
 
 import android.app.Activity
-import android.app.AlertDialog
+import me.kofua.qmhelper.ui.MusicDialog
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -27,7 +27,6 @@ import me.kofua.qmhelper.utils.from as loadHostClass
 import me.kofua.qmhelper.utils.runCatchingOrNull
 import me.kofua.qmhelper.utils.sPrefs
 import me.kofua.qmhelper.utils.string
-import me.kofua.qmhelper.utils.themeIdForDialog
 import me.kofua.qmhelper.utils.toJSONObject
 import java.lang.reflect.Field
 import java.lang.reflect.Method
@@ -203,29 +202,28 @@ object CopyHook : BaseHook("CopyHook") {
             return false
         }
 
-        val dialog = try {
-            AlertDialog.Builder(context, themeIdForDialog)
-                .setTitle(string(R.string.copy_enhance))
-                .setMessage(text)
-                .setPositiveButton(string(R.string.share)) { _, _ ->
+        try {
+            MusicDialog(context, string(R.string.copy_enhance), wide = true).apply {
+                message(text, selectable = true)
+                action(context.getText(android.R.string.cancel))
+                action(string(R.string.copy_all)) {
+                    text.copyToClipboard()
+                    BannerTips.success(R.string.copy_success)
+                }
+                action(string(R.string.share), primary = true) {
                     val send = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
                         putExtra(Intent.EXTRA_TEXT, text)
                     }
                     context.startActivity(Intent.createChooser(send, string(R.string.share_copy_content)))
                 }
-                .setNeutralButton(string(R.string.copy_all)) { _, _ ->
-                    text.copyToClipboard()
-                    BannerTips.success(R.string.copy_success)
-                }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
+                show()
+            }
         } catch (_: WindowManager.BadTokenException) {
             Log.w("自由复制：页面窗口不可用")
             return false
         }
 
-        dialog.findViewById<TextView>(android.R.id.message)?.setTextIsSelectable(true)
         return true
     }
 }

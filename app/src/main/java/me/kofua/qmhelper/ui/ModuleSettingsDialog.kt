@@ -1,6 +1,6 @@
 package me.kofua.qmhelper.ui
 
-import android.app.AlertDialog
+import java.lang.ref.WeakReference
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
@@ -8,7 +8,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import me.kofua.qmhelper.R
@@ -23,7 +22,10 @@ import me.kofua.qmhelper.utils.string
 object ModuleSettingsDialog {
 
     @Volatile
-    private var dialog: AlertDialog? = null
+    private var active = WeakReference<MusicDialog>(null)
+    private var dialog: MusicDialog?
+        get() = active.get()
+        set(value) { active = WeakReference(value) }
 
     val isShowing: Boolean
         get() = dialog?.isShowing == true
@@ -57,7 +59,7 @@ object ModuleSettingsDialog {
     // ------------------------------------------------------------------ 渲染
 
     fun showSubpage(context: Context, title: String, settings: (() -> Unit) -> List<Setting>) {
-        lateinit var page: AlertDialog
+        lateinit var page: MusicDialog
         val rows = settings {
             if (page.isShowing) {
                 page.dismiss()
@@ -68,21 +70,19 @@ object ModuleSettingsDialog {
         page.show()
     }
 
-    private fun buildDialog(context: Context, title: String, specs: List<Setting>, closeLabel: Int): AlertDialog {
+    private fun buildDialog(context: Context, title: String, specs: List<Setting>, closeLabel: Int): MusicDialog {
         val dark = runCatching { isBlackSkinInUse }.getOrElse {
             context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
                 Configuration.UI_MODE_NIGHT_YES
         }
         val closeText = if (closeLabel == R.string.back) string(closeLabel) else context.getText(closeLabel)
-        return AlertDialog.Builder(context)
-            .apply {
-                if (context is android.app.Activity) {
-                    setCustomTitle(me.kofua.qmhelper.setting.RestartAction.header(context, title, dark))
-                } else setTitle(title)
-            }
-            .setView(buildContent(context, dark, specs))
-            .setNegativeButton(closeText, null)
-            .create()
+        val header = (context as? android.app.Activity)?.let {
+            me.kofua.qmhelper.setting.RestartAction.header(it, title, dark)
+        }
+        return MusicDialog(context, title, header, wide = true).apply {
+            content(buildContent(context, dark, specs))
+            action(closeText, primary = true)
+        }
     }
 
     private fun buildContent(context: Context, dark: Boolean, specs: List<Setting>): View {
@@ -140,13 +140,7 @@ object ModuleSettingsDialog {
             )
         }
 
-        return ScrollView(context).apply {
-            addView(root)
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                (context.resources.displayMetrics.heightPixels * 0.7f).toInt()
-            )
-        }
+        return root
     }
 
     private fun buildSwitchRow(

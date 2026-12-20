@@ -1,7 +1,7 @@
 package me.kofua.qmhelper.setting
 
 import android.app.Activity
-import android.app.AlertDialog
+import me.kofua.qmhelper.ui.MusicDialog
 import android.app.Dialog
 import me.kofua.qmhelper.utils.showHostMessageDialog
 import android.content.Intent
@@ -84,11 +84,11 @@ internal object HotfixGate {
             "showMessageDialog", title, message, update, skip, { open() }, null,
         )
         runCatching {
-            val dialog = native ?: AlertDialog.Builder(activity)
-                .setTitle(title).setMessage(message)
-                .setNegativeButton(skip, null)
-                .setPositiveButton(update) { _, _ -> open() }
-                .create()
+            val dialog = native ?: MusicDialog(activity, title, useHostSkin = false).apply {
+                message(message)
+                action(skip)
+                action(update, primary = true) { open() }
+            }
             dialog.setCancelable(false)
             dialog.setCanceledOnTouchOutside(false)
             if (!dialog.isShowing) dialog.show()

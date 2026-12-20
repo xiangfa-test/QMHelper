@@ -1,7 +1,7 @@
 package me.kofua.qmhelper.utils
 
 import android.app.Activity
-import android.app.AlertDialog
+import me.kofua.qmhelper.ui.MusicDialog
 import android.app.Dialog
 import android.view.View
 import androidx.annotation.StringRes
@@ -55,27 +55,12 @@ fun Activity.showMessageDialog(
     if (isDestroyed || isFinishing) return null
     return hookInfo.appStarterActivity.showMessageDialog.name.ifNotEmpty { showMethod ->
         showHostMessageDialog(showMethod, title, message, posText, negText, posClick, negClick)
-    } ?: AlertDialog.Builder(this, themeIdForDialog)
-        .setTitle(title)
-        .setMessage(message)
-        .setNegativeButton(negText, null)
-        .setPositiveButton(posText, null)
-        .create().apply {
-            setOnShowListener {
-                getButton(AlertDialog.BUTTON_NEGATIVE)?.let { button ->
-                    button.setOnClickListener {
-                        dismiss()
-                        negClick?.invoke(it)
-                    }
-                }
-                getButton(AlertDialog.BUTTON_POSITIVE)?.let { button ->
-                    button.setOnClickListener {
-                        dismiss()
-                        posClick?.invoke(it)
-                    }
-                }
-            }
-        }.apply { show() }
+    } ?: MusicDialog(this, title).apply {
+        message(message)
+        if (negText.isNotBlank()) action(negText, click = negClick)
+        action(posText, primary = true, click = posClick)
+        show()
+    }
 }
 
 suspend fun Activity.showMessageDialogX(

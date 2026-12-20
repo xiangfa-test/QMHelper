@@ -2,8 +2,7 @@ package me.kofua.qmhelper.setting
 
 import android.app.Activity
 import android.app.ActivityManager
-import android.app.AlertDialog
-import android.content.res.Configuration
+import me.kofua.qmhelper.ui.MusicDialog
 import android.os.Process
 import android.widget.Toast
 import me.kofua.qmhelper.BuildConfig
@@ -59,10 +58,10 @@ internal object ModuleConsent {
         val accepted = isAccepted(dataDir)
         val cancelText = if (accepted) activity.getText(android.R.string.cancel) else string(R.string.consent_decline)
         val confirmText = string(if (accepted) R.string.reboot_host else R.string.consent_agree)
-        dialog(activity)
-            .setMessage(if (accepted) string(R.string.consent_restart_pending) else disclaimerText())
-            .setNegativeButton(cancelText, null)
-            .setPositiveButton(confirmText) { _, _ ->
+        MusicDialog(activity, string(R.string.consent_title), wide = !accepted, useHostSkin = false).apply {
+            message(if (accepted) string(R.string.consent_restart_pending) else disclaimerText())
+            action(cancelText)
+            action(confirmText, primary = true) {
                 runCatching {
                     accept(dataDir)
                     stopHostChildProcesses(activity)
@@ -70,13 +69,17 @@ internal object ModuleConsent {
                 }.onFailure {
                     Toast.makeText(activity, string(R.string.consent_save_failed), Toast.LENGTH_SHORT).show()
                 }
-            }.show()
+            }
+            show()
+        }
     }
 
     fun showAbout(activity: Activity) {
-        if (!activity.isFinishing && !activity.isDestroyed) {
-            dialog(activity).setMessage(disclaimerText())
-                .setPositiveButton(android.R.string.ok, null).show()
+        if (activity.isFinishing || activity.isDestroyed) return
+        MusicDialog(activity, string(R.string.consent_title), wide = true).apply {
+            message(disclaimerText())
+            action(activity.getText(android.R.string.ok), primary = true)
+            show()
         }
     }
 
@@ -97,12 +100,4 @@ internal object ModuleConsent {
                     if (text.startsWith("- ")) "• ${text.substring(2)}" else text
                 }
             }
-
-    private fun dialog(activity: Activity): AlertDialog.Builder {
-        val dark = (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-            Configuration.UI_MODE_NIGHT_YES
-        val theme = if (dark) android.R.style.Theme_Material_Dialog_Alert
-        else android.R.style.Theme_Material_Light_Dialog_Alert
-        return AlertDialog.Builder(activity, theme).setTitle(string(R.string.consent_title))
-    }
 }

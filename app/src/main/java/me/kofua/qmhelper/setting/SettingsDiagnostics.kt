@@ -1,7 +1,7 @@
 package me.kofua.qmhelper.setting
 
 import android.app.Activity
-import android.app.AlertDialog
+import me.kofua.qmhelper.ui.MusicDialog
 import android.content.Intent
 import kotlinx.coroutines.launch
 import me.kofua.qmhelper.utils.DiagnosticSessionLog
@@ -20,7 +20,6 @@ import me.kofua.qmhelper.utils.edit
 import me.kofua.qmhelper.utils.sPrefs
 import me.kofua.qmhelper.utils.string
 import me.kofua.qmhelper.utils.showMessageDialog
-import me.kofua.qmhelper.utils.themeIdForDialog
 import me.kofua.qmhelper.utils.toUri
 import java.io.File
 
@@ -83,26 +82,27 @@ internal class SettingsDiagnostics(private val currentActivity: () -> Activity?)
     }
 
     private fun showHookStatus() {
-        AlertDialog.Builder(activity, themeIdForDialog)
-            .setTitle(string(R.string.prefs_hook_status_title))
-            .setMessage(HookReporter.summary())
-            .setPositiveButton(android.R.string.ok) { _, _ -> }
-            .show()
+        val host = activity ?: return
+        MusicDialog(host, string(R.string.prefs_hook_status_title), wide = true).apply {
+            message(HookReporter.summary())
+            action(host.getText(android.R.string.ok), primary = true)
+            show()
+        }
     }
 
     private fun showLogLevel() {
         val levels = arrayOf(Log.LEVEL_WARN, Log.LEVEL_NORMAL, Log.LEVEL_FULL)
-        val labels = levels.map { Log.levelName(it) }.toTypedArray()
+        val labels = levels.map { Log.levelName(it) }
         val current = levels.indexOf(sPrefs.getInt("log_level", Log.LEVEL_NORMAL)).coerceAtLeast(0)
-        AlertDialog.Builder(activity, themeIdForDialog)
-            .setTitle(string(R.string.prefs_log_level_title))
-            .setSingleChoiceItems(labels, current) { dialog, which ->
+        val host = activity ?: return
+        MusicDialog(host, string(R.string.prefs_log_level_title)).apply {
+            choices(labels, current) { which ->
                 sPrefs.edit { putInt("log_level", levels[which]) }
                 Log.refresh()
-                dialog.dismiss()
             }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+            action(host.getText(android.R.string.cancel))
+            show()
+        }
     }
 
     private fun shareStartupDiagnostics() {
@@ -147,20 +147,21 @@ internal class SettingsDiagnostics(private val currentActivity: () -> Activity?)
             return
         }
 
-        AlertDialog.Builder(host, themeIdForDialog)
-            .setTitle(string(R.string.prefs_share_log_title))
-            .setItems(arrayOf(current.name, string(R.string.old_log_item, previous.name))) { _, which ->
+        MusicDialog(host, string(R.string.prefs_share_log_title)).apply {
+            choices(listOf(current.name, string(R.string.old_log_item, previous.name))) { which ->
                 val selected = if (which == 0) current else previous
                 if (!selected.isFile) {
                     BannerTips.failed(R.string.log_file_not_exist)
-                    return@setItems
+                    return@choices
                 }
                 shareDiagnosticFile(
                     host, selected, current.name, "text/plain",
                     R.string.prefs_share_log_title, R.string.log_share_failed,
                 )
             }
-            .show()
+            action(host.getText(android.R.string.cancel))
+            show()
+        }
     }
 
     private fun shareDiagnosticFile(

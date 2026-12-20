@@ -1,7 +1,7 @@
 package me.kofua.qmhelper.setting
 
 import android.app.Activity
-import android.app.AlertDialog
+import me.kofua.qmhelper.ui.MusicDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import me.kofua.qmhelper.BuildConfig
@@ -559,13 +559,11 @@ class SettingPack private constructor(host: Activity) {
                 host, hookInfo.appStarterActivity.addSecondFragment, pageTitle, { settings }
             )
         ) return
-        AlertDialog.Builder(host, themeIdForDialog)
-            .setTitle(pageTitle)
-            .setItems(links.map { string(it.first) }.toTypedArray()) { _, index ->
-                openLink(links[index].second)
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        MusicDialog(host, pageTitle).apply {
+            choices(links.map { string(it.first) }) { index -> openLink(links[index].second) }
+            action(host.getText(android.R.string.cancel))
+            show()
+        }
     }
 
 
