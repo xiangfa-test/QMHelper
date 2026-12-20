@@ -9,6 +9,7 @@ import me.kofua.qmhelper.BuildConfig
 import me.kofua.qmhelper.R
 import me.kofua.qmhelper.utils.BannerTips
 import me.kofua.qmhelper.utils.Log
+import me.kofua.qmhelper.utils.ModuleDiagnostics
 import me.kofua.qmhelper.utils.edit
 import me.kofua.qmhelper.utils.iterator
 import me.kofua.qmhelper.utils.mainScope
@@ -30,7 +31,8 @@ internal object ReleaseUpdateChecker {
     fun check(dialog: Boolean, force: Boolean, activity: () -> Activity?) = mainScope.launch(Dispatchers.IO) {
         val lastCheckTime = sCaches.getLong(LAST_CHECK_KEY, 0L)
         if (!force && System.currentTimeMillis() - lastCheckTime < CHECK_INTERVAL_MS)
-            return@launch
+            return@launch ModuleDiagnostics.result("update", "THROTTLED")
+        val operation = ModuleDiagnostics.begin("update")
         val jsonArray = runCatching {
             val source = URL(string(R.string.releases_url))
             val response = readGitHubRelease(source) { connection ->
@@ -41,6 +43,7 @@ internal object ReleaseUpdateChecker {
             }
             JSONArray(response)
         }.recoverCatching {
+            ModuleDiagnostics.result("update", "API_FALLBACK", true)
             Log.w("GitHub Releases API 请求失败：${it.message}")
             val latest = URL(string(R.string.latest_release_url))
             readGitHubRelease(latest) { connection ->
@@ -59,6 +62,7 @@ internal object ReleaseUpdateChecker {
                 JSONArray().put(org.json.JSONObject().put("tag_name", tag))
             }
         }.getOrElse {
+            operation?.end(it.javaClass.simpleName)
             Log.w(it.message ?: "检查更新失败")
             if (dialog) BannerTips.error(R.string.check_update_failed)
             return@launch
@@ -80,6 +84,11 @@ internal object ReleaseUpdateChecker {
                 break
             }
         }
+        operation?.end(when {
+            latestVer.isEmpty() -> "NO_NEW_RELEASE"
+            latestVer.endsWith("-hotfix") -> "HOTFIX"
+            else -> "AVAILABLE"
+        })
         if (latestVer.isNotEmpty()) {
             sCaches.edit { putString(LATEST_VERSION_KEY, latestVer) }
             if (latestVer.endsWith("-hotfix")) {

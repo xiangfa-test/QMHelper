@@ -62,7 +62,10 @@ internal object DailySignIn {
         action: (() -> Boolean) -> Boolean,
     ) {
         fun allowed() = enabled(key) && currentAccount() == account && LocalDate.now(zone) == date
-        if (!allowed()) return
+        if (!allowed()) {
+            if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.result("sign:$cacheSuffix", "NOT_ELIGIBLE")
+            return
+        }
         val cache = sCaches
         val record = "${account}_${cacheSuffix}_record"
         val retry = "${account}_${cacheSuffix}_retry_at"
@@ -79,6 +82,7 @@ internal object DailySignIn {
             return
         }
         cache.edit(commit = true) { putLong(retry, now + retryDelay) }
+        val operation = if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.begin("sign:$cacheSuffix") else null
         Log.i("$label：开始检查今日签到")
         runCatching {
             if (action(::allowed) && allowed()) {
@@ -86,8 +90,12 @@ internal object DailySignIn {
                     putString(record, day)
                     remove(retry)
                 }
-            }
-        }.onFailure { Log.w("$label：签到检查失败（${it.javaClass.simpleName}）") }
+                operation?.end("CONFIRMED")
+            } else operation?.end("UNCONFIRMED")
+        }.onFailure {
+            operation?.end(it.javaClass.simpleName)
+            Log.w("$label：签到检查失败（${it.javaClass.simpleName}）")
+        }
     }
 
     fun request(label: String, service: String, method: String, params: Map<String, Any>): JSONObject? {
