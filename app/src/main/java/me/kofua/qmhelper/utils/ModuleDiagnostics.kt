@@ -185,6 +185,7 @@ object ModuleDiagnostics {
     private class Session(val file: File, val header: String) {
         val started = SystemClock.elapsedRealtime()
         private val lines = ArrayDeque<String>(MAX_EVENTS)
+        private val overlays = ArrayDeque<String>(8)
         private val previous = mutableMapOf<String, String>()
         private val pinned = LinkedHashMap<String, String>()
         private val navigation = LinkedHashMap<String, String>()
@@ -201,6 +202,11 @@ object ModuleDiagnostics {
         fun append(stage: String, detail: String, deduplicate: Boolean): Boolean {
             if (deduplicate && previous.put(stage, detail) == detail) return false
             val line = "+${SystemClock.elapsedRealtime() - started} ms · $stage · $detail"
+            if (stage == "playerOverlay") {
+                if (overlays.size == 8) overlays.removeFirst()
+                overlays.addLast(line)
+                return true
+            }
             if (stage in NAVIGATION_STAGES || stage.startsWith("tabs[") || stage.startsWith("playerTip:") || stage == "moreClearance") navigation[stage] = line
             if (stage.startsWith("nativeTabs") || stage in INITIAL_STAGES || stage == "hookInstall") {
                 val key = when (stage) {
@@ -231,6 +237,10 @@ object ModuleDiagnostics {
             if (navigation.isNotEmpty()) {
                 appendLine("Latest bottom navigation")
                 navigation.values.forEach { appendLine(it) }
+            }
+            if (overlays.isNotEmpty()) {
+                appendLine("Recent player overlays")
+                overlays.forEach { appendLine(it) }
             }
             appendLine("Recent events")
             lines.forEach { appendLine(it) }

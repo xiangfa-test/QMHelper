@@ -220,6 +220,7 @@ class XposedInit : XposedModule() {
                 HookEnv.recordActivity(activity)
                 StartupDiagnostics.activityResumed(activity)
                 if (HookEnv.appContext != null && !HookEnv.processName.contains(":")) {
+                    PlayerOverlayTrace.onResume(activity)
                     MusicEasterEgg.remindOnResume(activity)
                     CoverSweeper.onHostResumed()
                     DailySignIn.schedule()
