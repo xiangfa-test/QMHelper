@@ -16,7 +16,6 @@ import me.kofua.qmhelper.host.NativeSettingsDiscovery
 import me.kofua.qmhelper.host.OnDemandHookDiscovery
 import me.kofua.qmhelper.host.apkDexFingerprint
 import me.kofua.qmhelper.utils.*
-import org.json.JSONObject
 import java.io.File
 import java.lang.reflect.Constructor
 import java.lang.reflect.Member
@@ -71,7 +70,7 @@ class QMPackage private constructor() {
         if (Log.level >= Log.LEVEL_FULL) {
             mainScope.launch(Dispatchers.IO) {
                 if (Log.level >= Log.LEVEL_FULL) {
-                    info.toJson()?.let { Log.d("Loaded hook info:\n${JSONObject(it).toString(2)}") }
+                    info.toJson()?.let { Log.d("Loaded hook info:\n$it") }
                 }
             }
         }

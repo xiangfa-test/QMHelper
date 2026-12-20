@@ -164,7 +164,7 @@ class XposedInit : XposedModule() {
                 }
                 Log.step("QQMusic version: $packageName@$hostVersionName($hostVersionCode) (${if (is64) "64" else "32"}bit)")
                 Log.step("SDK: ${Build.VERSION.RELEASE}(${Build.VERSION.SDK_INT}); Phone: ${Build.BRAND} ${Build.MODEL}")
-                Log.step("Config: ${sPrefs.all}")
+                Log.step("Config: ${sPrefs.all.mapValues { (_, v) -> if (v is Boolean) v else v?.javaClass?.simpleName }}")
             }
 
             val hookStart = SystemClock.elapsedRealtime()
@@ -270,24 +270,23 @@ class XposedInit : XposedModule() {
         }
         HookReporter.remember(results)
 
-        val failed = results.filter { !it.ok }
+        val failed = results.firstOrNull { !it.ok }
         Log.done(
             "钩子汇总：${HookReporter.counts(results)}" +
                 "（host=${HostProfile.describe()}，历史验证=${HostProfile.verifiedVersionCodes.joinToString("/")}）"
         )
         for (r in results) {
-            val line = r.toLogLine(HostProfile.hostVersionCode, HostProfile.targetVersionCode)
+            fun line() = r.toLogLine(HostProfile.hostVersionCode, HostProfile.targetVersionCode)
             if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.event(
                 "hookPlan", "feature=${r.feature} status=${r.status} installed=${r.installed} host=${HostProfile.hostVersionCode} locator=${r.locator}",
             )
             when {
-                r.status == HookStatus.SUCCESS -> Log.step(line)
-                r.status == HookStatus.SKIPPED -> Log.step(line)
-                else -> Log.w(line)
+                r.status == HookStatus.SUCCESS || r.status == HookStatus.SKIPPED -> Log.stepWhenEnabled { line() }
+                else -> Log.w(line())
             }
         }
-        if (failed.isNotEmpty()) {
-            BannerTips.error(string(R.string.hook_error, failed.first().toLogLine(HostProfile.hostVersionCode, HostProfile.targetVersionCode)))
+        if (failed != null) {
+            BannerTips.error(string(R.string.hook_error, failed.toLogLine(HostProfile.hostVersionCode, HostProfile.targetVersionCode)))
         }
     }
 

@@ -117,6 +117,10 @@ object Log {
     @JvmStatic
     fun step(obj: Any?) = doLog(ALog.DEBUG, obj)
 
+    internal inline fun stepWhenEnabled(message: () -> String) {
+        if (!ready || allowed(ALog.DEBUG) || ModuleDiagnostics.isRecording()) step(message())
+    }
+
     @JvmStatic
     fun w(obj: Any?) = doLog(ALog.WARN, obj)
 
