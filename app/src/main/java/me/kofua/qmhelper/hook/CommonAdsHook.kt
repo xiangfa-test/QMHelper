@@ -33,6 +33,21 @@ object CommonAdsHook : BaseHook("CommonAdsHook") {
     override fun install(host: HostApi) {
         val prefs = sPrefs
 
+        var installed = section("广告响应与请求") { hookResponses(host, prefs) }
+        if (section("歌手横幅") { hookSingerBanner(host, prefs) }) installed++
+        if (section("歌单轮播") { hookPlaylistPromos(host, prefs) }) installed++
+        installed += section("独立推广与弹窗") { hookSeparatePromotions(host, prefs) }
+        installed += section("我的资料推广") {
+            listOf(FeatureMethod.MINE_PROMO_PRIMARY, FeatureMethod.MINE_PROMO_SECONDARY).count { target ->
+                host.hookBefore(host.featureMethod(target)) { param ->
+                    if (prefs.getBoolean(PREF_HIDE_MINE_PROFILE_PROMOTION, true)) param.result = null
+                }
+            }
+        }
+        if (installed > 0) Log.done("推广：已接管 $installed 处")
+    }
+
+    private fun hookResponses(host: HostApi, prefs: SharedPreferences): Int {
         var installed = 0
         hookInfo.adResponseData.item.forEach { item ->
             val owner = item.clazz.from(classLoader)
@@ -54,17 +69,7 @@ object CommonAdsHook : BaseHook("CommonAdsHook") {
                 if (call.args[0] == "isAllowShowSplashInteractiveAd") call.args[1] = 0
             }) installed++
 
-        if (hookSingerBanner(host, prefs)) installed++
-        if (hookPlaylistPromos(host, prefs)) installed++
-
-        installed += hookSeparatePromotions(host, prefs)
-
-        installed += listOf(FeatureMethod.MINE_PROMO_PRIMARY, FeatureMethod.MINE_PROMO_SECONDARY).count { target ->
-            host.hookBefore(host.featureMethod(target)) { param ->
-                if (prefs.getBoolean(PREF_HIDE_MINE_PROFILE_PROMOTION, true)) param.result = null
-            }
-        }
-        if (installed > 0) Log.done("推广：已接管 $installed 处")
+        return installed
     }
 
     private fun hookSingerBanner(host: HostApi, prefs: SharedPreferences): Boolean {
@@ -159,11 +164,7 @@ object CommonAdsHook : BaseHook("CommonAdsHook") {
                     }
                 }) installed++
         }
-        installed += hookGreenVipTrialAd(host)
-        if (hookUniversalTrialOffer(host)) installed++
-        if (hookNativeTrialOffer(host)) installed++
-        if (hookGreenTrialRewardPopup(host)) installed++
-        installed += hookGreenHybridPopup(host)
+        installed += section("绿钻体验卡") { hookTrialOffers(host) }
         val reportedHomeAd = AtomicBoolean(false)
         if (host.hookBefore(host.featureMethod(FeatureMethod.HOME_AD_LOADED)) { param ->
                 val ads = param.args.firstOrNull() as? List<*> ?: return@hookBefore
@@ -188,11 +189,20 @@ object CommonAdsHook : BaseHook("CommonAdsHook") {
         return installed
     }
 
+    private fun hookTrialOffers(host: HostApi): Int {
+        var installed = hookGreenVipTrialAd(host)
+        if (hookUniversalTrialOffer(host)) installed++
+        if (hookNativeTrialOffer(host)) installed++
+        if (hookGreenTrialRewardPopup(host)) installed++
+        return installed + hookGreenHybridPopup(host)
+    }
+
     private fun hookUniversalTrialOffer(host: HostApi): Boolean {
         val parse = host.featureMethod(FeatureMethod.UNIVERSAL_TRIAL_RESPONSE) ?: return false
         val model = parse.parameterTypes.firstOrNull() ?: return false
         // Resolve wire names from the host annotations, not obfuscated field names.
-        fun field(wire: String, type: Class<*>) = model.declaredFields.singleOrNull { f ->
+        val fields = model.declaredFields
+        fun field(wire: String, type: Class<*>) = fields.singleOrNull { f ->
             f.type == type && f.declaredAnnotations.any { annotation ->
                 val a = annotation.annotationClass.java
                 a.name == "com.google.gson.annotations.SerializedName" &&
