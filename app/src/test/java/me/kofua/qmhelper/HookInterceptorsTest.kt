@@ -12,6 +12,15 @@ import java.lang.reflect.Executable
 
 class HookInterceptorsTest {
     @Test
+    fun callbacksWithoutArgumentAccessAvoidCopies() {
+        val chain = TestChain { it.single() }
+        assertEquals("original", beforeInterceptor {}.intercept(chain))
+        assertEquals("original", afterInterceptor {}.intercept(chain))
+        assertEquals(0, chain.argumentReads)
+        assertEquals(2, chain.proceedCalls)
+    }
+
+    @Test
     fun beforeHookForwardsEditedArguments() {
         val chain = TestChain { it.single() }
         val interceptor = beforeInterceptor { it.args[0] = "edited" }
@@ -71,7 +80,8 @@ class HookInterceptorsTest {
 
         override fun getExecutable(): Executable = Any::class.java.getDeclaredConstructor()
         override fun getThisObject(): Any? = null
-        override fun getArgs(): List<Any?> = initialArgs
+        var argumentReads = 0
+        override fun getArgs(): List<Any?> = initialArgs.also { argumentReads++ }
         override fun getArg(index: Int): Any? = initialArgs[index]
 
         override fun proceed(): Any? = proceed(initialArgs.toTypedArray())

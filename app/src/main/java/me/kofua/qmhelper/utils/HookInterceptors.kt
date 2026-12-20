@@ -10,10 +10,17 @@ typealias HookCallback = (HookCall) -> Unit
 typealias ResultReplacement = (HookCall) -> Any?
 
 /** 业务回调读写本次调用，只有拦截器负责推进 libxposed 调用链。 */
-class HookCall internal constructor(chain: XposedInterface.Chain, originalResult: Any? = null) {
+class HookCall internal constructor(private val chain: XposedInterface.Chain, originalResult: Any? = null) {
     val executable: Executable = chain.executable
     val thisObject: Any? = chain.thisObject
-    val args: Array<Any?> = chain.args.toTypedArray()
+    private var argumentCopy: Array<Any?>? = null
+    val args: Array<Any?>
+        get() = argumentCopy ?: chain.args.toTypedArray().also { argumentCopy = it }
+
+    internal fun proceed(): Any? {
+        val edited = argumentCopy ?: return chain.proceed()
+        return chain.proceed(edited)
+    }
 
     internal var hasReplacement = false
         private set
@@ -29,7 +36,7 @@ class HookCall internal constructor(chain: XposedInterface.Chain, originalResult
 internal fun beforeInterceptor(callback: HookCallback) = XposedInterface.Hooker { chain ->
     val call = HookCall(chain)
     call.dispatch("before", callback)
-    if (call.hasReplacement) call.result else chain.proceed(call.args)
+    if (call.hasReplacement) call.result else call.proceed()
 }
 
 internal fun afterInterceptor(callback: HookCallback) = XposedInterface.Hooker { chain ->
