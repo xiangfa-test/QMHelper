@@ -5,6 +5,7 @@ internal class DiagnosticResults {
     private class Bucket {
         val counts = linkedMapOf<String, Int>()
         var firstFailure: String? = null
+        var lastFailure: String? = null
         var latest = ""
     }
 
@@ -20,18 +21,44 @@ internal class DiagnosticResults {
         val key = if (bucket.counts.size < 24 || reason in bucket.counts) reason else "OTHER"
         bucket.counts[key] = (bucket.counts[key] ?: 0) + 1
         bucket.latest = "+${time}ms $reason"
-        if (failed && bucket.firstFailure == null) bucket.firstFailure = bucket.latest
+        if (failed) {
+            if (bucket.firstFailure == null) bucket.firstFailure = bucket.latest
+            bucket.lastFailure = bucket.latest
+        }
     }
 
-    fun writeTo(out: StringBuilder) {
-        out.appendLine("Business results (overflow=$overflow)")
+    fun writeTo(out: StringBuilder, heading: String = "Business results") {
+        out.appendLine("$heading (overflow=$overflow)")
         for ((key, value) in buckets) {
             out.append("$key counts=${value.counts} latest=${value.latest}")
             value.firstFailure?.let { out.append(" firstFailure=$it") }
+            value.lastFailure?.let { out.append(" lastFailure=$it") }
             out.appendLine()
         }
     }
 }
+
+// 只接受经过审核的完整模板，不尝试用黑名单清洗任意正文或异常消息。
+private val safeMessages = setOf(
+    "模块设置面板打开失败", "模块设置：原生页打开失败", "自由复制：页面窗口不可用",
+    "补封面：已挂下载完成回调", "补封面：下载回调不可用，返回前台时补扫",
+    "补封面：打开 QQ 音乐的所有文件访问权限设置",
+    "自动签到：登录状态尚未就绪，稍后再检查一次", "自动签到：暂未登录，返回 QQ 音乐时会再检查",
+    "推广：已屏蔽评论列表广告素材", "推广：已屏蔽首页推荐流广告", "推广：已禁用云端弹窗响应",
+    "金币弹窗：已屏蔽启动签到推送", "金币弹窗：已屏蔽每日签到金币弹窗",
+    "DexKit 初始化失败", "DexKit 查询失败", "首页：无法复制推荐横排模型",
+)
+private val safePatterns = listOf(
+    Regex("""模块启动：准备 [0-9]{1,8} ms，定位和安装 Hook [0-9]{1,8} ms"""),
+    Regex("""(启动|按需)定位：Dex 缓存命中，指纹 [0-9]{1,8} ms，读取 [0-9]{1,8} ms"""),
+    Regex("""(金币中心|会员星动福利站|会员等级)：(今日已完成，跳过|上次结果未确认，暂缓重试|开始检查今日签到)"""),
+    Regex("""(推广|长按复制|首页净化)：已接管 [0-9]{1,4} 处"""),
+    Regex("""原生设置页：已构建 [0-9]{1,4} 条设置项"""),
+)
+
+internal fun safeLogSummary(value: Any?): String =
+    if (value is String && value.length <= 128 && (value in safeMessages || safePatterns.any { it.matches(value) }))
+        value else "[omitted]"
 
 internal fun recordingId(header: String): String? =
     header.lineSequence().take(4).firstOrNull { it.startsWith("recordingId=") }

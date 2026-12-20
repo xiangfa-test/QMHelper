@@ -172,14 +172,16 @@ object ModuleDiagnostics {
             executable.parameterTypes.joinToString(prefix = "(", postfix = ")") { it.simpleName }
 
     internal fun moduleLog(priority: Int, value: Any?) {
-        if (!isRecording()) return
+        val session = active ?: return
         val origin = Throwable().stackTrace.firstOrNull {
             it.className.startsWith("me.kofua.qmhelper.") &&
                 it.className != Log::class.java.name && it.className != javaClass.name
         }
         val error = (value as? Throwable)?.javaClass?.simpleName
-        // Existing logs may contain response bodies, preference values and song or account data.
-        event("moduleLog", "priority=$priority at=$origin" + if (error == null) "" else " error=$error")
+        val detail = "priority=$priority " + if (error != null) "error=$error" else safeLogSummary(value)
+        session.log(origin?.toString() ?: "unknown", detail, priority >= android.util.Log.WARN || error != null)
+        session.append("moduleLog", "$detail at=$origin", true)
+        pending.trySend(Unit)
     }
 
     private class Session(val file: File, val header: String) {
@@ -193,6 +195,11 @@ object ModuleDiagnostics {
         private var traceChars = 0
         private var evicted = 0
         private val results = DiagnosticResults()
+        private val logs = DiagnosticResults()
+
+        @Synchronized fun log(source: String, detail: String, failed: Boolean) {
+            logs.add(source, detail, failed, SystemClock.elapsedRealtime() - started)
+        }
 
         @Synchronized fun result(target: String, reason: String, failed: Boolean) {
             results.add(target, reason, failed, SystemClock.elapsedRealtime() - started)
@@ -232,6 +239,7 @@ object ModuleDiagnostics {
             appendLine(header)
             appendLine("olderEventsDiscarded=$evicted")
             results.writeTo(this)
+            logs.writeTo(this, "Module log summary")
             appendLine("Initial targets and layout")
             pinned.values.forEach { appendLine(it) }
             if (navigation.isNotEmpty()) {

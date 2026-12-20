@@ -5,6 +5,26 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DiagnosticResultsTest {
+    @Test fun redactsUnreviewedMessagesEvenWithValidPrefix() {
+        val ok = "推广：已接管 12 处"
+        assertEquals(ok, safeLogSummary(ok))
+        for (unsafe in listOf("$ok token=secret", "$ok\nprivate", "补封面：已写入 private.mp3",
+            "https://example.org?q=private", "Config: 12345678", RuntimeException("private"))) {
+            assertEquals("[omitted]", safeLogSummary(unsafe))
+        }
+    }
+
+    @Test fun keepsFirstAndMostRecentFailuresAcrossFlood() {
+        val summary = DiagnosticResults()
+        summary.add("file", "FIRST", true, 1)
+        summary.add("file", "LAST", true, 2)
+        repeat(10000) { summary.add("file", "OK", false, 3) }
+        val text = buildString { summary.writeTo(this) }
+        assertTrue(text.contains("firstFailure=+1ms FIRST"))
+        assertTrue(text.contains("lastFailure=+2ms LAST"))
+        assertTrue(text.contains("OK=10000"))
+    }
+
     @Test fun refusesMissingOrPreviousRecording() {
         assertFalse(sameRecording(null, "old file"))
         assertFalse(sameRecording("a", "recordingId=b startedAtMs=42"))
