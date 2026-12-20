@@ -63,7 +63,7 @@ class XposedInit : XposedModule() {
             Log.done("模块已加载：process=${HookEnv.processName} api=$apiVersion framework=$frameworkName $frameworkVersion")
             Log.step("模块路径：${HookEnv.moduleApkPath}")
             disableTinker(param.classLoader)
-            installActivityTracker()
+            if (mainProcess) installActivityTracker()
         }
         if (enabled || mainProcess) installApplicationHook(param.packageName, enabled)
         packageReadyDuration = SystemClock.elapsedRealtime() - packageReadyAt
@@ -135,11 +135,10 @@ class XposedInit : XposedModule() {
             if (FileLog.isEnabled) FileLog.setEnabled(true)
         }
         StartupDiagnostics.measure("读取", "模块日志设置") { Log.refresh() }
-        StartupDiagnostics.measure("加载", "QMHelper APK 资源") {
-            HookEnv.loadModuleResources(application)?.let { HookEnv.moduleResources = it }
-        }
-
         if (isMainProcess) {
+            StartupDiagnostics.measure("加载", "QMHelper APK 资源") {
+                HookEnv.loadModuleResources(application)?.let { HookEnv.moduleResources = it }
+            }
             // 广告 CGI 记录只在主进程开一份会话文件，子进程不重复建
             AdCgiDump.startIfEnabled()
             // 网页抓包同理
@@ -211,15 +210,13 @@ class XposedInit : XposedModule() {
                 val activity = param.thisObject as? android.app.Activity ?: return@hookUpdateEntry
                 if (activity.packageName != TARGET_PACKAGE) return@hookUpdateEntry
                 if (HotfixGate.blocked) {
-                    if (!HookEnv.processName.contains(":")) {
-                        // Activity.onResume 的基类回调早于宿主页面完成初始化。
-                        activity.window.decorView.postDelayed({ HotfixGate.show(activity) }, 800L)
-                    }
+                    // Activity.onResume 的基类回调早于宿主页面完成初始化。
+                    activity.window.decorView.postDelayed({ HotfixGate.show(activity) }, 800L)
                     return@hookUpdateEntry
                 }
                 HookEnv.recordActivity(activity)
                 StartupDiagnostics.activityResumed(activity)
-                if (HookEnv.appContext != null && !HookEnv.processName.contains(":")) {
+                if (HookEnv.appContext != null) {
                     PlayerOverlayTrace.onResume(activity)
                     MusicEasterEgg.remindOnResume(activity)
                     CoverSweeper.onHostResumed()
