@@ -12,6 +12,18 @@ class CoverArtTest {
     val folder = TemporaryFolder()
 
     @Test
+    fun mismatchedHeadersAreReportedWithoutChangingFiles() {
+        val file = folder.newFile("private.flac")
+        val bytes = "ID3 invalid audio".toByteArray()
+        file.writeBytes(bytes)
+        val reasons = mutableListOf<String>()
+        val result = CoverArt.attachResult(file, file.path, "flac", true) { reasons.add(it) }
+        org.junit.Assert.assertEquals(CoverArt.Result.UNSUPPORTED, result)
+        org.junit.Assert.assertEquals(listOf("FLAC 后缀但文件头为 ID3"), reasons)
+        org.junit.Assert.assertArrayEquals(bytes, file.readBytes())
+    }
+
+    @Test
     fun findsPicturesInId3v22() {
         val picture = "PIC".toByteArray() + byteArrayOf(0, 0, 1, 42)
         assertTrue(CoverArt.hasCover(mp3(2, picture), "mp3"))

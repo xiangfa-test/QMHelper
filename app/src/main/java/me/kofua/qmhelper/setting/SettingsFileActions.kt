@@ -130,8 +130,13 @@ internal class SettingsFileActions(
                 result.added,
                 result.alreadyCovered,
                 result.skipped,
-                result.noImage,
-                result.writeFailed,
+                buildList {
+                    if (result.noImage > 0) add("缺图 ${result.noImage}")
+                    if (result.readFailed > 0) add("读取失败 ${result.readFailed}")
+                    if (result.writeFailed > 0) add("无法写入 ${result.writeFailed}")
+                    if (result.unsupported > 0) add("格式或标签不支持 ${result.unsupported}")
+                    if (result.changed > 0) add("文件变化 ${result.changed}")
+                }.let { if (it.isEmpty()) "" else it.joinToString("，", "（", "）") },
             ))
             if (result != null && result.denied > 0) {
                 if (retry == null && result.requests.isNotEmpty()) requestCovers(result.requests)

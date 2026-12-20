@@ -84,7 +84,7 @@ object CoverArt {
     }
 
     /** 从宿主曲库匹配专辑并写入封面。 */
-    internal enum class Result { ADDED, COVERED, NO_IMAGE, NOT_WRITABLE, UNSUPPORTED, CHANGED, WRITE_FAILED }
+    internal enum class Result { ADDED, COVERED, NO_IMAGE, NOT_WRITABLE, UNSUPPORTED, CHANGED, WRITE_FAILED, READ_FAILED }
 
     fun attach(target: File, sourcePath: String, ext: String, strictMatch: Boolean = false): Boolean =
         attachResult(target, sourcePath, ext, strictMatch) == Result.ADDED
@@ -94,11 +94,28 @@ object CoverArt {
         report: (String) -> Unit = { Log.w("封面：写入失败 $it") },
     ): Result {
         if (!target.isFile) return Result.CHANGED
-        if (target.length() < 10 || (ext != "flac" && ext != "mp3")) return Result.UNSUPPORTED
-        if (ext == "flac" && !isFlac(target)) return Result.UNSUPPORTED
-        if (ext == "mp3" && !isMp3(target) && head(target, 3)?.let {
-                it[0] == 0xff.toByte() && (it[1].toInt() and 0xe0) == 0xe0 && (it[1].toInt() and 6) != 0
-            } != true) return Result.UNSUPPORTED
+        if (ext != "flac" && ext != "mp3") return Result.UNSUPPORTED
+        if (target.length() < 10) {
+            report("文件过短")
+            return Result.UNSUPPORTED
+        }
+        val header = head(target, 4)
+        if (header == null) {
+            report("无法读取文件头")
+            return Result.READ_FAILED
+        }
+        val flac = header.contentEquals("fLaC".toByteArray())
+        val id3 = String(header, 0, 3, Charsets.US_ASCII) == "ID3"
+        val frame = header[0] == 0xff.toByte() && (header[1].toInt() and 0xe0) == 0xe0 &&
+            (header[1].toInt() and 6) != 0
+        if (if (ext == "flac") !flac else !id3 && !frame) {
+            report(when {
+                flac -> "MP3 后缀但文件头为 FLAC"
+                id3 -> "FLAC 后缀但文件头为 ID3"
+                else -> "$ext 文件头不匹配"
+            })
+            return Result.UNSUPPORTED
+        }
         val originalSize = target.length()
         val originalModified = target.lastModified()
         if (hasCover(target, ext)) return Result.COVERED

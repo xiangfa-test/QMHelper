@@ -38,9 +38,11 @@ object CoverSweeper {
     private var hooked: Boolean? = null
     private var manualScanRunning = false
 
-    data class ScanResult(val added: Int, val alreadyCovered: Int, val skipped: Int,
+    data class ScanResult(val added: Int, val alreadyCovered: Int, val unsupported: Int, val changed: Int, val readFailed: Int,
         val noImage: Int, val writeFailed: Int, val denied: Int,
-        val requests: Map<Uri, File>)
+        val requests: Map<Uri, File>) {
+        val skipped get() = noImage + writeFailed + unsupported + changed + readFailed
+    }
 
     /** 在同一工作线程执行，避免与自动补封面同时改写同一文件。 */
     @Synchronized
@@ -171,7 +173,7 @@ object CoverSweeper {
             }
             var added = 0
             var alreadyCovered = 0
-            var skipped = 0
+            var readFailed = 0
             var noImage = 0
             var writeFailed = 0
             val failures = mutableMapOf<String, Int>()
@@ -186,26 +188,39 @@ object CoverSweeper {
                 when (attach(file, manual, report, grants[file])) {
                     CoverArt.Result.ADDED -> added++
                     CoverArt.Result.COVERED -> alreadyCovered++
-                    CoverArt.Result.NO_IMAGE -> { noImage++; skipped++ }
+                    CoverArt.Result.NO_IMAGE -> { noImage++ }
                     CoverArt.Result.NOT_WRITABLE -> {
                         denied++
-                        skipped++
                         if (manual && downloads == null && requests.size < 200 && Build.VERSION.SDK_INT >= 30) {
                             mediaUri(file)?.let { requests[it] = file }
                         }
                     }
-                    CoverArt.Result.WRITE_FAILED -> { writeFailed++; skipped++ }
-                    CoverArt.Result.UNSUPPORTED -> { unsupported++; skipped++ }
-                    CoverArt.Result.CHANGED -> { changed++; skipped++ }
+                    CoverArt.Result.WRITE_FAILED -> { writeFailed++ }
+                    CoverArt.Result.UNSUPPORTED -> { unsupported++ }
+                    CoverArt.Result.READ_FAILED -> readFailed++
+                    CoverArt.Result.CHANGED -> { changed++ }
+                }
+            }
+            val result = ScanResult(added, alreadyCovered, unsupported, changed, readFailed, noImage,
+                writeFailed + denied, denied, requests)
+            val skipped = result.skipped
+            if (ModuleDiagnostics.isRecording()) {
+                ModuleDiagnostics.result("coverScan:$reason",
+                    "added=$added covered=$alreadyCovered skipped=$skipped noImage=$noImage denied=$denied " +
+                        "writeFailed=$writeFailed unsupported=$unsupported changed=$changed readFailed=$readFailed",
+                    skipped > 0)
+                failures.forEach { (stage, count) ->
+                    ModuleDiagnostics.result("coverDetail:$reason", "$stage ×$count", true)
                 }
             }
             if (writeFailed + denied > 0 || failures.isNotEmpty()) {
                 val details = failures.entries.joinToString { "${it.key} ×${it.value}" }
                 Log.w("补封面（$reason）：权限受限 $denied，写入失败 $writeFailed，可申请 ${requests.size} $details".trim())
             }
-            if (manual || added > 0) Log.done("补封面（$reason）：已添加 $added，已有封面 $alreadyCovered，未添加 $skipped，缺图 $noImage，格式不支持 $unsupported，文件变化 $changed")
-            return ScanResult(added, alreadyCovered, skipped, noImage, writeFailed + denied, denied, requests)
+            if (manual || added > 0) Log.done("补封面（$reason）：已添加 $added，已有封面 $alreadyCovered，未添加 $skipped，缺图 $noImage，格式不支持 $unsupported，文件变化 $changed，读取失败 $readFailed")
+            return result
         } catch (e: Exception) {
+            ModuleDiagnostics.result("coverScan:$reason", e.javaClass.simpleName, true)
             Log.w("补封面（$reason）异常：${e.message}")
             return null
         } finally {
@@ -264,7 +279,11 @@ object CoverSweeper {
         if (!file.isFile || Files.isSymbolicLink(file.toPath())) return CoverArt.Result.UNSUPPORTED
         val fingerprint = fingerprint(file)
         if (!manual && fingerprint in done) return CoverArt.Result.COVERED
-        if (System.currentTimeMillis() - file.lastModified() < SETTLE_MS) return CoverArt.Result.CHANGED
+        val age = System.currentTimeMillis() - file.lastModified()
+        if (age < SETTLE_MS) {
+            report(if (age < 0) "修改时间晚于系统时间" else "最近 5 秒内修改")
+            return CoverArt.Result.CHANGED
+        }
         // Probe the granted URI without truncating. Still commit via a same-directory atomic move.
         val granted = grant != null && runCatching {
             currentContext.contentResolver.openFileDescriptor(grant, "rw")?.use { true } == true
