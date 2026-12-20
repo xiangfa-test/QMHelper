@@ -60,6 +60,39 @@ internal fun safeLogSummary(value: Any?): String =
     if (value is String && value.length <= 128 && (value in safeMessages || safePatterns.any { it.matches(value) }))
         value else "[omitted]"
 
+/** 保存完整的起止对，独立于高频回调环形缓冲。调用方只传固定任务名和原因码。 */
+internal class DiagnosticOperations {
+    private val running = linkedMapOf<Long, Pair<String, Long>>()
+    private val completed = ArrayDeque<String>()
+    private var next = 0L
+    private var dropped = 0
+
+    @Synchronized fun start(name: String, at: Long): Long {
+        if (running.size == 32) {
+            running.remove(running.keys.first())
+            dropped++
+        }
+        next++
+        running[next] = name to at
+        return next
+    }
+
+    @Synchronized fun end(id: Long, code: String, at: Long) {
+        val (name, start) = running.remove(id) ?: return
+        if (completed.size == 64) {
+            completed.removeFirst()
+            dropped++
+        }
+        completed.addLast("#$id $name start=+${start}ms end=+${at}ms durationMs=${at - start} result=$code")
+    }
+
+    @Synchronized fun writeTo(out: StringBuilder) {
+        out.appendLine("Operations (discarded=$dropped)")
+        completed.forEach { out.appendLine(it) }
+        running.forEach { (id, task) -> out.appendLine("#$id ${task.first} start=+${task.second}ms PENDING") }
+    }
+}
+
 internal fun recordingId(header: String): String? =
     header.lineSequence().take(4).firstOrNull { it.startsWith("recordingId=") }
         ?.substringAfter('=')?.substringBefore(' ')?.takeIf { it.isNotBlank() }

@@ -120,6 +120,22 @@ object ModuleDiagnostics {
     @JvmStatic fun event(stage: String, detail: String) = append(stage, detail, deduplicate = false)
     @JvmStatic fun changed(stage: String, detail: String) = append(stage, detail, deduplicate = true)
 
+    internal fun begin(name: String): Operation? {
+        val session = active ?: return null
+        val id = session.operations.start(name, SystemClock.elapsedRealtime() - session.started)
+        pending.trySend(Unit)
+        return Operation(session.operations, id)
+    }
+
+    internal class Operation(private val owner: DiagnosticOperations, private val id: Long) {
+        fun end(code: String) {
+            val session = active ?: return
+            if (session.operations !== owner) return
+            owner.end(id, code, SystemClock.elapsedRealtime() - session.started)
+            pending.trySend(Unit)
+        }
+    }
+
     @JvmStatic fun result(target: String, reason: String, failed: Boolean = false) {
         val session = active ?: return
         session.result(target, reason, failed)
@@ -194,6 +210,7 @@ object ModuleDiagnostics {
         private var pinnedChars = 0
         private var traceChars = 0
         private var evicted = 0
+        val operations = DiagnosticOperations()
         private val results = DiagnosticResults()
         private val logs = DiagnosticResults()
 
@@ -238,6 +255,7 @@ object ModuleDiagnostics {
         fun snapshot(): String = buildString {
             appendLine(header)
             appendLine("olderEventsDiscarded=$evicted")
+            operations.writeTo(this)
             results.writeTo(this)
             logs.writeTo(this, "Module log summary")
             appendLine("Initial targets and layout")

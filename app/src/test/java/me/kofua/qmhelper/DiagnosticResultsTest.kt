@@ -25,6 +25,20 @@ class DiagnosticResultsTest {
         assertTrue(text.contains("OK=10000"))
     }
 
+    @Test fun operationsKeepPairsAcrossInterleavedTasksAndBoundMemory() {
+        val ops = DiagnosticOperations()
+        val slow = ops.start("slow", 1)
+        repeat(100) { ops.end(ops.start("fast", 2), "DONE", 3) }
+        ops.start("stillRunning", 4)
+        ops.end(slow, "ERROR", 11)
+        ops.end(slow, "DUPLICATE", 12)
+        val log = buildString { ops.writeTo(this) }
+        assertTrue(log.contains("discarded=37"))
+        assertTrue(log.contains("slow start=+1ms end=+11ms durationMs=10 result=ERROR"))
+        assertTrue(log.contains("stillRunning start=+4ms PENDING"))
+        assertFalse(log.contains("DUPLICATE"))
+    }
+
     @Test fun refusesMissingOrPreviousRecording() {
         assertFalse(sameRecording(null, "old file"))
         assertFalse(sameRecording("a", "recordingId=b startedAtMs=42"))
