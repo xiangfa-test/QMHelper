@@ -1,5 +1,6 @@
 package me.kofua.qmhelper.hook
 
+import me.kofua.qmhelper.utils.ModuleDiagnostics
 import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.utils.Log
@@ -22,7 +23,9 @@ object MusicPetHook : BaseHook("MusicPetHook") {
             FeatureMethod.PET_SCENE to null,
         ).count { (locator, hiddenResult) ->
             host.hookBefore(host.featureMethod(locator)) {
-                if (!prefs.getBoolean(PREF_HIDE_MUSIC_PET, DEFAULT_HIDE_MUSIC_PET)) return@hookBefore
+                val hide = prefs.getBoolean(PREF_HIDE_MUSIC_PET, DEFAULT_HIDE_MUSIC_PET)
+                if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.result("pet:$locator", if (hide) "BLOCKED" else "DISABLED")
+                if (!hide) return@hookBefore
                 it.result = hiddenResult
                 if (hiddenLogged.compareAndSet(false, true)) Log.i("播放页净化：已隐藏音乐宠物")
             }

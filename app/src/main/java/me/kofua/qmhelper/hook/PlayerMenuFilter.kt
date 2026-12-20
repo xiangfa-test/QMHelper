@@ -1,5 +1,6 @@
 package me.kofua.qmhelper.hook
 
+import me.kofua.qmhelper.utils.ModuleDiagnostics
 import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.utils.sPrefs
@@ -41,14 +42,15 @@ internal object PlayerMenuFilter {
         var count = 0
         if (host.hookBefore(build) { call ->
                 val selection = hidden()
-                val original = call.args.firstOrNull() ?: return@hookBefore
-                if (selection.isEmpty()) return@hookBefore
-                val revised = filtered(groups.get(original), selection) ?: return@hookBefore
-                val replacement = copy.invoke(null, original) ?: return@hookBefore
+                val original = call.args.firstOrNull() ?: return@hookBefore ModuleDiagnostics.result("playerMenu", "NO_MODEL", true)
+                if (selection.isEmpty()) return@hookBefore ModuleDiagnostics.result("playerMenu", "DISABLED", false)
+                val revised = filtered(groups.get(original), selection) ?: return@hookBefore ModuleDiagnostics.result("playerMenu", "NO_CHANGE", false)
+                val replacement = copy.invoke(null, original) ?: return@hookBefore ModuleDiagnostics.result("playerMenu", "COPY_FAILED", true)
                 if (replacement !== original) {
                     groups.set(replacement, revised)
                     call.args[0] = replacement
-                }
+                    ModuleDiagnostics.result("playerMenu", "FILTERED")
+                } else ModuleDiagnostics.result("playerMenu", "SAME_INSTANCE", true)
             }) count++
         host.featureMethod(FeatureMethod.PLAYER_MENU_OVERRIDE)?.let { override ->
             if (host.hookAfter(override) { call -> filtered(call.result, hidden())?.let { call.result = it } }) count++
