@@ -113,21 +113,17 @@ object HomePageHook : BaseHook("HomePageHook") {
         private set
 
     override fun install(host: HostApi) {
-        var installed = 0
-        installed += hookSearchBarEntrances(host)
-        installed += hookDesktopFreeEntry(host)
-        installed += HomeFortuneCard.install(host)
-        installed += MineProfileCard.install(host)
-        installed += hookMinePull(host)
-        installed += hookVipBubble(host)
-        installed += hookLiveGuide(host)
-        installed += hookShareGuide(host)
-        installed += hookSlide(host)
-        installed += hookAdBar(host)
-        installed += hookBottomTips(host)
-        installed += hookCoverAds(host)
-        installed += PlayerMenuFilter.install(host)
-        installed += hookUserGuide(host)
+        val installed = section("首页与我的入口") {
+            hookSearchBarEntrances(host) + hookDesktopFreeEntry(host) + HomeFortuneCard.install(host)
+        } + section("我的资料与下拉") {
+            MineProfileCard.install(host) + hookMinePull(host) + hookVipBubble(host)
+        } + section("直播、分享与滑动") {
+            hookLiveGuide(host) + hookShareGuide(host) + hookSlide(host)
+        } + section("推广与底部提示") {
+            hookAdBar(host) + hookBottomTips(host) + hookCoverAds(host)
+        } + section("播放菜单与用户引导") {
+            PlayerMenuFilter.install(host) + hookUserGuide(host)
+        }
 
         if (installed > 0) Log.done("首页净化：已接管 $installed 处")
     }
