@@ -11,6 +11,8 @@ import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import me.kofua.qmhelper.utils.Log
+import me.kofua.qmhelper.utils.edit
+import me.kofua.qmhelper.utils.sPrefs
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -24,6 +26,8 @@ internal data class MusicEasterEgg(
 ) {
     init {
         require((songId != null) xor (songMid != null))
+        require(songId == null || songId > 0)
+        require(songMid == null || songMid.isNotBlank())
     }
 
     companion object {
@@ -40,10 +44,29 @@ internal data class MusicEasterEgg(
         )
         val current get() = history.first()
 
+        const val UNLOCK_KEY = "unlocked_music_easter_egg"
+        private const val REMINDER_KEY = "music_egg_reminded"
+        private var checked = false
+
+        fun remindOnResume(host: Context) {
+            if (checked) return
+            runCatching {
+                val prefs = sPrefs
+                if (current.needsReminder(prefs.getString(UNLOCK_KEY, null), prefs.getString(REMINDER_KEY, null))) {
+                    Toast.makeText(host.applicationContext, "星语者隐藏了一个选项", Toast.LENGTH_SHORT).show()
+                    prefs.edit { putString(REMINDER_KEY, current.unlockToken) }
+                }
+                checked = true
+            }.onFailure { Log.w("更新提示读取失败：${it.javaClass.simpleName}") }
+        }
+
         private const val CHANNEL = "qmhelper.music_easter_egg"
     }
 
     val unlockToken get() = "${songId ?: songMid}:$menuTitle"
+
+    fun needsReminder(unlocked: String?, reminded: String?) =
+        !unlocked.isNullOrBlank() && unlocked != unlockToken && reminded != unlockToken
 
     fun announce(host: Context) {
         // 每段创建独立的 Toast，由系统按顺序展示。

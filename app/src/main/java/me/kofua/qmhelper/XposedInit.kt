@@ -14,6 +14,7 @@ import me.kofua.qmhelper.hook.HookStatus
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.setting.HotfixGate
 import me.kofua.qmhelper.setting.ModuleConsent
+import me.kofua.qmhelper.setting.MusicEasterEgg
 import me.kofua.qmhelper.utils.*
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -219,6 +220,7 @@ class XposedInit : XposedModule() {
                 HookEnv.recordActivity(activity)
                 StartupDiagnostics.activityResumed(activity)
                 if (HookEnv.appContext != null && !HookEnv.processName.contains(":")) {
+                    MusicEasterEgg.remindOnResume(activity)
                     CoverSweeper.onHostResumed()
                     DailySignIn.schedule()
                 }

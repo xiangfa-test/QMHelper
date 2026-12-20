@@ -425,7 +425,7 @@ class SettingPack private constructor(host: Activity) {
 
     private fun aboutSettings(onEggUnlocked: () -> Unit) = buildList {
         val egg = MusicEasterEgg.current
-        val unlockKey = "unlocked_music_easter_egg"
+        val unlockKey = MusicEasterEgg.UNLOCK_KEY
         add(Setting.button(R.string.consent_title) {
             activity?.let(ModuleConsent::showAbout)
         })
