@@ -11,6 +11,7 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.Window
+import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -101,6 +102,28 @@ internal class MusicDialog(
             setPadding(22.dp, 6.dp, 22.dp, 18.dp)
             setLineSpacing(3.dp.toFloat(), 1f)
             if (selectable) setTextIsSelectable(true)
+        })
+    }
+
+    fun checkItem(text: String, checked: Boolean, enabled: Boolean, changed: (Boolean) -> Unit) {
+        val row = CheckBox(context).apply {
+            this.text = text
+            textSize = 15f
+            setTextColor(labelColor)
+            buttonTintList = android.content.res.ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(accent, if (dark) 0xffaaaaaa.toInt() else 0xff999999.toInt()),
+            )
+            minHeight = 48.dp
+            setPadding(8.dp, 6.dp, 8.dp, 6.dp)
+            isEnabled = enabled
+            alpha = if (enabled) 1f else 0.5f
+            isChecked = checked
+            setOnCheckedChangeListener { _, value -> if (enabled) changed(value) }
+        }
+        body.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+            marginStart = 16.dp
+            marginEnd = 12.dp
         })
     }
 

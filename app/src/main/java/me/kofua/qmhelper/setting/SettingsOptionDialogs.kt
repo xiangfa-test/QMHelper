@@ -1,12 +1,7 @@
 package me.kofua.qmhelper.setting
 
 import android.app.Activity
-import android.app.AlertDialog
-import android.view.View
-import android.view.ViewGroup
 import android.view.WindowManager
-import android.widget.ArrayAdapter
-import android.widget.ListView
 import me.kofua.qmhelper.ui.MusicDialog
 import me.kofua.qmhelper.R
 import me.kofua.qmhelper.hook.HomeTopTabHook
@@ -57,7 +52,7 @@ internal class SettingsOptionDialogs(private val activityProvider: () -> Activit
         val checkedTabIds = sPrefs.getStringSet(key, null).orEmpty()
         val options = HomeTopTabHook.options()
         showMultiChoiceDialog(
-            options.map { it.label }.toTypedArray(),
+            R.string.prefs_purify_home_top_tab_title, options.map { it.label }.toTypedArray(),
             options.map { it.key }.toTypedArray(),
             checkedTabIds,
         ) {
@@ -71,13 +66,14 @@ internal class SettingsOptionDialogs(private val activityProvider: () -> Activit
             sPrefs.getStringSet(SettingsHook.PREF_MORE_ITEMS, null) ?: SettingsHook.MORE_PAGE_DEFAULT_HIDDEN
         val items = stringArray(R.array.more_items_entries)
         val itemIds = stringArray(R.array.more_items_values)
-        showMultiChoiceDialog(items, itemIds, checkedItemIds, SettingCompatibility::more) {
+        showMultiChoiceDialog(R.string.prefs_purify_more_items_title, items, itemIds, checkedItemIds, SettingCompatibility::more) {
             sPrefs.edit { putStringSet(SettingsHook.PREF_MORE_ITEMS, it) }
             BannerTips.success(R.string.prefs_more_reopen_required)
         }
     }
 
     private fun showMultiChoiceDialog(
+        title: Int,
         entries: Array<String>,
         keys: Array<String>,
         checkedValues: Set<String>,
@@ -88,55 +84,26 @@ internal class SettingsOptionDialogs(private val activityProvider: () -> Activit
         // Pair labels with keys before binding. An incomplete resource array cannot misindex a row.
         val options = entries.zip(keys).distinctBy { it.second }
         if (options.isEmpty()) return
-        val labels = options.map { it.first }
-        val values = options.map { it.second }
-        val builder = AlertDialog.Builder(host, themeIdForDialog)
-        val enabled = values.map(isSupported)
-        val newCheckedValues = checkedValues.toMutableSet()
-        if (enabled.all { it }) {
-            val checkedStates = values.map { it in checkedValues }.toBooleanArray()
-            builder.setMultiChoiceItems(labels.toTypedArray(), checkedStates) { _, index, checked ->
-                if (checked) newCheckedValues.add(values[index]) else newCheckedValues.remove(values[index])
-            }
-        } else {
-            val displayLabels = labels.mapIndexed { index, title ->
-                if (enabled[index]) title else string(R.string.prefs_choice_unavailable, title)
-            }
-            // ListView owns the checkmarks. Disabled entries retain their original values.
-            val list = ListView(builder.context).apply {
-                choiceMode = ListView.CHOICE_MODE_MULTIPLE
-                adapter = object : ArrayAdapter<String>(
-                    context, android.R.layout.simple_list_item_multiple_choice, displayLabels,
-                ) {
-                    override fun areAllItemsEnabled() = false
-                    override fun isEnabled(position: Int) = enabled[position]
-
-                    override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
-                        super.getView(position, convertView, parent).apply {
-                            isEnabled = enabled[position]
-                            alpha = if (isEnabled) 1f else 0.55f
-                        }
-                }
-                values.forEachIndexed { index, key -> setItemChecked(index, key in checkedValues) }
-                setOnItemClickListener { _, _, index, _ ->
-                    if (enabled[index]) {
-                        if (isItemChecked(index)) newCheckedValues.add(values[index])
-                        else newCheckedValues.remove(values[index])
-                    }
+        val pending = checkedValues.toMutableSet()
+        MusicDialog(host, string(title), wide = true).apply {
+            for ((label, key) in options) {
+                val enabled = isSupported(key)
+                val text = if (enabled) label else string(R.string.prefs_choice_unavailable, label)
+                checkItem(text, key in pending, enabled) { checked ->
+                    if (checked) pending.add(key) else pending.remove(key)
                 }
             }
-            builder.setView(list)
+            action(host.getText(android.R.string.cancel))
+            action(host.getText(android.R.string.ok), primary = true) { onConfirm(pending) }
+            show()
         }
-        builder.setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(android.R.string.ok) { _, _ -> onConfirm(newCheckedValues) }
-            .show()
     }
 
     fun onPurifySearchClicked() {
         val checkedValues = sPrefs.getStringSet("purify_search", null) ?: setOf()
         val entries = stringArray(R.array.purify_search_entries)
         val values = stringArray(R.array.purify_search_values)
-        showMultiChoiceDialog(entries, values, checkedValues, SettingCompatibility::search) {
+        showMultiChoiceDialog(R.string.prefs_purify_search_title, entries, values, checkedValues, SettingCompatibility::search) {
             sPrefs.edit { putStringSet("purify_search", it) }
         }
     }
@@ -158,7 +125,7 @@ internal class SettingsOptionDialogs(private val activityProvider: () -> Activit
             prefs.getBoolean(key, default)
         }
         showMultiChoiceDialog(
-            options.values.map { string(it) }.toTypedArray(),
+            R.string.prefs_hide_player_content_title, options.values.map { string(it) }.toTypedArray(),
             options.keys.toTypedArray(),
             checked,
             SettingCompatibility::player,
@@ -173,7 +140,7 @@ internal class SettingsOptionDialogs(private val activityProvider: () -> Activit
 
     fun onPlayerMenuClicked() {
         val menu = me.kofua.qmhelper.hook.PlayerMenuFilter
-        showMultiChoiceDialog(menu.choices.values.toTypedArray(), menu.choices.keys.toTypedArray(),
+        showMultiChoiceDialog(R.string.prefs_player_cover_menu_title, menu.choices.values.toTypedArray(), menu.choices.keys.toTypedArray(),
             sPrefs.getStringSet(menu.PREF, null).orEmpty()) { selected ->
             sPrefs.edit { putStringSet(menu.PREF, selected) }
         }
@@ -183,7 +150,7 @@ internal class SettingsOptionDialogs(private val activityProvider: () -> Activit
         val entries = stringArray(R.array.block_cover_ads_entries)
         val values = stringArray(R.array.block_cover_ads_values)
         val checkedValues = sPrefs.getStringSet("block_cover_ads", null) ?: setOf()
-        showMultiChoiceDialog(entries, values, checkedValues, SettingCompatibility::cover) {
+        showMultiChoiceDialog(R.string.prefs_block_cover_ads_title, entries, values, checkedValues, SettingCompatibility::cover) {
             sPrefs.edit { putStringSet("block_cover_ads", it) }
         }
     }
