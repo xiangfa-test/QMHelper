@@ -83,7 +83,7 @@ internal class SettingsDiagnostics(private val currentActivity: () -> Activity?)
 
     private fun showHookStatus() {
         val host = activity ?: return
-        MusicDialog(host, string(R.string.prefs_hook_status_title), wide = true).apply {
+        MusicDialog(host, string(R.string.prefs_hook_status_title)).apply {
             message(HookReporter.summary())
             action(host.getText(android.R.string.ok), primary = true)
             show()

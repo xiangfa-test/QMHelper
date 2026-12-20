@@ -84,11 +84,11 @@ internal object HotfixGate {
             "showMessageDialog", title, message, update, skip, { open() }, null,
         )
         runCatching {
-            val dialog = native ?: MusicDialog(activity, title, useHostSkin = false).apply {
+            val dialog = native ?: MusicDialog(activity, title).apply {
                 message(message)
                 action(skip)
                 action(update, primary = true) { open() }
-            }
+            }.dialog
             dialog.setCancelable(false)
             dialog.setCanceledOnTouchOutside(false)
             if (!dialog.isShowing) dialog.show()

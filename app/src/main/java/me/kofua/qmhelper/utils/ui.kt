@@ -5,23 +5,11 @@ import me.kofua.qmhelper.ui.MusicDialog
 import android.app.Dialog
 import android.view.View
 import androidx.annotation.StringRes
-import androidx.annotation.StyleRes
 import kotlinx.coroutines.suspendCancellableCoroutine
 import me.kofua.qmhelper.hookInfo
-import me.kofua.qmhelper.qmPackage
 import kotlin.coroutines.resume
 
 typealias ButtonClickListener = (v: View) -> Unit
-
-val isBlackSkinInUse: Boolean
-    get() = qmPackage.skinManagerClass?.callStaticMethod(hookInfo.skinManager.getSkinId) == "901"
-
-@get:StyleRes
-val themeIdForDialog: Int
-    get() = if (isBlackSkinInUse)
-        android.R.style.Theme_Material_Dialog_Alert
-    else
-        android.R.style.Theme_Material_Light_Dialog_Alert
 
 internal fun Activity.showHostMessageDialog(
     showMethod: String,
@@ -57,12 +45,12 @@ fun Activity.showMessageDialog(
     val method = if (Log.consentEntryOnly) "showMessageDialog" else hookInfo.appStarterActivity.showMessageDialog.name
     return method.ifNotEmpty { showMethod ->
         showHostMessageDialog(showMethod, title, message, posText, negText, posClick, negClick)
-    } ?: MusicDialog(this, title, useHostSkin = !Log.consentEntryOnly).apply {
+    } ?: MusicDialog(this, title).apply {
         message(message)
         if (negText.isNotBlank()) action(negText, click = negClick)
         action(posText, primary = true, click = posClick)
         show()
-    }
+    }.dialog
 }
 
 suspend fun Activity.showMessageDialogX(

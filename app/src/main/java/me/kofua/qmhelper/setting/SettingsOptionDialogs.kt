@@ -14,14 +14,13 @@ import me.kofua.qmhelper.utils.edit
 import me.kofua.qmhelper.utils.sPrefs
 import me.kofua.qmhelper.utils.string
 import me.kofua.qmhelper.utils.stringArray
-import me.kofua.qmhelper.utils.themeIdForDialog
 
 internal class SettingsOptionDialogs(private val activityProvider: () -> Activity?) {
     fun onGlassSelectionColorClicked() {
         val activity = activityProvider() ?: return
         if (activity.isFinishing || activity.isDestroyed) return
-        val dialog = MusicDialog(activity, string(R.string.prefs_glass_selection_color_title), wide = true)
-        val picker = GlassColorPicker(android.view.ContextThemeWrapper(activity, themeIdForDialog),
+        val dialog = MusicDialog(activity, string(R.string.prefs_glass_selection_color_title))
+        val picker = GlassColorPicker(android.view.ContextThemeWrapper(activity, android.R.style.Theme_Material_Light_Dialog_Alert),
             sPrefs.getString(GlassSelectionColorPreference.KEY, "").orEmpty())
         val input = picker.input
         fun save(value: String) {
@@ -42,7 +41,7 @@ internal class SettingsOptionDialogs(private val activityProvider: () -> Activit
                 dialog.dismiss()
             }
         }
-        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
+        dialog.dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
         dialog.show()
         picker.requestFocus()
     }
@@ -85,7 +84,7 @@ internal class SettingsOptionDialogs(private val activityProvider: () -> Activit
         val options = entries.zip(keys).distinctBy { it.second }
         if (options.isEmpty()) return
         val pending = checkedValues.toMutableSet()
-        MusicDialog(host, string(title), wide = true).apply {
+        MusicDialog(host, string(title)).apply {
             for ((label, key) in options) {
                 val enabled = isSupported(key)
                 val text = if (enabled) label else string(R.string.prefs_choice_unavailable, label)

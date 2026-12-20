@@ -2,81 +2,84 @@ package me.kofua.qmhelper.ui
 
 import android.app.Dialog
 import android.content.Context
-import android.content.res.Configuration
-import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
+import me.kofua.qmhelper.utils.Log
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.view.Window
 import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import me.kofua.qmhelper.utils.dp
-import me.kofua.qmhelper.utils.isBlackSkinInUse
 
 /** 宿主消息框不支持自定义内容时使用。长正文单独滚动，标题和操作区保持可见。 */
 internal class MusicDialog(
-    host: Context,
-    title: CharSequence,
-    header: View? = null,
-    wide: Boolean = false,
-    useHostSkin: Boolean = true,
-) : Dialog(host, android.R.style.Theme_Material_Dialog_NoActionBar) {
-    // 协议确认和强制更新阶段不能触发 QMPackage 的惰性初始化。
-    private val dark = (if (useHostSkin) runCatching { isBlackSkinInUse }.getOrNull() else null)
-        ?: (host.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES)
-    private val labelColor = if (dark) Color.WHITE else 0xff202020.toInt()
-    private val divider = if (dark) 0x22ffffff else 0x10000000
-    private val accent = if (dark) 0xff31d99a.toInt() else 0xff00aa73.toInt()
+    private val context: Context,
+    private val title: CharSequence,
+    private val header: View? = null,
+) {
+    // 7858 的 QQMusicDialog 在黑色皮肤下也使用浅色面板。
+    private val labelColor = 0xff202020.toInt()
+    private val accent = 0xff00aa73.toInt()
     private val body = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-    private val actions = LinearLayout(context).apply {
-        gravity = Gravity.CENTER_VERTICAL
-        dividerDrawable = GradientDrawable().apply {
-            setColor(divider)
-            setSize(1, 1)
+    private var positive: Pair<String, View.OnClickListener>? = null
+    private var negative: Pair<String, View.OnClickListener>? = null
+    val dialog: Dialog by lazy {
+        runCatching { nativeDialog() }.getOrElse {
+            Log.w("自定义弹窗回退：${it.javaClass.simpleName}")
+            (body.parent as? android.view.ViewGroup)?.removeView(body)
+            fallback()
         }
-        showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
-    }
-    private val root = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        background = GradientDrawable().apply {
-            cornerRadius = 10.dp.toFloat()
-            setColor(if (dark) 0xff262626.toInt() else Color.WHITE)
-        }
-        clipToOutline = true
     }
 
     init {
-        requestWindowFeature(Window.FEATURE_NO_TITLE)
-        setTitle(title)
-        root.addView(header ?: label(title).apply {
-            gravity = Gravity.CENTER
-            textSize = 18f
-            setTypeface(typeface, Typeface.BOLD)
-            setPadding(16.dp, 14.dp, 16.dp, 10.dp)
-        }, MATCH_PARENT, WRAP_CONTENT)
-        root.addView(ScrollView(context).apply { addView(body, MATCH_PARENT, WRAP_CONTENT) },
-            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1f))
-        root.addView(line(), MATCH_PARENT, 1)
-        root.addView(actions, MATCH_PARENT, WRAP_CONTENT)
-        setContentView(android.widget.FrameLayout(context).apply {
-            setPadding(0, 20.dp, 0, 20.dp)
-            addView(root, MATCH_PARENT, WRAP_CONTENT)
-        })
-        window?.apply {
-            setBackgroundDrawableResource(android.R.color.transparent)
-            val width = host.resources.displayMetrics.widthPixels - 32.dp
-            setLayout(minOf(width, if (wide) 440.dp else 280.dp), WRAP_CONTENT)
-            setDimAmount(0.48f)
-        }
-        setCanceledOnTouchOutside(true)
+        header?.let(::content)
     }
 
-    private fun line() = View(context).apply { setBackgroundColor(divider) }
+    // 7858 的 QQMusicDialogBuilder.h 替换正文，保留宿主标题和操作栏。
+    private fun nativeDialog(): Dialog {
+        val type = context.classLoader.loadClass("com.tencent.qqmusic.ui.QQMusicDialog\$QQMusicDialogBuilder")
+        val builder = type.getConstructor(Context::class.java).newInstance(context)
+        val buttonTypes = arrayOf(String::class.java, View.OnClickListener::class.java)
+        val build = type.getMethod("d")
+        check(Dialog::class.java.isAssignableFrom(build.returnType))
+        type.getMethod("F", String::class.java).invoke(builder, if (header == null) title.toString() else "")
+        // 自定义正文槽不限制高度，长列表必须自己滚动，给标题和底部按钮留出空间。
+        val scroll = ScrollView(context).apply {
+            addView(body, MATCH_PARENT, WRAP_CONTENT)
+            val maxHeight = (context.resources.displayMetrics.heightPixels * 0.52f).toInt()
+            measure(View.MeasureSpec.makeMeasureSpec(208.dp, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(maxHeight, View.MeasureSpec.AT_MOST))
+            layoutParams = android.view.ViewGroup.LayoutParams(MATCH_PARENT, measuredHeight)
+        }
+        type.getMethod("h", View::class.java).invoke(builder, scroll)
+        type.getMethod("g", Boolean::class.javaPrimitiveType).invoke(builder, false)
+        negative?.let { type.getMethod("t", *buttonTypes).invoke(builder, it.first, it.second) }
+        positive?.let { type.getMethod("x", *buttonTypes).invoke(builder, it.first, it.second) }
+        val result = build.invoke(builder) as Dialog
+        check(scroll.parent != null)
+        return result
+    }
+
+    private fun fallback(): Dialog {
+        val theme = android.R.style.Theme_Material_Light_Dialog_Alert
+        val result = android.app.AlertDialog.Builder(context, theme)
+            .setTitle(if (header == null) title else null)
+            .setView(ScrollView(context).apply { addView(body) })
+            .setNegativeButton(negative?.first, null)
+            .setPositiveButton(positive?.first, null)
+            .create()
+        result.setOnShowListener {
+            negative?.let { result.getButton(android.content.DialogInterface.BUTTON_NEGATIVE).setOnClickListener(it.second) }
+            positive?.let { result.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener(it.second) }
+        }
+        return result
+    }
+
+    fun show() = dialog.show()
+    fun dismiss() = dialog.dismiss()
 
     private fun label(value: CharSequence) = TextView(context).apply {
         text = value
@@ -99,7 +102,7 @@ internal class MusicDialog(
 
     fun message(value: CharSequence, selectable: Boolean = false) {
         content(label(value).apply {
-            setPadding(22.dp, 6.dp, 22.dp, 18.dp)
+            setPadding(2.dp, 6.dp, 2.dp, 10.dp)
             setLineSpacing(3.dp.toFloat(), 1f)
             if (selectable) setTextIsSelectable(true)
         })
@@ -112,7 +115,7 @@ internal class MusicDialog(
             setTextColor(labelColor)
             buttonTintList = android.content.res.ColorStateList(
                 arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                intArrayOf(accent, if (dark) 0xffaaaaaa.toInt() else 0xff999999.toInt()),
+                intArrayOf(accent, 0xff999999.toInt()),
             )
             minHeight = 48.dp
             setPadding(8.dp, 6.dp, 8.dp, 6.dp)
@@ -122,8 +125,8 @@ internal class MusicDialog(
             setOnCheckedChangeListener { _, value -> if (enabled) changed(value) }
         }
         body.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-            marginStart = 16.dp
-            marginEnd = 12.dp
+            marginStart = 0
+            marginEnd = 0
         })
     }
 
@@ -138,12 +141,15 @@ internal class MusicDialog(
     }
 
     fun action(text: CharSequence, primary: Boolean = false, close: Boolean = true, click: ((View) -> Unit)? = null) {
-        val button = control(text, primary).apply {
-            setOnClickListener {
-                if (close) dismiss()
-                click?.invoke(it)
-            }
+        val listener = View.OnClickListener {
+            if (close) dismiss()
+            click?.invoke(it)
         }
-        actions.addView(button, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        // 原生操作栏只有两个按钮，复制全部、跟随主题放在正文末尾。
+        when {
+            primary -> positive = text.toString() to listener
+            negative == null -> negative = text.toString() to listener
+            else -> content(control(text, true).apply { setOnClickListener(listener) })
+        }
     }
 }

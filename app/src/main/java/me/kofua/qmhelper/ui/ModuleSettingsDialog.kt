@@ -2,7 +2,6 @@ package me.kofua.qmhelper.ui
 
 import java.lang.ref.WeakReference
 import android.content.Context
-import android.content.res.Configuration
 import android.graphics.Color
 import android.view.Gravity
 import android.view.View
@@ -14,7 +13,6 @@ import me.kofua.qmhelper.R
 import me.kofua.qmhelper.setting.Setting
 import me.kofua.qmhelper.setting.SettingPack
 import me.kofua.qmhelper.utils.Log
-import me.kofua.qmhelper.utils.isBlackSkinInUse
 import me.kofua.qmhelper.utils.dp
 import me.kofua.qmhelper.utils.string
 
@@ -22,8 +20,8 @@ import me.kofua.qmhelper.utils.string
 object ModuleSettingsDialog {
 
     @Volatile
-    private var active = WeakReference<MusicDialog>(null)
-    private var dialog: MusicDialog?
+    private var active = WeakReference<android.app.Dialog>(null)
+    private var dialog: android.app.Dialog?
         get() = active.get()
         set(value) { active = WeakReference(value) }
 
@@ -59,7 +57,7 @@ object ModuleSettingsDialog {
     // ------------------------------------------------------------------ 渲染
 
     fun showSubpage(context: Context, title: String, settings: (() -> Unit) -> List<Setting>) {
-        lateinit var page: MusicDialog
+        lateinit var page: android.app.Dialog
         val rows = settings {
             if (page.isShowing) {
                 page.dismiss()
@@ -70,19 +68,16 @@ object ModuleSettingsDialog {
         page.show()
     }
 
-    private fun buildDialog(context: Context, title: String, specs: List<Setting>, closeLabel: Int): MusicDialog {
-        val dark = runCatching { isBlackSkinInUse }.getOrElse {
-            context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
-                Configuration.UI_MODE_NIGHT_YES
-        }
+    private fun buildDialog(context: Context, title: String, specs: List<Setting>, closeLabel: Int): android.app.Dialog {
+        val dark = false
         val closeText = if (closeLabel == R.string.back) string(closeLabel) else context.getText(closeLabel)
         val header = (context as? android.app.Activity)?.let {
             me.kofua.qmhelper.setting.RestartAction.header(it, title, dark)
         }
-        return MusicDialog(context, title, header, wide = true).apply {
+        return MusicDialog(context, title, header).apply {
             content(buildContent(context, dark, specs))
             action(closeText, primary = true)
-        }
+        }.dialog
     }
 
     private fun buildContent(context: Context, dark: Boolean, specs: List<Setting>): View {

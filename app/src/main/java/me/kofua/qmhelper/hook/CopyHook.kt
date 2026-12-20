@@ -203,7 +203,7 @@ object CopyHook : BaseHook("CopyHook") {
         }
 
         try {
-            MusicDialog(context, string(R.string.copy_enhance), wide = true).apply {
+            MusicDialog(context, string(R.string.copy_enhance)).apply {
                 message(text, selectable = true)
                 action(context.getText(android.R.string.cancel))
                 action(string(R.string.copy_all)) {
