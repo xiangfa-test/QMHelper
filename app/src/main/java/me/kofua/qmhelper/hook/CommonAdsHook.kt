@@ -1,5 +1,6 @@
 package me.kofua.qmhelper.hook
 
+import me.kofua.qmhelper.utils.ModuleDiagnostics
 import android.app.Activity
 import android.content.SharedPreferences
 import android.net.Uri
@@ -82,10 +83,12 @@ object CommonAdsHook : BaseHook("CommonAdsHook") {
         }
         val reported = AtomicBoolean()
         return host.hookBefore(bind) { call ->
-            if (!prefs.getBoolean(PREF_HIDE_SINGER_BANNER, true)) return@hookBefore
-            val view = container.get(call.args[0]) as? ViewGroup ?: return@hookBefore
+            if (!prefs.getBoolean(PREF_HIDE_SINGER_BANNER, true)) return@hookBefore ModuleDiagnostics.result("singerBanner", "DISABLED")
+            val view = container.get(call.args[0]) as? ViewGroup
+                ?: return@hookBefore ModuleDiagnostics.result("singerBanner", "NO_VIEW", true)
             view.visibility = View.GONE
             call.result = unit
+            ModuleDiagnostics.result("singerBanner", "HIDDEN")
             if (reported.compareAndSet(false, true)) Log.i("推广：已屏蔽歌手页横幅，入口=$bind")
         }
     }
@@ -117,6 +120,8 @@ object CommonAdsHook : BaseHook("CommonAdsHook") {
             }
             val hide = prefs.getBoolean(PREF_HIDE_PLAYLIST_PROMOS, true)
             if (hide) call.result = null
+            ModuleDiagnostics.result(if (reported === childReported) "playlistChild" else "playlistVip",
+                if (hide) "BLOCKED" else "DISABLED")
             if (reported.compareAndSet(false, true)) {
                 Log.i("推广：歌单卡片 ${call.args[0]?.javaClass?.simpleName} hide=$hide")
             }

@@ -1,5 +1,6 @@
 package me.kofua.qmhelper.hook
 
+import me.kofua.qmhelper.utils.ModuleDiagnostics
 import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.host.HostApi
@@ -27,7 +28,9 @@ object PushNotificationHook : BaseHook("PushNotificationHook") {
         targets.forEach { (target, label) ->
             val method = targetMethod(host, target) ?: return@forEach
             host.hookBefore(method) { param ->
-                if (prefs.getBoolean(PREF_BLOCK_PROMOTIONAL_PUSH, false)) {
+                val block = prefs.getBoolean(PREF_BLOCK_PROMOTIONAL_PUSH, false)
+                if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.result("push:$target", if (block) "BLOCKED" else "DISABLED")
+                if (block) {
                     param.result = null
                     Log.step("推送拦截：已拦截$label")
                 }
