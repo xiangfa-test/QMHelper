@@ -20,7 +20,7 @@ internal class HookInfoCache(private val file: File) {
 
     fun read(key: String): HookInfo? {
         if (!file.isFile) return null
-        return file.inputStream().buffered().use { input ->
+        return file.inputStream().buffered(32 * 1024).use { input ->
             val header = DataInputStream(input)
             if (header.readInt() != FORMAT || header.readUTF() != key) return null
             HookInfoInput(input).use { it.readObject() as? HookInfo }
@@ -89,6 +89,7 @@ private class HookInfoInput(input: InputStream) : ObjectInputStream(input) {
 }
 
 /** Installed APKs are read in class-loader order. ZIP metadata avoids reading full Dex entries. */
+@OptIn(ExperimentalStdlibApi::class)
 internal fun apkDexFingerprint(apks: List<File>): String {
     require(apks.isNotEmpty())
     val digest = MessageDigest.getInstance("SHA-256")
@@ -108,5 +109,5 @@ internal fun apkDexFingerprint(apks: List<File>): String {
         }
     }
     check(foundDex) { "宿主 APK 没有可识别的 Dex" }
-    return digest.digest().joinToString("") { "%02x".format(it) }
+    return digest.digest().toHexString()
 }

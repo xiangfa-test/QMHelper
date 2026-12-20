@@ -66,6 +66,8 @@ class HookInfoCacheTest {
         val changedDex = apk("changed.apk", "classes.dex" to "a", "classes2.dex" to "c")
         val split = apk("split.apk", "classes.dex" to "split")
         val changedSplit = apk("changed-split.apk", "classes.dex" to "alter")
+        // 旧版缓存键，包含多 Dex 和分包边界。
+        assertEquals("ff0886ae1fd654bfccd9a442a2fbedc2dac3b07cf8f4308ca7fb943b06e9dec0", apkDexFingerprint(listOf(base, split)))
         assertEquals(apkDexFingerprint(listOf(base, split)), apkDexFingerprint(listOf(sameDex, split)))
         assertNotEquals(apkDexFingerprint(listOf(base, split)), apkDexFingerprint(listOf(changedDex, split)))
         assertNotEquals(apkDexFingerprint(listOf(base, split)), apkDexFingerprint(listOf(base, changedSplit)))
