@@ -263,6 +263,7 @@ internal class SettingsFileActions(
 
     private fun showImportError(error: Throwable) {
         // A backup can contain private or untrusted text. Keep it out of diagnostics.
+        ModuleDiagnostics.incident("import", "FAILED", error)
         ModuleDiagnostics.result("import", error.javaClass.simpleName, true)
         ModuleDiagnostics.event("importEnd", "failed=" + error.javaClass.simpleName)
         Log.w("配置导入失败（${error.javaClass.simpleName}）")

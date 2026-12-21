@@ -102,6 +102,7 @@ private fun Executable.installInterceptor(
                 startup.intercept(chain)
             } catch (error: Throwable) {
                 outcome = error.javaClass.name
+                ModuleDiagnostics.incident("$feature $phase $target", "THROWN", error)
                 ModuleDiagnostics.result("interceptor:$target", outcome, true)
                 throw error
             } finally {

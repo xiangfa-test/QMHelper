@@ -81,6 +81,24 @@ class DiagnosticResultsTest {
         assertEquals(RuntimeState.REVERTED, visibilityResult(true, false))
     }
 
+    @Test fun snapshotsKeepContextAndSymbolsButNeverExceptionMessages() {
+        val incidents = DiagnosticIncidents()
+        val error = IllegalArgumentException("private-contents")
+        incidents.note(1, "READ")
+        incidents.capture(2, "import", "FIRST", "Settings", error, true)
+        repeat(100) { incidents.note(3, "AFTER$it") }
+        incidents.capture(4, "import", "SECOND", null, error, false)
+        incidents.capture(5, "import", "LAST", null, error, false)
+        val log = buildString { incidents.writeTo(this) }
+        assertTrue(log.contains("before +1ms READ"))
+        assertTrue(log.contains("after +3ms AFTER2"))
+        assertTrue(log.contains("DiagnosticResultsTest#snapshots"))
+        assertTrue(log.contains("reason=LAST"))
+        assertFalse(log.contains("private-contents"))
+        assertFalse(log.contains("SECOND"))
+        assertFalse(log.contains("after +3ms AFTER3"))
+    }
+
     @Test fun refusesMissingOrPreviousRecording() {
         assertFalse(sameRecording(null, "old file"))
         assertFalse(sameRecording("a", "recordingId=b startedAtMs=42"))

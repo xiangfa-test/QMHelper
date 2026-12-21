@@ -121,7 +121,10 @@ object ModuleDiagnostics {
     @JvmStatic fun changed(stage: String, detail: String) = append(stage, detail, deduplicate = true)
 
     internal fun state(target: String, state: RuntimeState) {
-        if (active != null) result("ui:$target", state.name,
+        val session = active ?: return
+        session.incidents.note(SystemClock.elapsedRealtime() - session.started, "$target $state")
+        if (state == RuntimeState.REVERTED || state == RuntimeState.UNEXPECTED) incident(target, state.name)
+        result("ui:$target", state.name,
             state == RuntimeState.REVERTED || state == RuntimeState.UNEXPECTED)
     }
 
@@ -143,9 +146,19 @@ object ModuleDiagnostics {
         }, 48L)
     }
 
+    internal fun incident(target: String, code: String, error: Throwable? = null) {
+        val session = active ?: return
+        val at = SystemClock.elapsedRealtime()
+        session.incidents.capture(at - session.started, target, code,
+            HookEnv.currentActivity?.javaClass?.name, error, session.deep(at))
+        pending.trySend(Unit)
+    }
+
     internal fun begin(name: String): Operation? {
         val session = active ?: return null
-        val id = session.operations.start(name, SystemClock.elapsedRealtime() - session.started)
+        val at = SystemClock.elapsedRealtime() - session.started
+        val id = session.operations.start(name, at)
+        session.incidents.note(at, "task#$id start $name")
         pending.trySend(Unit)
         return Operation(session.operations, id)
     }
@@ -154,20 +167,28 @@ object ModuleDiagnostics {
         fun step(stage: DiagnosticStep, count: Int? = null) {
             val session = active ?: return
             if (session.operations !== owner) return
-            owner.step(id, stage, count, SystemClock.elapsedRealtime() - session.started)
+            val at = SystemClock.elapsedRealtime() - session.started
+            owner.step(id, stage, count, at)
+            session.incidents.note(at, "task#$id $stage")
             pending.trySend(Unit)
         }
 
         fun end(code: String) {
             val session = active ?: return
             if (session.operations !== owner) return
-            owner.end(id, code, SystemClock.elapsedRealtime() - session.started)
+            val at = SystemClock.elapsedRealtime() - session.started
+            owner.end(id, code, at)
+            session.incidents.note(at, "task#$id end")
             pending.trySend(Unit)
         }
     }
 
     @JvmStatic fun result(target: String, reason: String, failed: Boolean = false) {
         val session = active ?: return
+        if (failed && target != "import" && !target.startsWith("ui:") &&
+            !target.startsWith("interceptor:") && !target.startsWith("callback:")) {
+            incident(target, "BUSINESS_FAILURE")
+        }
         session.result(target, reason, failed)
         pending.trySend(Unit)
     }
@@ -235,6 +256,7 @@ object ModuleDiagnostics {
             it.className.startsWith("me.kofua.qmhelper.") &&
                 it.className != Log::class.java.name && it.className != javaClass.name
         }
+        if (value is Throwable) incident("log:${origin?.className}#${origin?.methodName}", "THROWN", value)
         val error = (value as? Throwable)?.javaClass?.simpleName
         val detail = "priority=$priority " + if (error != null) "error=$error" else safeLogSummary(value)
         session.log(origin?.toString() ?: "unknown", detail, priority >= android.util.Log.WARN || error != null)
@@ -254,6 +276,9 @@ object ModuleDiagnostics {
         private var evicted = 0
         val pendingViews = java.util.WeakHashMap<android.view.View, Boolean>()
         val calls = DiagnosticCalls()
+        val incidents = DiagnosticIncidents()
+        @Volatile var deepUntil = 0L
+        fun deep(now: Long) = now < deepUntil
         val operations = DiagnosticOperations()
         private val results = DiagnosticResults()
         private val logs = DiagnosticResults()
@@ -299,6 +324,7 @@ object ModuleDiagnostics {
         fun snapshot(): String = buildString {
             appendLine(header)
             appendLine("olderEventsDiscarded=$evicted")
+            incidents.writeTo(this)
             operations.writeTo(this)
             calls.writeFeatures(this, me.kofua.qmhelper.hook.HookReporter.lastResults.associate { it.feature to it.status.name })
             calls.writeTo(this)
