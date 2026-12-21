@@ -32,8 +32,15 @@ object PlayerTopEntrancesHook : BaseHook("PlayerTopEntrancesHook") {
             host.hookAfter(host.featureMethod(update)) { param ->
                 if (!prefs.getBoolean(PREF_HIDE_SKIN, false)) return@hookAfter
                 val delegate = param.thisObject ?: return@hookAfter
-                (entry.invoke(delegate) as? View)?.visibility = View.GONE
-                (animation?.invoke(delegate) as? View)?.visibility = View.GONE
+                val icon = entry.invoke(delegate) as? View
+                icon?.visibility = View.GONE
+                val animationView = animation?.invoke(delegate) as? View
+                animationView?.visibility = View.GONE
+                if (me.kofua.qmhelper.utils.ModuleDiagnostics.isRecording()) {
+                    if (icon == null) me.kofua.qmhelper.utils.ModuleDiagnostics.state("playerSkin", me.kofua.qmhelper.utils.RuntimeState.UNEXPECTED)
+                    else me.kofua.qmhelper.utils.ModuleDiagnostics.checkHidden("playerSkin", icon)
+                    if (animationView != null) me.kofua.qmhelper.utils.ModuleDiagnostics.checkHidden("playerSkinAnimation", animationView)
+                }
             }
         }
     }

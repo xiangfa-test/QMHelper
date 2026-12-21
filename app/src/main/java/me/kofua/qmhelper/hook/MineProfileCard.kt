@@ -152,7 +152,11 @@ internal object MineProfileCard {
     private fun Field?.view(instance: Any) = this?.get(instance) as? View
 
     private fun View?.gone() {
-        if (this != null && visibility != View.GONE) visibility = View.GONE
+        if (this != null && visibility != View.GONE) {
+            visibility = View.GONE
+            if (me.kofua.qmhelper.utils.ModuleDiagnostics.isRecording())
+                me.kofua.qmhelper.utils.ModuleDiagnostics.checkHidden("mineProfile", this)
+        }
     }
 
     private fun ViewGroup.descendants(): Sequence<View> = children.flatMap { child ->

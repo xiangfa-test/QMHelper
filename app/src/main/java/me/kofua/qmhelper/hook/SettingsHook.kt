@@ -308,6 +308,7 @@ object SettingsHook : BaseHook("SettingsHook") {
                 if (entries.isNotEmpty() && visible.isEmpty()) {
                     hiddenViews.putIfAbsent(view, view.visibility)
                     view.visibility = View.GONE
+                    if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.checkHidden("settingEntries", view)
                 } else if (visible.isNotEmpty()) {
                     hiddenViews.remove(view)?.let { view.visibility = it }
                 }
@@ -409,6 +410,7 @@ object SettingsHook : BaseHook("SettingsHook") {
                     }
                 }
                 view.visibility = View.GONE
+                if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.checkHidden("settingEntries", view)
             }
             if (session != 0L) ModuleDiagnostics.result(key, "fields=${fields.size}/valid=$valid/hidden=$hidden", valid == 0)
         }

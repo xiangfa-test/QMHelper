@@ -25,6 +25,7 @@ object SearchPageHook : BaseHook("SearchPageHook") {
         val previousVisibility = WeakHashMap<View, Int>()
         fun hideIfEnabled(view: View, option: String): Boolean {
             if (!enabled(option)) {
+                if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.state("search$option", me.kofua.qmhelper.utils.RuntimeState.DISABLED)
                 val previous = previousVisibility.remove(view)
                 if (previous != null) view.visibility = previous
                 if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.result("search:$option", if (previous == null) "DISABLED" else "RESTORED")
@@ -32,6 +33,7 @@ object SearchPageHook : BaseHook("SearchPageHook") {
             }
             previousVisibility.putIfAbsent(view, view.visibility)
             view.visibility = View.GONE
+            if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.checkHidden("search$option", view)
             if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.result("search:$option", "HIDDEN")
             return true
         }

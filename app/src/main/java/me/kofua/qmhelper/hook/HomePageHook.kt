@@ -201,6 +201,7 @@ object HomePageHook : BaseHook("HomePageHook") {
             hiddenViews[view] = Unit
             if (view.visibility != View.GONE) {
                 view.visibility = View.GONE
+                if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.checkHidden("desktopFreeEntry", view)
                 if (reported.add(page)) Log.done("$page：已隐藏免费听歌入口")
             }
         }

@@ -110,6 +110,14 @@ internal class DiagnosticOperations {
 }
 
 /** 同一入口独立采样，保留状态变化、异常和周期样本。 */
+internal enum class RuntimeState { DISABLED, APPLIED, VERIFIED, REVERTED, UNEXPECTED, DETACHED }
+
+internal fun visibilityResult(attached: Boolean, hidden: Boolean) = when {
+    !attached -> RuntimeState.DETACHED
+    hidden -> RuntimeState.VERIFIED
+    else -> RuntimeState.REVERTED
+}
+
 internal class DiagnosticCalls {
     private class Stats {
         var count = 0L

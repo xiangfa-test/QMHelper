@@ -83,10 +83,17 @@ object CommonAdsHook : BaseHook("CommonAdsHook") {
         }
         val reported = AtomicBoolean()
         return host.hookBefore(bind) { call ->
-            if (!prefs.getBoolean(PREF_HIDE_SINGER_BANNER, true)) return@hookBefore ModuleDiagnostics.result("singerBanner", "DISABLED")
+            if (!prefs.getBoolean(PREF_HIDE_SINGER_BANNER, true)) {
+                if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.state("singerBanner", me.kofua.qmhelper.utils.RuntimeState.DISABLED)
+                return@hookBefore ModuleDiagnostics.result("singerBanner", "DISABLED")
+            }
             val view = container.get(call.args[0]) as? ViewGroup
-                ?: return@hookBefore ModuleDiagnostics.result("singerBanner", "NO_VIEW", true)
+                ?: run {
+                    if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.state("singerBanner", me.kofua.qmhelper.utils.RuntimeState.UNEXPECTED)
+                    return@hookBefore ModuleDiagnostics.result("singerBanner", "NO_VIEW", true)
+                }
             view.visibility = View.GONE
+            if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.checkHidden("singerBanner", view)
             call.result = unit
             ModuleDiagnostics.result("singerBanner", "HIDDEN")
             if (reported.compareAndSet(false, true)) Log.i("推广：已屏蔽歌手页横幅，入口=$bind")

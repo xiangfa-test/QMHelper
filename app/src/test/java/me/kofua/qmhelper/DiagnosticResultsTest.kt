@@ -74,6 +74,13 @@ class DiagnosticResultsTest {
         assertTrue(log.contains("B install=SUCCESS runtime=NO_EVIDENCE"))
     }
 
+    @Test fun hiddenVerificationNeedsAnAttachedView() {
+        assertEquals(RuntimeState.DETACHED, visibilityResult(false, false))
+        assertEquals(RuntimeState.DETACHED, visibilityResult(false, true))
+        assertEquals(RuntimeState.VERIFIED, visibilityResult(true, true))
+        assertEquals(RuntimeState.REVERTED, visibilityResult(true, false))
+    }
+
     @Test fun refusesMissingOrPreviousRecording() {
         assertFalse(sameRecording(null, "old file"))
         assertFalse(sameRecording("a", "recordingId=b startedAtMs=42"))

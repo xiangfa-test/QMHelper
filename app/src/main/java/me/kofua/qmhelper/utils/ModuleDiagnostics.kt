@@ -120,6 +120,29 @@ object ModuleDiagnostics {
     @JvmStatic fun event(stage: String, detail: String) = append(stage, detail, deduplicate = false)
     @JvmStatic fun changed(stage: String, detail: String) = append(stage, detail, deduplicate = true)
 
+    internal fun state(target: String, state: RuntimeState) {
+        if (active != null) result("ui:$target", state.name,
+            state == RuntimeState.REVERTED || state == RuntimeState.UNEXPECTED)
+    }
+
+    // 只观察，不修正宿主。按控件合并短时间内重复绑定，避免队列持有页面。
+    internal fun checkHidden(target: String, view: android.view.View) {
+        val session = active ?: return
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) return
+        if (session.pendingViews.put(view, true) != null) return
+        state(target, RuntimeState.APPLIED)
+        val ref = java.lang.ref.WeakReference(view)
+        val id = session.started
+        handler.postDelayed({
+            val current = active
+            if (current != null && current.started == id) {
+                val item = ref.get()
+                if (item != null) current.pendingViews.remove(item)
+                state(target, visibilityResult(item?.isAttachedToWindow == true, item?.visibility == android.view.View.GONE))
+            }
+        }, 48L)
+    }
+
     internal fun begin(name: String): Operation? {
         val session = active ?: return null
         val id = session.operations.start(name, SystemClock.elapsedRealtime() - session.started)
@@ -229,6 +252,7 @@ object ModuleDiagnostics {
         private var pinnedChars = 0
         private var traceChars = 0
         private var evicted = 0
+        val pendingViews = java.util.WeakHashMap<android.view.View, Boolean>()
         val calls = DiagnosticCalls()
         val operations = DiagnosticOperations()
         private val results = DiagnosticResults()
