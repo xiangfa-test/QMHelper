@@ -208,7 +208,10 @@ internal class SettingsFileActions(
     }
 
     private fun previewImport(uri: Uri) {
+        val trace = ModuleDiagnostics.begin("import")
+        trace?.step(DiagnosticStep.SELECTED)
         mainScope.launch {
+            trace?.step(DiagnosticStep.READ)
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     checkNotNull(currentContext.contentResolver.openInputStream(uri))
@@ -216,28 +219,35 @@ internal class SettingsFileActions(
                 }
             }
             result.onSuccess { backup ->
+                trace?.step(DiagnosticStep.PREVIEW, backup.count)
                 ModuleDiagnostics.event("importPreview", "count=" + backup.count + " skipped=" + backup.skipped)
                 if (backup.skipped > 0) Log.w("配置导入：跳过 ${backup.skipped} 个无效或不支持的设置项")
                 if (backup.count == 0) {
+                    trace?.end("EMPTY")
                     BannerTips.error(R.string.prefs_import_empty)
                     return@onSuccess
                 }
-                activity?.showMessageDialog(
+                val dialog = activity?.showMessageDialog(
                     string(R.string.prefs_import_title),
                     string(R.string.prefs_import_confirm, backup.count, backup.skipped),
                     string(R.string.prefs_import_title),
                     string(R.string.no),
-                ) { applyImport(backup) }
-            }.onFailure(::showImportError)
+                    negClick = { trace?.end("CANCELLED") },
+                ) { applyImport(backup, trace) }
+                if (dialog == null) trace?.end("NO_DIALOG")
+            }.onFailure { trace?.end(it.javaClass.simpleName); showImportError(it) }
         }
     }
 
-    private fun applyImport(backup: PreferenceBackup.Import) {
+    private fun applyImport(backup: PreferenceBackup.Import, trace: ModuleDiagnostics.Operation?) {
+        trace?.step(DiagnosticStep.CONFIRMED)
         mainScope.launch {
             val result = withContext(Dispatchers.IO) {
+                trace?.step(DiagnosticStep.WRITE, backup.count)
                 runCatching { backup.applyTo(sPrefs) }
             }
             result.onSuccess {
+                trace?.end("APPLIED")
                 ModuleDiagnostics.result("import", "APPLIED")
                 ModuleDiagnostics.event("importEnd", "applied=" + backup.count)
                 Log.i("配置导入：已写入 ${backup.count} 个设置项")
@@ -247,7 +257,7 @@ internal class SettingsFileActions(
                     R.string.yes,
                     R.string.no,
                 ) { activity?.let(restart) }
-            }.onFailure(::showImportError)
+            }.onFailure { trace?.end(it.javaClass.simpleName); showImportError(it) }
         }
     }
 
@@ -262,6 +272,8 @@ internal class SettingsFileActions(
     private fun exportPreferences(uri: Uri) {
         mainScope.launch {
             val operation = ModuleDiagnostics.begin("export")
+            operation?.step(DiagnosticStep.SELECTED)
+            operation?.step(DiagnosticStep.WRITE)
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     checkNotNull(currentContext.contentResolver.openOutputStream(uri, "wt"))

@@ -167,6 +167,8 @@ object CoverSweeper {
     private fun sweep(reason: String, manual: Boolean = false, downloads: List<File>? = null, grants: Map<File, Uri> = emptyMap()): ScanResult? {
         if (!manual && !sPrefs.getBoolean(KEY_SWITCH, false)) return null
         val operation = ModuleDiagnostics.begin("cover:$reason")
+        operation?.step(if (manual) DiagnosticStep.MANUAL else DiagnosticStep.ENABLED)
+        operation?.step(DiagnosticStep.GRANTED, grants.size)
         try {
             if (!loaded) {
                 loadDone()
@@ -219,6 +221,17 @@ object CoverSweeper {
                 Log.w("补封面（$reason）：权限受限 $denied，写入失败 $writeFailed，可申请 ${requests.size} $details".trim())
             }
             if (manual || added > 0) Log.done("补封面（$reason）：已添加 $added，已有封面 $alreadyCovered，未添加 $skipped，缺图 $noImage，格式不支持 $unsupported，文件变化 $changed，读取失败 $readFailed")
+            if (operation != null) {
+                operation.step(DiagnosticStep.FILES, added + alreadyCovered + skipped)
+                operation.step(DiagnosticStep.ADDED, added)
+                operation.step(DiagnosticStep.COVERED, alreadyCovered)
+                operation.step(DiagnosticStep.FORMAT, unsupported)
+                operation.step(DiagnosticStep.CHANGED, changed)
+                operation.step(DiagnosticStep.MISSING_IMAGE, noImage)
+                operation.step(DiagnosticStep.READ_FAILED, readFailed)
+                operation.step(DiagnosticStep.WRITE_FAILED, writeFailed)
+                operation.step(DiagnosticStep.DENIED, denied)
+            }
             operation?.end("added=$added covered=$alreadyCovered skipped=$skipped")
             return result
         } catch (e: Exception) {
