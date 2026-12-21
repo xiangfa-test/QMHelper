@@ -65,6 +65,7 @@ object ModuleDiagnostics {
     @Synchronized
     fun setEnabled(context: Context, enabled: Boolean) {
         if (!enabled) {
+            active?.deepUntil = 0L
             event("recording", "stop")
             active = null
             return
@@ -144,6 +145,15 @@ object ModuleDiagnostics {
                 state(target, visibilityResult(item?.isAttachedToWindow == true, item?.visibility == android.view.View.GONE))
             }
         }, 48L)
+    }
+
+    internal fun toggleDeep(): Boolean {
+        val session = active ?: return false
+        val now = SystemClock.elapsedRealtime()
+        val enable = !session.deep(now)
+        session.deepUntil = if (enable) now + 60_000L else 0L
+        event("deepTrace", if (enable) "START durationMs=60000" else "STOP")
+        return enable
     }
 
     internal fun incident(target: String, code: String, error: Throwable? = null) {
@@ -242,8 +252,12 @@ object ModuleDiagnostics {
                            replaced: Boolean = false, edited: Boolean = false) {
         val session = active ?: return
         synchronized(session) {
-            val at = SystemClock.elapsedRealtime() - session.started
-            if (session.calls.record(key, outcome, failed, durationUs, at, replaced, edited)) {
+            val now = SystemClock.elapsedRealtime()
+            val at = now - session.started
+            val deep = session.deep(now)
+            if (session.calls.record(key, outcome, failed, durationUs, at, replaced, edited, deep)) {
+                if (deep) session.incidents.note(at, "$key $outcome")
+
                 session.append(stage, "$key $outcome durationUs=$durationUs".take(MAX_DETAIL_LENGTH), false)
             }
         }
@@ -324,6 +338,7 @@ object ModuleDiagnostics {
         fun snapshot(): String = buildString {
             appendLine(header)
             appendLine("olderEventsDiscarded=$evicted")
+            appendLine("deepTraceRemainingMs=${(deepUntil - SystemClock.elapsedRealtime()).coerceAtLeast(0L)}")
             incidents.writeTo(this)
             operations.writeTo(this)
             calls.writeFeatures(this, me.kofua.qmhelper.hook.HookReporter.lastResults.associate { it.feature to it.status.name })

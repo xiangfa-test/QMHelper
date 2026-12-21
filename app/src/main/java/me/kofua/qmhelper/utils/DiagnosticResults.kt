@@ -134,7 +134,7 @@ internal class DiagnosticCalls {
     private var overflow = 0L
 
     fun record(key: String, outcome: String, failed: Boolean, durationUs: Long, at: Long,
-               replaced: Boolean = false, edited: Boolean = false): Boolean {
+               replaced: Boolean = false, edited: Boolean = false, deep: Boolean = false): Boolean {
         if (calls.size >= 1024 && key !in calls) {
             overflow++
             return failed || overflow % 64 == 1L
@@ -144,7 +144,7 @@ internal class DiagnosticCalls {
         if (failed) stat.failures++
         if (replaced) stat.replaced++
         if (edited) stat.edited++
-        val keep = failed || stat.count <= 3 || stat.last != outcome || stat.count % 64 == 0L
+        val keep = deep || failed || stat.count <= 3 || stat.last != outcome || stat.count % 64 == 0L
         if (keep) stat.sampled++
         stat.maxUs = maxOf(stat.maxUs, durationUs)
         stat.last = outcome

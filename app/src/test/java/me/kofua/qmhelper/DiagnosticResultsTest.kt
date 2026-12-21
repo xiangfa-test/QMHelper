@@ -99,6 +99,13 @@ class DiagnosticResultsTest {
         assertFalse(log.contains("after +3ms AFTER3"))
     }
 
+    @Test fun deepModeOverridesSamplingOnlyWhileEnabled() {
+        val calls = DiagnosticCalls()
+        repeat(4) { calls.record("hot", "OK", false, 1, 1) }
+        assertTrue(calls.record("hot", "OK", false, 1, 2, deep = true))
+        assertFalse(calls.record("hot", "OK", false, 1, 3))
+    }
+
     @Test fun refusesMissingOrPreviousRecording() {
         assertFalse(sameRecording(null, "old file"))
         assertFalse(sameRecording("a", "recordingId=b startedAtMs=42"))
