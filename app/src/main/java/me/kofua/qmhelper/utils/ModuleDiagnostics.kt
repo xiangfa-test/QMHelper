@@ -276,6 +276,7 @@ object ModuleDiagnostics {
             appendLine(header)
             appendLine("olderEventsDiscarded=$evicted")
             operations.writeTo(this)
+            calls.writeFeatures(this, me.kofua.qmhelper.hook.HookReporter.lastResults.associate { it.feature to it.status.name })
             calls.writeTo(this)
             results.writeTo(this)
             logs.writeTo(this, "Module log summary")

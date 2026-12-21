@@ -64,6 +64,16 @@ class DiagnosticResultsTest {
         assertTrue(lines[2].endsWith("PENDING steps=[+8ms FILES=111]"))
     }
 
+    @Test fun runtimeDoesNotInferSuccessFromInstallationOrDoubleCountCallbacks() {
+        val calls = DiagnosticCalls()
+        for (stage in listOf("enter", "callback", "exit")) {
+            calls.record("A before $stage method", "ok", false, 0, 1, replaced = stage == "callback")
+        }
+        val log = buildString { calls.writeFeatures(this, mapOf("A" to "PARTIAL", "B" to "SUCCESS")) }
+        assertTrue(log.contains("A install=PARTIAL runtime=APPLIED entered=1 exited=1"))
+        assertTrue(log.contains("B install=SUCCESS runtime=NO_EVIDENCE"))
+    }
+
     @Test fun refusesMissingOrPreviousRecording() {
         assertFalse(sameRecording(null, "old file"))
         assertFalse(sameRecording("a", "recordingId=b startedAtMs=42"))

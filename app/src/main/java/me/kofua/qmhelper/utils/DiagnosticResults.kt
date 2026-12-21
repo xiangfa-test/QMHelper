@@ -144,6 +144,41 @@ internal class DiagnosticCalls {
         return keep
     }
 
+    // 只在导出时汇总。一次调用分别产生 enter、callback、exit，不能把三者相加。
+    fun writeFeatures(out: StringBuilder, installed: Map<String, String>) {
+        class Counts(var entered: Long = 0, var exited: Long = 0, var failures: Long = 0,
+                     var replaced: Long = 0, var edited: Long = 0)
+        val rows = linkedMapOf<String, Counts>()
+        installed.keys.forEach { rows[it] = Counts() }
+        for ((key, stats) in calls) {
+            val parts = key.split(' ', limit = 4)
+            if (parts.size != 4) continue
+            val row = rows.getOrPut(parts[0]) { Counts() }
+            when (parts[2]) {
+                "enter" -> row.entered += stats.count
+                "exit" -> {
+                    row.exited += stats.count
+                    row.failures += stats.failures
+                }
+                "callback" -> {
+                    row.replaced += stats.replaced
+                    row.edited += stats.edited
+                }
+            }
+        }
+        out.appendLine("Feature runtime")
+        for ((name, row) in rows) {
+            val status = when {
+                row.failures > 0 -> "ERROR"
+                row.replaced + row.edited > 0 -> "APPLIED"
+                row.entered > 0 -> "TRIGGERED"
+                else -> "NO_EVIDENCE"
+            }
+            out.appendLine("$name install=${installed[name] ?: "UNKNOWN"} runtime=$status " +
+                "entered=${row.entered} exited=${row.exited} errors=${row.failures} replaced=${row.replaced} argsEdited=${row.edited}")
+        }
+    }
+
     fun writeTo(out: StringBuilder) {
         out.appendLine("Hook activity (overflow=$overflow)")
         for ((key, s) in calls) {
