@@ -129,8 +129,9 @@ object NativeSettingsPage {
             fun currentRows() = settings?.invoke { refresh() } ?: SettingPack.forActivity(activity).getSettings()
             val settingsToDisplay = currentRows()
             if (!rendersDisabledRows && settingsToDisplay.any { !it.enabled || it.disabledBy != null }) return false
-            fun bindDependencies(rows: List<Setting>) = rows.forEach { spec ->
+            settingsToDisplay.forEach { spec ->
                 spec.disabledBy?.refreshDependents = {
+                    spec.refreshSwitch?.invoke()
                     // 宿主重建数据后可能跳过相同条目的重绑，直接更新仍绑定此项的行。
                     boundRows.filterValues { it.get() === spec }.keys.forEach { row ->
                         restoreRowAppearance(row)
@@ -138,7 +139,6 @@ object NativeSettingsPage {
                     }
                 }
             }
-            bindDependencies(settingsToDisplay)
             var providers = buildProviders(activity, event, providerConstructor, settingsToDisplay)
             check(providers.isNotEmpty()) { "未能构建任何原生设置项" }
 
@@ -153,7 +153,7 @@ object NativeSettingsPage {
             }
 
             refresh = {
-                providers = buildProviders(activity, event, providerConstructor, currentRows().also(::bindDependencies))
+                providers = buildProviders(activity, event, providerConstructor, currentRows())
                 pack.callMethod("rebuildSetting")
                 pack.callMethod("notifyEvent", 0)
                 Unit
@@ -275,7 +275,21 @@ object NativeSettingsPage {
         val list = CopyOnWriteArrayList<Any>()
         for (spec in settings) {
             val hostSetting = checkNotNull(spec.toHostSetting(activity)) { "无法构建设置项：${spec.title}" }
-            if (spec.disabledBy != null) dependentSettings[hostSetting] = WeakReference(spec)
+            if (spec.confirmEnable != null || spec.disabledBy?.confirmEnable != null) {
+                val target = WeakReference(hostSetting)
+                spec.refreshSwitch = {
+                    // Rebind after the host finishes its own switch animation and callback.
+                    boundRows.filterValues { it.get() === spec }.keys.forEach { row ->
+                        row.post {
+                            if (boundRows[row]?.get() === spec) target.get()?.let { item ->
+                                runCatching { row.callMethod(hookInfo.settingView.setSetting.name, item) }
+                                    .onFailure { Log.e(it) }
+                            }
+                        }
+                    }
+                }
+            }
+            if (spec.disabledBy != null || spec.confirmEnable != null) dependentSettings[hostSetting] = WeakReference(spec)
             else if (!spec.enabled) disabledSettings[hostSetting] = Unit
             list.add(withHandler(providerHandler, InvocationHandler { _, _, _ -> hostSetting }) {
                 constructor.newInstance(activity, event)

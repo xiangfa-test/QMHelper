@@ -163,7 +163,7 @@ class SettingPack private constructor(host: Activity) {
         ))
     }
 
-    private fun experimentalSettings(refresh: () -> Unit) = buildList {
+    private fun experimentalSettings() = buildList {
         add(Setting.category(R.string.prefs_experimental_notice))
         add(Setting.category(R.string.prefs_section_glass))
         add(Setting.switch(
@@ -197,11 +197,10 @@ class SettingPack private constructor(host: Activity) {
         }.requiresHost(LiquidGlassHook.isDeviceSupported() && SettingCompatibility.switch(LiquidGlassHook.PREF_ENABLED))
         hidden.confirmEnable = { confirm ->
             activity?.showMessageDialog("完全隐藏底栏", "开启后可能会导致页面移动困难，确定开启吗？",
-                "确定开启", "取消") { confirm() }?.setOnDismissListener { refresh() } ?: refresh()
+                "确定开启", "取消") { confirm() }
         }
         add(motionSwitch(LiquidGlassHook.PREF_SWIPE, R.string.prefs_glass_swipe, R.string.prefs_glass_swipe_summary)
             .forceOnWhen(hidden))
-        hidden.afterDisable = refresh
         add(hidden)
         add(Setting.button(R.string.prefs_glass_selection_color_title) {
             optionDialogs.onGlassSelectionColorClicked()
@@ -248,7 +247,7 @@ class SettingPack private constructor(host: Activity) {
         add(pageEntry(R.string.prefs_page_promos, ::promotionSettings))
         add(pageEntry(R.string.prefs_page_tools, ::toolSettings))
         add(pageEntry(R.string.prefs_category_misc, ::localMusicSettings))
-        add(refreshablePage(R.string.prefs_page_experimental, ::experimentalSettings))
+        add(pageEntry(R.string.prefs_page_experimental, ::experimentalSettings))
         if (sPrefs.getBoolean("hidden", false)) {
             add(pageEntry(R.string.prefs_category_hidden, ::hiddenSettings))
         }

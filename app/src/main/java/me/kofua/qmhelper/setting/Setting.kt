@@ -121,7 +121,7 @@ class Setting {
     var longClickListener: View.OnLongClickListener? = null
     private var supported = true
     internal var confirmEnable: ((() -> Unit) -> Unit)? = null
-    internal var afterDisable: (() -> Unit)? = null
+    internal var refreshSwitch: (() -> Unit)? = null
 
     internal fun forceOnWhen(controller: Setting) = apply {
         disabledBy = controller
@@ -137,12 +137,19 @@ class Setting {
     internal fun changeSwitch(checked: Boolean) {
         if (!enabled || (refreshDependents != null && isSwitchOn?.invoke() == checked)) return
         if (checked) confirmEnable?.let { ask ->
-            ask { if (enabled && isSwitchOn?.invoke() != true) onSwitchChanged?.invoke(true) }
+            // Roll back the tentative native toggle even if the dialog is dismissed via Back.
+            refreshSwitch?.invoke()
+            ask {
+                if (enabled && isSwitchOn?.invoke() != true) {
+                    onSwitchChanged?.invoke(true)
+                    refreshSwitch?.invoke()
+                    refreshDependents?.invoke()
+                }
+            }
             return
         }
         onSwitchChanged?.invoke(checked)
         refreshDependents?.invoke()
-        if (!checked) afterDisable?.invoke()
     }
 
     fun requiresHost(supported: Boolean): Setting = apply {

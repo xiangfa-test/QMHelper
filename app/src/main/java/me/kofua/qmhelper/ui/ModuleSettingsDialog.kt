@@ -113,6 +113,10 @@ object ModuleSettingsDialog {
         }
 
         specs.forEachIndexed { index, spec ->
+            if (spec.confirmEnable != null) spec.refreshSwitch = {
+                root.removeViewAt(index)
+                root.addView(buildSwitchRow(context, spec), index)
+            }
             spec.disabledBy?.refreshDependents = {
                 root.removeViewAt(index)
                 root.addView(buildSwitchRow(context, spec), index)
