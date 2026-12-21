@@ -141,7 +141,33 @@ object SettingsHook : BaseHook("SettingsHook") {
 
     // ------------------------------------------------------------------ 设置项外观
 
-    // 宿主首次展示后会再次刷新整页。仅扩大当前页面的设置行回收池，不跨页面持有 View。
+    // 仅借用已退出的同一窗口中的设置行。弱引用允许系统随时释放旧列表及其回收池。
+    private class MoreRows(list: ViewGroup, val adapter: Class<*>, val kind: Int, val capacity: Int) {
+        val previous = java.lang.ref.WeakReference(list)
+        val config = android.content.res.Configuration(list.resources.configuration)
+        val created = SystemClock.uptimeMillis()
+
+        fun reuse(page: ViewGroup): Int {
+            val old = previous.get() ?: return 0
+            if (old.isAttachedToWindow || old.id == View.NO_ID || SystemClock.uptimeMillis() - created > 120_000) return 0
+            val list = page.findViewById<ViewGroup>(old.id) ?: return 0
+            if (list === old || list.javaClass != old.javaClass || list.context !== old.context ||
+                config != list.resources.configuration || list.callMethod("getAdapter")?.javaClass != adapter) return 0
+            val from = old.callMethod("getRecycledViewPool") ?: return 0
+            val to = list.callMethod("getRecycledViewPool") ?: return 0
+            if (from === to) return 0
+            to.callMethod("setMaxRecycledViews", kind, capacity)
+            var moved = 0
+            while (moved < capacity) {
+                val holder = from.callMethod("getRecycledView", kind) ?: break
+                to.callMethod("putRecycledView", holder)
+                moved++
+            }
+            return moved
+        }
+    }
+
+    private var moreRows: MoreRows? = null
     private fun tuneMoreList(host: HostApi) {
         val type = hookInfo.settingView.clazz.from(classLoader) ?: return
         val created = host.clazz(ClassLocator("com.tencent.qqmusic.fragment.morefeatures.MoreFeaturesFragment", "更多页"))
@@ -149,6 +175,13 @@ object SettingsHook : BaseHook("SettingsHook") {
             ?: return
         host.hookAfter(created) { call ->
             val page = call.args.firstOrNull() as? ViewGroup ?: return@hookAfter
+            val previous = moreRows
+            moreRows = null
+            if (previous != null) {
+                val reused = runCatching { previous.reuse(page) }
+                if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.event("moreReuse",
+                    reused.getOrNull()?.toString() ?: reused.exceptionOrNull()?.javaClass?.simpleName.orEmpty())
+            }
             page.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
                 override fun onPreDraw(): Boolean {
                     page.viewTreeObserver.removeOnPreDrawListener(this)
@@ -172,6 +205,10 @@ object SettingsHook : BaseHook("SettingsHook") {
                 val pool = group.callMethod("getRecycledViewPool") ?: return null
                 val capacity = rows.size.coerceAtMost(32)
                 pool.callMethod("setMaxRecycledViews", kind, capacity)
+                val adapter = group.callMethod("getAdapter") ?: return capacity
+                val manager = group.callMethod("getLayoutManager") ?: return capacity
+                manager.callMethod("setRecycleChildrenOnDetach", true)
+                moreRows = MoreRows(group, adapter.javaClass, kind, capacity)
                 return capacity
             }
         }
