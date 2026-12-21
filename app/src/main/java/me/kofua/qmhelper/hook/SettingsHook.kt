@@ -141,19 +141,36 @@ object SettingsHook : BaseHook("SettingsHook") {
 
     // ------------------------------------------------------------------ 设置项外观
 
-    // 仅借用已退出的同一窗口中的设置行。弱引用允许系统随时释放旧列表及其回收池。
-    private class MoreRows(list: ViewGroup, val adapter: Class<*>, val kind: Int, val capacity: Int) {
+    // 同一窗口短时复用已退出页面的设置行。仅缓存一个回收池，窗口销毁或超时即释放。
+    private class MoreRows(list: ViewGroup, val adapter: Class<*>, val kind: Int, val capacity: Int,
+                           val from: Any) : View.OnAttachStateChangeListener, Runnable {
+        private val window = list.rootView
+        private val id = list.id
+        private val owner = list.context
+        private val type = list.javaClass
+        fun remember() {
+            moreRows?.run()
+            moreRows = this
+            window.addOnAttachStateChangeListener(this)
+            handler.postDelayed(this, 60_000)
+        }
+        override fun onViewAttachedToWindow(v: View) = Unit
+        override fun onViewDetachedFromWindow(v: View) = run()
+        override fun run() {
+            if (moreRows === this) moreRows = null
+            window.removeOnAttachStateChangeListener(this)
+            handler.removeCallbacks(this)
+        }
+
         val previous = java.lang.ref.WeakReference(list)
         val config = android.content.res.Configuration(list.resources.configuration)
-        val created = SystemClock.uptimeMillis()
 
         fun reuse(page: ViewGroup): Int {
-            val old = previous.get() ?: return 0
-            if (old.isAttachedToWindow || old.id == View.NO_ID || SystemClock.uptimeMillis() - created > 120_000) return 0
-            val list = page.findViewById<ViewGroup>(old.id) ?: return 0
-            if (list === old || list.javaClass != old.javaClass || list.context !== old.context ||
+            val old = previous.get()
+            if (old?.isAttachedToWindow == true || id == View.NO_ID || !window.isAttachedToWindow) return 0
+            val list = page.findViewById<ViewGroup>(id) ?: return 0
+            if (list === old || list.javaClass != type || list.context !== owner ||
                 config != list.resources.configuration || list.callMethod("getAdapter")?.javaClass != adapter) return 0
-            val from = old.callMethod("getRecycledViewPool") ?: return 0
             val to = list.callMethod("getRecycledViewPool") ?: return 0
             if (from === to) return 0
             to.callMethod("setMaxRecycledViews", kind, capacity)
@@ -176,8 +193,8 @@ object SettingsHook : BaseHook("SettingsHook") {
         host.hookAfter(created) { call ->
             val page = call.args.firstOrNull() as? ViewGroup ?: return@hookAfter
             val previous = moreRows
-            moreRows = null
             if (previous != null) {
+                previous.run()
                 val reused = runCatching { previous.reuse(page) }
                 if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.event("moreReuse",
                     reused.getOrNull()?.toString() ?: reused.exceptionOrNull()?.javaClass?.simpleName.orEmpty())
@@ -208,7 +225,7 @@ object SettingsHook : BaseHook("SettingsHook") {
                 val adapter = group.callMethod("getAdapter") ?: return capacity
                 val manager = group.callMethod("getLayoutManager") ?: return capacity
                 manager.callMethod("setRecycleChildrenOnDetach", true)
-                moreRows = MoreRows(group, adapter.javaClass, kind, capacity)
+                MoreRows(group, adapter.javaClass, kind, capacity, pool).remember()
                 return capacity
             }
         }
