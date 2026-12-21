@@ -58,6 +58,7 @@ object SettingsHook : BaseHook("SettingsHook") {
         var installed = 0
         installed += hookAppStarter(host)
         installed += hookSettingView(host)
+        tuneMoreList(host)
         installed += installSettingsEntry(host, hookInfo.setting) { purifyMoreItems }
         installed += hideDrawerShortcuts(host)
         installed += hookKolEntry(host)
@@ -139,6 +140,47 @@ object SettingsHook : BaseHook("SettingsHook") {
     }
 
     // ------------------------------------------------------------------ 设置项外观
+
+    // 宿主首次展示后会再次刷新整页。仅扩大当前页面的设置行回收池，不跨页面持有 View。
+    private fun tuneMoreList(host: HostApi) {
+        val type = hookInfo.settingView.clazz.from(classLoader) ?: return
+        val created = host.clazz(ClassLocator("com.tencent.qqmusic.fragment.morefeatures.MoreFeaturesFragment", "更多页"))
+            ?.declaredMethods?.firstOrNull { it.name == "onViewCreated" && it.parameterTypes.firstOrNull() == View::class.java }
+            ?: return
+        host.hookAfter(created) { call ->
+            val page = call.args.firstOrNull() as? ViewGroup ?: return@hookAfter
+            page.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+                override fun onPreDraw(): Boolean {
+                    page.viewTreeObserver.removeOnPreDrawListener(this)
+                    val result = runCatching { prepareSettingRows(page, type) }
+                    if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.event("morePool",
+                        result.getOrNull()?.toString() ?: result.exceptionOrNull()?.javaClass?.simpleName ?: "noList")
+                    return true
+                }
+            })
+        }
+    }
+
+    private fun prepareSettingRows(group: ViewGroup, rowClass: Class<*>): Int? {
+        if (group.childCount == 0) return null
+        if (generateSequence<Class<*>>(group.javaClass) { it.superclass }
+                .any { it.name == "androidx.recyclerview.widget.RecyclerView" }) {
+            val rows = (0 until group.childCount).filter { rowClass.isInstance(group.getChildAt(it)) }
+            if (rows.size > 5) {
+                val holder = group.callMethod("getChildViewHolder", group.getChildAt(rows.first())) ?: return null
+                val kind = holder.callMethod("getItemViewType") as? Int ?: return null
+                val pool = group.callMethod("getRecycledViewPool") ?: return null
+                val capacity = rows.size.coerceAtMost(32)
+                pool.callMethod("setMaxRecycledViews", kind, capacity)
+                return capacity
+            }
+        }
+        for (index in 0 until group.childCount) {
+            val child = group.getChildAt(index) as? ViewGroup ?: continue
+            prepareSettingRows(child, rowClass)?.let { return it }
+        }
+        return null
+    }
 
     private fun hookSettingView(host: HostApi): Int {
         var count = 0
