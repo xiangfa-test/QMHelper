@@ -120,6 +120,15 @@ class Setting {
     var clickListener: View.OnClickListener? = null
     var longClickListener: View.OnLongClickListener? = null
     private var supported = true
+    internal var confirmEnable: ((() -> Unit) -> Unit)? = null
+    internal var afterDisable: (() -> Unit)? = null
+
+    internal fun forceOnWhen(controller: Setting) = apply {
+        disabledBy = controller
+        val saved = isSwitchOn
+        isSwitchOn = { controller.isSwitchOn?.invoke() == true || saved?.invoke() == true }
+    }
+
     internal var disabledBy: Setting? = null
     internal var refreshDependents: (() -> Unit)? = null
     val enabled: Boolean
@@ -127,8 +136,13 @@ class Setting {
 
     internal fun changeSwitch(checked: Boolean) {
         if (!enabled || (refreshDependents != null && isSwitchOn?.invoke() == checked)) return
+        if (checked) confirmEnable?.let { ask ->
+            ask { if (enabled && isSwitchOn?.invoke() != true) onSwitchChanged?.invoke(true) }
+            return
+        }
         onSwitchChanged?.invoke(checked)
         refreshDependents?.invoke()
+        if (!checked) afterDisable?.invoke()
     }
 
     fun requiresHost(supported: Boolean): Setting = apply {

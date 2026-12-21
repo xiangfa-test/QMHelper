@@ -129,7 +129,7 @@ object NativeSettingsPage {
             fun currentRows() = settings?.invoke { refresh() } ?: SettingPack.forActivity(activity).getSettings()
             val settingsToDisplay = currentRows()
             if (!rendersDisabledRows && settingsToDisplay.any { !it.enabled || it.disabledBy != null }) return false
-            settingsToDisplay.forEach { spec ->
+            fun bindDependencies(rows: List<Setting>) = rows.forEach { spec ->
                 spec.disabledBy?.refreshDependents = {
                     // 宿主重建数据后可能跳过相同条目的重绑，直接更新仍绑定此项的行。
                     boundRows.filterValues { it.get() === spec }.keys.forEach { row ->
@@ -138,6 +138,7 @@ object NativeSettingsPage {
                     }
                 }
             }
+            bindDependencies(settingsToDisplay)
             var providers = buildProviders(activity, event, providerConstructor, settingsToDisplay)
             check(providers.isNotEmpty()) { "未能构建任何原生设置项" }
 
@@ -152,7 +153,7 @@ object NativeSettingsPage {
             }
 
             refresh = {
-                providers = buildProviders(activity, event, providerConstructor, currentRows())
+                providers = buildProviders(activity, event, providerConstructor, currentRows().also(::bindDependencies))
                 pack.callMethod("rebuildSetting")
                 pack.callMethod("notifyEvent", 0)
                 Unit
