@@ -34,21 +34,26 @@ public final class MusicNavigation {
     }
 
     private static CompactMode compactMode = CompactMode.OFF;
-    private static boolean halfSwipe, scrollHide, classic;
+    private static boolean halfSwipe, scrollHide, classic, alwaysHidden;
     private static final java.util.WeakHashMap<Window, java.lang.ref.WeakReference<Binding>> bindings = new java.util.WeakHashMap<>();
     private static final java.util.WeakHashMap<View, Boolean> compactPages = new java.util.WeakHashMap<>();
-    public static void configureMotion(boolean idle, boolean swipe, boolean scroll, boolean legacy, boolean pinned) {
-        compactMode = CompactMode.resolve(idle, pinned);
-        halfSwipe = swipe;
-        scrollHide = compactMode.allowScrollHide(scroll);
+    public static void configureMotion(boolean idle, boolean swipe, boolean scroll, boolean legacy, boolean pinned, boolean hidden) {
+        boolean visibilityChanged = alwaysHidden != hidden;
+        alwaysHidden = hidden;
+        compactMode = hidden ? CompactMode.OFF : CompactMode.resolve(idle, pinned);
+        halfSwipe = hidden || swipe;
+        scrollHide = !hidden && compactMode.allowScrollHide(scroll);
         classic = legacy;
         if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.changed("compactMode",
-                "mode=" + compactMode + " classic=" + classic + " scrollHide=" + scrollHide + " swipe=" + swipe);
+                "mode=" + compactMode + " classic=" + classic + " scrollHide=" + scrollHide + " swipe=" + halfSwipe + " hidden=" + hidden);
         for (java.lang.ref.WeakReference<Binding> ref : bindings.values()) {
             Binding b = ref.get();
             if (b == null) continue;
             b.gesture.reset();
-            if (!scrollHide && b.scrollHidden) { b.setScrollHidden(false); b.sync(); }
+            if (visibilityChanged || (!scrollHide && b.scrollHidden)) {
+                b.setScrollHidden(hidden && b.isDesktopOnTop());
+                b.sync();
+            }
             b.applyCompactMode();
         }
     }
@@ -216,7 +221,7 @@ public final class MusicNavigation {
             nativeSlotHeight = original.height == ViewGroup.LayoutParams.WRAP_CONTENT
                     ? contentHeight : original.height;
             clearance = new NavigationClearance(slot, nativeSlotHeight, extraHeight, density);
-            boolean showNavigation = isDesktopOnTop();
+            boolean showNavigation = !alwaysHidden && isDesktopOnTop();
             original.height = showNavigation ? clearance.paddedSlotHeight : nativeSlotHeight;
             // Reserve the player lift as layout margin above the bottom-anchored tabs.
             int lift=Math.round(4*density);
@@ -725,7 +730,7 @@ public final class MusicNavigation {
 
         void sync() {
             boolean show = isDesktopOnTop();
-            if (!show) setScrollHidden(false);
+            if (!show || alwaysHidden) setScrollHidden(show && alwaysHidden);
             show = show && !scrollHidden;
             int width = updateNavigationWidth();
             animateNavigation(show);

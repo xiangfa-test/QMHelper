@@ -193,6 +193,17 @@ class SettingPack private constructor(host: Activity) {
         add(pinned)
         add(motionSwitch(LiquidGlassHook.PREF_SCROLL, R.string.prefs_glass_scroll, R.string.prefs_glass_scroll_summary))
         add(motionSwitch(LiquidGlassHook.PREF_SWIPE, R.string.prefs_glass_swipe, R.string.prefs_glass_swipe_summary))
+        add(Setting.button("完全隐藏底栏", "需开启液态玻璃。隐藏后从主页中部横滑切页，再次点击可恢复。") {
+            val hidden = sPrefs.getBoolean(LiquidGlassHook.PREF_HIDDEN, false)
+            activity?.showMessageDialog(
+                "完全隐藏底栏",
+                if (hidden) "底栏已隐藏，确定恢复显示吗？" else "开启后可能会导致页面移动困难，确定开启吗？",
+                if (hidden) "恢复显示" else "确定开启", "取消"
+            ) {
+                sPrefs.edit { putBoolean(LiquidGlassHook.PREF_HIDDEN, !hidden) }
+                LiquidGlassHook.refreshMotion()
+            }
+        }.requiresHost(LiquidGlassHook.isDeviceSupported() && SettingCompatibility.switch(LiquidGlassHook.PREF_ENABLED)))
         add(Setting.button(R.string.prefs_glass_selection_color_title) {
             optionDialogs.onGlassSelectionColorClicked()
         }.requiresHost(LiquidGlassHook.isDeviceSupported()))

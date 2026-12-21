@@ -22,6 +22,7 @@ object LiquidGlassHook : BaseHook("LiquidGlassHook") {
     fun updateClassicStyle(classic: Boolean) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) MusicNavigation.setClassicStyle(classic)
     }
+    const val PREF_HIDDEN = "glass_always_hidden"
     const val PREF_SCROLL = "glass_scroll_hide"
     const val PREF_SWIPE = "glass_half_swipe"
 
@@ -80,7 +81,7 @@ object LiquidGlassHook : BaseHook("LiquidGlassHook") {
     fun refreshMotion() {
         if (isDeviceSupported()) MusicNavigation.configureMotion(sPrefs.getBoolean(PREF_IDLE, false),
             sPrefs.getBoolean(PREF_SWIPE, false), sPrefs.getBoolean(PREF_SCROLL, false), sPrefs.getBoolean(PREF_CLASSIC, false),
-            sPrefs.getBoolean(PREF_PINNED, false))
+            sPrefs.getBoolean(PREF_PINNED, false), sPrefs.getBoolean(PREF_HIDDEN, false))
     }
 
     @RequiresApi(Build.VERSION_CODES.S)

@@ -32,6 +32,7 @@ internal object BackupPreferences {
         LiquidGlassHook.PREF_ENABLED,
         LiquidGlassHook.PREF_IDLE,
         LiquidGlassHook.PREF_PINNED,
+        LiquidGlassHook.PREF_HIDDEN,
         LiquidGlassHook.PREF_SCROLL,
         LiquidGlassHook.PREF_CLASSIC,
         LiquidGlassHook.PREF_SWIPE,
