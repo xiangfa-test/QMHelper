@@ -58,8 +58,17 @@ final class MiniPlayerLayout {
     private int addedPadding;
     private final int[] listPos = new int[2], miniPos = new int[2];
 
+    private View currentMoreList(View page) {
+        // Reuse only the visible list still belonging to this page. Recycler roots can be replaced.
+        for (View child = paddedList; child != null && child.getVisibility() == View.VISIBLE;
+             child = child.getParent() instanceof View ? (View) child.getParent() : null) {
+            if (child == page) return paddedList;
+        }
+        return moreList(page);
+    }
+
     private static View moreList(View view) {
-        if (!view.isShown()) return null;
+        if (view.getVisibility() != View.VISIBLE) return null;
         for (Class<?> c=view.getClass(); c!=null; c=c.getSuperclass())
             if (c.getName().endsWith(".RecyclerView") || c == android.widget.ListView.class
                     || c == android.widget.ScrollView.class) return view;
@@ -250,7 +259,7 @@ final class MiniPlayerLayout {
             View more = morePage.get();
             int cap = more == null ? 0 : settingsHeightCap(playerHeight, bottom, page.getHeight(), density);
             miniGlassTransition.bind(container, side, bottom, cap);
-            View list = more == null ? null : moreList(more);
+            View list = more == null ? null : currentMoreList(more);
             if (ModuleDiagnostics.isRecording()) {
                 mini.getLocationInWindow(groupPos);
                 ModuleDiagnostics.changed("playerBinding", "compactPage=" + (more != null)

@@ -44,12 +44,13 @@ internal class MoreDrawerCache(
         if (previous?.complete == true && previous.hidden == hidden &&
             rows.indices.all { titleOf(rows[it]) == previous.titles[it] }
         ) {
-            return Update(changed = false, cacheHit = true)
+            return UNCHANGED
         }
 
         val currentTitles = rows.map(titleOf)
-        val original = previous?.originalRows() ?: rows.toList()
-        val titles = if (previous == null) currentTitles else original.map(titleOf)
+        // Projection and weak snapshots must be complete before changing the host list.
+        val original = previous?.originalRows() ?: rows
+        val titles = if (original === rows) currentTitles else original.map(titleOf)
         if (planOptions != hidden) {
             plans.clear()
             planOptions = hidden.toSet()
@@ -83,13 +84,14 @@ internal class MoreDrawerCache(
             projected.add(index, entry)
             projectedTitles.add(index, entryTitle)
         }
+        val originalRefs = original.map { it?.let(::WeakReference) }
         val changed = rows.size != projected.size || rows.indices.any { rows[it] !== projected[it] }
         if (changed) {
             rows.clear()
             rows.addAll(projected)
         }
         applied = Applied(
-            WeakReference(rows), original.map { it?.let(::WeakReference) },
+            WeakReference(rows), originalRefs,
             projected.map { it?.let(::WeakReference) }, entry?.let(::WeakReference), projectedTitles,
             planOptions, !currentPlan.needsEntry || entry != null,
         )
@@ -97,6 +99,7 @@ internal class MoreDrawerCache(
     }
 
     private companion object {
+        val UNCHANGED = Update(changed = false, cacheHit = true)
         const val MAX_CACHED_PLANS = 8
     }
 }

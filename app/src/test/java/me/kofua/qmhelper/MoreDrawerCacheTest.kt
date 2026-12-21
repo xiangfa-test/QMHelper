@@ -8,6 +8,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MoreDrawerCacheTest {
+    @Test
+    fun changingFiltersRestoresOriginalObjectsBeforeProjectingAgain() {
+        val first = Row("A")
+        val second = Row("B")
+        val rows = mutableListOf<Any?>(first, second)
+        cache.apply(rows, setOf("B"))
+        val hit = cache.apply(rows, setOf("B"))
+        assertSame(hit, cache.apply(rows, setOf("B")))
+        cache.apply(rows, setOf("A"))
+        assertSame(second, rows.first())
+        assertFalse(rows.contains(first))
+    }
+
     private class Row(var title: String)
     private val cache = MoreDrawerCache("Q音助手", { (it as? Row)?.title }, { Row("Q音助手") })
 

@@ -42,7 +42,7 @@ object SettingsHook : BaseHook("SettingsHook") {
 
     private const val CLS_TOP_ENTRANCE = "com.tencent.qqmusic.fragment.morefeatures.ui.TopEntranceView"
 
-    private val purifyRedDots get() = sPrefs.getBoolean("purify_red_dots", false)
+    private val purifyRedDots get() = drawerPreferences.getBoolean("purify_red_dots", false)
     internal const val PREF_MORE_ITEMS = "purify_more_items"
     private val drawerPreferences by lazy { sPrefs }
     private val purifyMoreItems: Set<String>
@@ -300,6 +300,7 @@ object SettingsHook : BaseHook("SettingsHook") {
                 val view = param.thisObject as? View ?: return@hookBefore
                 val entries = param.args.getOrNull(0) as? List<*> ?: return@hookBefore
                 val hidden = purifyMoreItems
+                if (entries.isEmpty() || (hiddenViews[view] == null && hidden.none { it.startsWith("top:") })) return@hookBefore
                 val visible = entries.filterNot { entry ->
                     val title = entry?.getObjectFieldOrNull("title") as? String
                     title != null && "top:$title" in hidden
