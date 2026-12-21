@@ -60,7 +60,7 @@ object HookReporter {
 
     private const val MAX_MISSES = 32
 
-    private class Trace {
+    private class Trace(val feature: String) {
         var probing = false
         var installed: Int = 0
         var thrown: Throwable? = null
@@ -103,7 +103,7 @@ object HookReporter {
     }
 
     internal fun run(feature: String, block: () -> Unit): HookResult {
-        val trace = Trace()
+        val trace = Trace(feature)
         current.set(trace)
         try {
             block()
@@ -114,6 +114,8 @@ object HookReporter {
         }
         return trace.toResult(feature)
     }
+
+    internal fun installingFeature(): String = current.get()?.feature ?: "runtime"
 
     internal fun noteInstalled() {
         current.get()?.let { it.installed++ }

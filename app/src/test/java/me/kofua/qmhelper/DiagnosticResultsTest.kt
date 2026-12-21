@@ -39,6 +39,18 @@ class DiagnosticResultsTest {
         assertFalse(log.contains("DUPLICATE"))
     }
 
+    @Test fun hookFloodCountsInvocationsAndRetainsChangesAndFailures() {
+        val calls = DiagnosticCalls()
+        val kept = (1..6400).count { calls.record("feature", "same", false, 10, 1) }
+        assertEquals(103, kept)
+        assertTrue(calls.record("feature", "edited", false, 120, 2, true, true))
+        repeat(2) { assertTrue(calls.record("feature", "error", true, 9, 3)) }
+        assertTrue(calls.record("other", "same", false, 1, 4))
+        val text = buildString { calls.writeTo(this) }
+        assertTrue(text.contains("feature calls=6403 failures=2 sampled=106 replaced=1 argsEdited=1 maxUs=120"))
+        assertTrue(text.contains("other calls=1"))
+    }
+
     @Test fun refusesMissingOrPreviousRecording() {
         assertFalse(sameRecording(null, "old file"))
         assertFalse(sameRecording("a", "recordingId=b startedAtMs=42"))

@@ -187,6 +187,18 @@ object ModuleDiagnostics {
         executable.declaringClass.name + "#" + executable.name +
             executable.parameterTypes.joinToString(prefix = "(", postfix = ")") { it.simpleName }
 
+    internal fun hookEvent(stage: String, key: String, outcome: String, failed: Boolean, durationUs: Long,
+                           replaced: Boolean = false, edited: Boolean = false) {
+        val session = active ?: return
+        synchronized(session) {
+            val at = SystemClock.elapsedRealtime() - session.started
+            if (session.calls.record(key, outcome, failed, durationUs, at, replaced, edited)) {
+                session.append(stage, "$key $outcome durationUs=$durationUs".take(MAX_DETAIL_LENGTH), false)
+            }
+        }
+        pending.trySend(Unit)
+    }
+
     internal fun moduleLog(priority: Int, value: Any?) {
         val session = active ?: return
         val origin = Throwable().stackTrace.firstOrNull {
@@ -210,6 +222,7 @@ object ModuleDiagnostics {
         private var pinnedChars = 0
         private var traceChars = 0
         private var evicted = 0
+        val calls = DiagnosticCalls()
         val operations = DiagnosticOperations()
         private val results = DiagnosticResults()
         private val logs = DiagnosticResults()
@@ -256,6 +269,7 @@ object ModuleDiagnostics {
             appendLine(header)
             appendLine("olderEventsDiscarded=$evicted")
             operations.writeTo(this)
+            calls.writeTo(this)
             results.writeTo(this)
             logs.writeTo(this, "Module log summary")
             appendLine("Initial targets and layout")

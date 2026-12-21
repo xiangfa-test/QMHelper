@@ -33,19 +33,19 @@ class HookCall internal constructor(private val chain: XposedInterface.Chain, or
         }
 }
 
-internal fun beforeInterceptor(callback: HookCallback) = XposedInterface.Hooker { chain ->
+internal fun beforeInterceptor(feature: String = HookReporter.installingFeature(), callback: HookCallback) = XposedInterface.Hooker { chain ->
     val call = HookCall(chain)
-    call.dispatch("before", callback)
+    call.dispatch(feature, "before", callback)
     if (call.hasReplacement) call.result else call.proceed()
 }
 
-internal fun afterInterceptor(callback: HookCallback) = XposedInterface.Hooker { chain ->
+internal fun afterInterceptor(feature: String = HookReporter.installingFeature(), callback: HookCallback) = XposedInterface.Hooker { chain ->
     val call = HookCall(chain, chain.proceed())
-    call.dispatch("after", callback)
+    call.dispatch(feature, "after", callback)
     call.result
 }
 
-private fun HookCall.dispatch(phase: String, callback: HookCallback) {
+private fun HookCall.dispatch(feature: String, phase: String, callback: HookCallback) {
     if (!ModuleDiagnostics.isRecording()) {
         callback(this)
         return
@@ -68,10 +68,10 @@ private fun HookCall.dispatch(phase: String, callback: HookCallback) {
             phase == "before" -> "skipOriginal"
             else -> "replaced"
         }
-        ModuleDiagnostics.event(
-            "hookCallback",
-            "$phase ${ModuleDiagnostics.target(executable)} argsChanged=$changed result=$resultChange " +
-                "durationUs=$timing outcome=$outcome",
+        ModuleDiagnostics.hookEvent(
+            "hookCallback", "$feature $phase callback ${ModuleDiagnostics.target(executable)}",
+            "argsChanged=$changed result=$resultChange outcome=$outcome", failure != null, timing,
+            hasReplacement, changed.isNotEmpty(),
         )
     }
 }
@@ -85,6 +85,7 @@ private fun Executable.installInterceptor(
         return null
     }
     val executable = this
+    val feature = HookReporter.installingFeature()
     val startup = StartupDiagnostics.wrapHook(this, interceptor)
     val traced = XposedInterface.Hooker { chain ->
         if (phase != "updateEntry" && me.kofua.qmhelper.setting.HotfixGate.blocked) {
@@ -94,7 +95,7 @@ private fun Executable.installInterceptor(
             startup.intercept(chain)
         } else {
             val target = ModuleDiagnostics.target(executable)
-            ModuleDiagnostics.event("hookCall", "$phase enter $target")
+            ModuleDiagnostics.hookEvent("hookCall", "$feature $phase enter $target", "enter", false, 0)
             val started = SystemClock.elapsedRealtimeNanos()
             var outcome = "ok"
             try {
@@ -104,9 +105,9 @@ private fun Executable.installInterceptor(
                 ModuleDiagnostics.result("interceptor:$target", outcome, true)
                 throw error
             } finally {
-                ModuleDiagnostics.event(
-                    "hookCall",
-                    "$phase exit $target durationUs=${(SystemClock.elapsedRealtimeNanos() - started) / 1000} outcome=$outcome",
+                ModuleDiagnostics.hookEvent(
+                    "hookCall", "$feature $phase exit $target", "outcome=$outcome", outcome != "ok",
+                    (SystemClock.elapsedRealtimeNanos() - started) / 1000,
                 )
             }
         }
@@ -138,10 +139,10 @@ internal fun Executable.hookAround(interceptor: XposedInterface.Hooker): XposedI
     installInterceptor("around", interceptor)
 
 fun Executable.hookBefore(callback: HookCallback): XposedInterface.HookHandle? =
-    installInterceptor("before", beforeInterceptor(callback))
+    installInterceptor("before", beforeInterceptor(callback = callback))
 
 fun Executable.hookAfter(callback: HookCallback): XposedInterface.HookHandle? =
-    installInterceptor("after", afterInterceptor(callback))
+    installInterceptor("after", afterInterceptor(callback = callback))
 
 fun Executable.replace(replacement: ResultReplacement): XposedInterface.HookHandle? =
     hookBefore { it.result = replacement(it) }
@@ -190,4 +191,4 @@ fun String.hookAfterMethod(
 ): XposedInterface.HookHandle? = from(loader)?.hookAfterMethod(method, *args, hooker = hooker)
 
 internal fun Executable.hookUpdateEntry(callback: HookCallback) =
-    installInterceptor("updateEntry", afterInterceptor(callback))
+    installInterceptor("updateEntry", afterInterceptor(callback = callback))

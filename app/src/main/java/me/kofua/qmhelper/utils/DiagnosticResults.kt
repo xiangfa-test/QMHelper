@@ -93,6 +93,50 @@ internal class DiagnosticOperations {
     }
 }
 
+/** 同一入口独立采样，保留状态变化、异常和周期样本。 */
+internal class DiagnosticCalls {
+    private class Stats {
+        var count = 0L
+        var failures = 0L
+        var sampled = 0L
+        var maxUs = 0L
+        var last = ""
+        var lastAt = 0L
+        var replaced = 0L
+        var edited = 0L
+    }
+
+    private val calls = linkedMapOf<String, Stats>()
+    private var overflow = 0L
+
+    fun record(key: String, outcome: String, failed: Boolean, durationUs: Long, at: Long,
+               replaced: Boolean = false, edited: Boolean = false): Boolean {
+        if (calls.size >= 1024 && key !in calls) {
+            overflow++
+            return failed || overflow % 64 == 1L
+        }
+        val stat = calls.getOrPut(key) { Stats() }
+        stat.count++
+        if (failed) stat.failures++
+        if (replaced) stat.replaced++
+        if (edited) stat.edited++
+        val keep = failed || stat.count <= 3 || stat.last != outcome || stat.count % 64 == 0L
+        if (keep) stat.sampled++
+        stat.maxUs = maxOf(stat.maxUs, durationUs)
+        stat.last = outcome
+        stat.lastAt = at
+        return keep
+    }
+
+    fun writeTo(out: StringBuilder) {
+        out.appendLine("Hook activity (overflow=$overflow)")
+        for ((key, s) in calls) {
+            out.appendLine("$key calls=${s.count} failures=${s.failures} sampled=${s.sampled} " +
+                "replaced=${s.replaced} argsEdited=${s.edited} maxUs=${s.maxUs} latest=+${s.lastAt}ms ${s.last}")
+        }
+    }
+}
+
 internal fun recordingId(header: String): String? =
     header.lineSequence().take(4).firstOrNull { it.startsWith("recordingId=") }
         ?.substringAfter('=')?.substringBefore(' ')?.takeIf { it.isNotBlank() }
