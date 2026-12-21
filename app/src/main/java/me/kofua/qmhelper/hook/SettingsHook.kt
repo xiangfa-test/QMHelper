@@ -149,15 +149,15 @@ object SettingsHook : BaseHook("SettingsHook") {
         private val owner = list.context
         private val type = list.javaClass
         fun remember() {
-            moreRows?.run()
-            moreRows = this
+            moreRows?.get()?.run()
+            moreRows = java.lang.ref.WeakReference(this)
             window.addOnAttachStateChangeListener(this)
             handler.postDelayed(this, 60_000)
         }
         override fun onViewAttachedToWindow(v: View) = Unit
         override fun onViewDetachedFromWindow(v: View) = run()
         override fun run() {
-            if (moreRows === this) moreRows = null
+            if (moreRows?.get() === this) moreRows = null
             window.removeOnAttachStateChangeListener(this)
             handler.removeCallbacks(this)
         }
@@ -184,7 +184,7 @@ object SettingsHook : BaseHook("SettingsHook") {
         }
     }
 
-    private var moreRows: MoreRows? = null
+    private var moreRows: java.lang.ref.WeakReference<MoreRows>? = null
     private fun tuneMoreList(host: HostApi) {
         val type = hookInfo.settingView.clazz.from(classLoader) ?: return
         val created = host.clazz(ClassLocator("com.tencent.qqmusic.fragment.morefeatures.MoreFeaturesFragment", "更多页"))
@@ -192,7 +192,7 @@ object SettingsHook : BaseHook("SettingsHook") {
             ?: return
         host.hookAfter(created) { call ->
             val page = call.args.firstOrNull() as? ViewGroup ?: return@hookAfter
-            val previous = moreRows
+            val previous = moreRows?.get()
             if (previous != null) {
                 previous.run()
                 val reused = runCatching { previous.reuse(page) }
