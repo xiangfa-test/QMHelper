@@ -51,6 +51,19 @@ class DiagnosticResultsTest {
         assertTrue(text.contains("other calls=1"))
     }
 
+    @Test fun stepsAreBoundToOneTaskAndLateWritesAreIgnored() {
+        val ops = DiagnosticOperations()
+        val first = ops.start("import", 10)
+        val second = ops.start("scan", 12)
+        ops.step(second, DiagnosticStep.FILES, 111, 20)
+        ops.step(first, DiagnosticStep.READ, null, 22)
+        ops.end(first, "ERROR", 25)
+        ops.step(first, DiagnosticStep.WRITE, null, 30)
+        val lines = buildString { ops.writeTo(this) }.lines()
+        assertTrue(lines[1].endsWith("steps=[+12ms READ]"))
+        assertTrue(lines[2].endsWith("PENDING steps=[+8ms FILES=111]"))
+    }
+
     @Test fun refusesMissingOrPreviousRecording() {
         assertFalse(sameRecording(null, "old file"))
         assertFalse(sameRecording("a", "recordingId=b startedAtMs=42"))

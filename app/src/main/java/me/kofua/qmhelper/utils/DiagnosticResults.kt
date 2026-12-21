@@ -61,8 +61,17 @@ internal fun safeLogSummary(value: Any?): String =
         value else "[omitted]"
 
 /** 保存完整的起止对，独立于高频回调环形缓冲。调用方只传固定任务名和原因码。 */
+internal enum class DiagnosticStep {
+    SELECTED, CANCELLED, READ, PREVIEW, CONFIRMED, WRITE, MANUAL, GRANTED, FILES, FORMAT, CHANGED, MISSING_IMAGE,
+    READ_FAILED, WRITE_FAILED, DENIED, ADDED, COVERED, RETRY, DISABLED, ENABLED, FALLBACK
+}
+
 internal class DiagnosticOperations {
-    private val running = linkedMapOf<Long, Pair<String, Long>>()
+    private class Task(val name: String, val start: Long) {
+        val steps = ArrayDeque<String>()
+        fun describe() = if (steps.isEmpty()) "" else steps.joinToString(" > ", " steps=[", "]")
+    }
+    private val running = linkedMapOf<Long, Task>()
     private val completed = ArrayDeque<String>()
     private var next = 0L
     private var dropped = 0
@@ -73,23 +82,30 @@ internal class DiagnosticOperations {
             dropped++
         }
         next++
-        running[next] = name to at
+        running[next] = Task(name, at)
         return next
     }
 
+    @Synchronized fun step(id: Long, stage: DiagnosticStep, count: Int?, at: Long) {
+        val task = running[id] ?: return
+        if (task.steps.size == 20) task.steps.removeFirst()
+        task.steps.addLast("+${at - task.start}ms $stage" + if (count == null) "" else "=$count")
+    }
+
     @Synchronized fun end(id: Long, code: String, at: Long) {
-        val (name, start) = running.remove(id) ?: return
+        val task = running.remove(id) ?: return
+        val start = task.start
         if (completed.size == 64) {
             completed.removeFirst()
             dropped++
         }
-        completed.addLast("#$id $name start=+${start}ms end=+${at}ms durationMs=${at - start} result=$code")
+        completed.addLast("#$id ${task.name} start=+${start}ms end=+${at}ms durationMs=${at - start} result=$code${task.describe()}")
     }
 
     @Synchronized fun writeTo(out: StringBuilder) {
         out.appendLine("Operations (discarded=$dropped)")
         completed.forEach { out.appendLine(it) }
-        running.forEach { (id, task) -> out.appendLine("#$id ${task.first} start=+${task.second}ms PENDING") }
+        running.forEach { (id, task) -> out.appendLine("#$id ${task.name} start=+${task.start}ms PENDING${task.describe()}") }
     }
 }
 

@@ -128,6 +128,13 @@ object ModuleDiagnostics {
     }
 
     internal class Operation(private val owner: DiagnosticOperations, private val id: Long) {
+        fun step(stage: DiagnosticStep, count: Int? = null) {
+            val session = active ?: return
+            if (session.operations !== owner) return
+            owner.step(id, stage, count, SystemClock.elapsedRealtime() - session.started)
+            pending.trySend(Unit)
+        }
+
         fun end(code: String) {
             val session = active ?: return
             if (session.operations !== owner) return
