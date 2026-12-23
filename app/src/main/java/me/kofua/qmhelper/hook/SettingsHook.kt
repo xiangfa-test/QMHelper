@@ -48,6 +48,12 @@ object SettingsHook : BaseHook("SettingsHook") {
     private val purifyMoreItems: Set<String>
         get() = drawerPreferences.getStringSet(PREF_MORE_ITEMS, null) ?: MORE_PAGE_DEFAULT_HIDDEN
 
+    private val settingType by lazy {
+        hookInfo.setting.type.name.takeIf { it.isNotEmpty() }?.let { field ->
+            hookInfo.setting.clazz.from(classLoader)?.findFieldOrNull(field)?.apply { isAccessible = true }
+        }
+    }
+
     private val settingViewTextFields by lazy {
         hookInfo.settingView.clazz.from(classLoader)
             ?.declaredFields.orEmpty().filter { it.type == TextView::class.java }
@@ -246,7 +252,7 @@ object SettingsHook : BaseHook("SettingsHook") {
         }
         val render = host.hookAfter(setSetting) { param ->
             val row = param.thisObject as? ViewGroup ?: return@hookAfter
-            decorateSettingRow(row)
+            decorateSettingRow(row, param.args.firstOrNull())
             NativeSettingsPage.renderAvailability(row, param.args.firstOrNull())
         }
         NativeSettingsPage.rendersDisabledRows = restore && render
@@ -260,8 +266,13 @@ object SettingsHook : BaseHook("SettingsHook") {
         return count
     }
 
-    private fun decorateSettingRow(viewGroup: ViewGroup?) {
-        if (viewGroup == null) return
+    private fun decorateSettingRow(viewGroup: ViewGroup, model: Any?) {
+        // type belongs to Setting, not the recycled SettingView. Never probe the view for it.
+        val type = model?.let { runCatchingOrNull { settingType?.getInt(it) } }
+        if (isSettingSpacer(type, HostProfile.hostVersionCode)) {
+            if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.result("settingStyle", "SPACER")
+            return
+        }
         settingViewTextFields.forEach { field ->
             val text = runCatchingOrNull { field.get(viewGroup) as? TextView } ?: return@forEach
             if (Build.VERSION.SDK_INT < 29 || text.isSingleLine || text.maxLines != Int.MAX_VALUE ||
@@ -270,10 +281,8 @@ object SettingsHook : BaseHook("SettingsHook") {
                 text.isSingleLine = false
             }
         }
-        val typeField = hookInfo.setting.type
-        if (typeField.name.isEmpty()) return
+        if (type == null) return
         runCatchingOrNull {
-            if (viewGroup.getIntField(typeField.name) == Setting.Type.DIVIDER.key) return
             val params = viewGroup.layoutParams as? RelativeLayout.LayoutParams
             if (params != null && params.height != RelativeLayout.LayoutParams.WRAP_CONTENT) {
                 params.height = RelativeLayout.LayoutParams.WRAP_CONTENT
@@ -498,7 +507,11 @@ object SettingsHook : BaseHook("SettingsHook") {
             fields.forEach { field ->
                 val view = field.get(row) as? View ?: return@forEach
                 valid++
-                if (session != 0L && view.visibility != View.GONE) {
+                if (view.visibility == View.GONE) {
+                    if (session != 0L) ModuleDiagnostics.checkHidden("settingEntries", view)
+                    return@forEach
+                }
+                if (session != 0L) {
                     hidden++
                     view.postOnAnimation {
                         if (session == ModuleDiagnostics.sessionId() && view.isAttachedToWindow) {
@@ -547,6 +560,9 @@ internal fun windowCallback(owner: Class<*>, name: String, types: Array<Class<*>
     }
 
 // 消息信封是独立入口，不能替代设置行和旧版红点回退。
+internal fun isSettingSpacer(type: Int?, version: Int) =
+    type == Setting.Type.DIVIDER.key || (version == 7858 && (type == 8 || type == 9))
+
 internal fun reportSettingsBadgeCoverage(installed: Int) {
     if (installed == 0) {
         HookReporter.noteMiss(HookStatus.TARGET_NOT_FOUND, "设置红点：SettingView / MsgEntryView / 旧版回退均未安装")
