@@ -2,7 +2,6 @@ package me.kofua.qmhelper.hook
 
 import android.content.res.Configuration
 import android.graphics.Rect
-import me.kofua.qmhelper.classLoader
 import android.os.Looper
 import android.os.SystemClock
 import android.view.View
@@ -20,7 +19,7 @@ internal class MoreWarmup private constructor(private val parent: ViewGroup) : R
     private val window = parent.rootView
     private val expire = Runnable { if (pending?.get() === this) pending = null }
     private val adapter by lazy {
-        val constructor = Class.forName(MORE + "n0", false, classLoader)
+        val constructor = Class.forName(MORE + "n0", false, parent.context.classLoader)
             .declaredConstructors.single { it.parameterCount == 3 && it.parameterTypes[0] == List::class.java &&
                 it.parameterTypes[2].name == MORE + "MoreFeaturesFragment" }
         constructor.isAccessible = true
@@ -39,25 +38,15 @@ internal class MoreWarmup private constructor(private val parent: ViewGroup) : R
                 holders.add(holder)
                 val cost = SystemClock.uptimeMillis() - start
                 if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.event("moreWarm", "row=${holders.size} ms=$cost")
-                if (holders.size < 18 && (cost <= 12 || holders.size == 1 && cost <= 32)) handler.postDelayed(this, 48)
+                if (holders.size < 18 && cost <= 12) handler.postDelayed(this, 48)
             }.onFailure { diagnostic(it) }
             false
         }
     }
 
-    private fun findList(group: ViewGroup): ViewGroup? {
-        if (group.javaClass.name == "androidx.recyclerview.widget.RecyclerView" &&
-            group.callMethod("getAdapter")?.javaClass == adapter.javaClass) return group
-        for (i in 0 until group.childCount) {
-            val child = group.getChildAt(i) as? ViewGroup ?: continue
-            findList(child)?.let { return it }
-        }
-        return null
-    }
-
     private fun fill(page: ViewGroup): Int {
-        if (config != page.resources.configuration || holders.isEmpty()) return 0
-        val list = findList(page) ?: return 0
+        if (page.context !== parent.context || config != page.resources.configuration || holders.isEmpty()) return 0
+        val list = page.findViewById<ViewGroup>(0x7f0942eb) ?: return 0
         if (list.context !== parent.context || list.callMethod("getAdapter")?.javaClass != adapter.javaClass) return 0
         val pool = list.callMethod("getRecycledViewPool") ?: return 0
         pool.callMethod("setMaxRecycledViews", 0, holders.size)
@@ -71,9 +60,7 @@ internal class MoreWarmup private constructor(private val parent: ViewGroup) : R
 
         fun schedule(parent: ViewGroup) {
             if (HostProfile.hostVersionCode != 7858 || pending?.get() != null) return
-            android.util.Log.d("QMHelper.More", "schedule")
             parent.postDelayed({
-                android.util.Log.d("QMHelper.More", "shown=${parent.isShown} focused=${parent.hasWindowFocus()}")
                 if (!parent.isShown || !parent.hasWindowFocus() || pending?.get() != null) return@postDelayed
                 val work = MoreWarmup(parent)
                 pending = WeakReference(work)
@@ -89,13 +76,11 @@ internal class MoreWarmup private constructor(private val parent: ViewGroup) : R
             handler.removeCallbacks(work.expire)
             runCatching {
                 val count = work.fill(page)
-                android.util.Log.d("QMHelper.More", "prepared=${work.holders.size} used=$count")
                 if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.event("moreWarmUsed", count.toString())
             }.onFailure { diagnostic(it) }
         }
 
         private fun diagnostic(error: Throwable) {
-            android.util.Log.d("QMHelper.More", "failed=" + error.javaClass.simpleName)
             if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.event("moreWarm", error.javaClass.simpleName)
         }
     }
