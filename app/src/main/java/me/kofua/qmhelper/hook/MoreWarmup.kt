@@ -31,15 +31,11 @@ internal class MoreWarmup private constructor(private val parent: ViewGroup) : R
         parent.rootView === window && parent.getGlobalVisibleRect(bounds) && config == parent.resources.configuration
 
     override fun run() {
-        if (!ready()) {
-            android.util.Log.d("QMHelper.More", "stop visible=${parent.getGlobalVisibleRect(bounds)} rows=${holders.size}")
-            return
-        }
+        if (!ready()) return
         Looper.myQueue().addIdleHandler {
-            if (holders.isEmpty()) android.util.Log.d("QMHelper.More", "idle ready=${ready()}")
             if (ready()) runCatching {
                 val start = SystemClock.uptimeMillis()
-                val holder = checkNotNull(adapter.callMethod("createViewHolder", parent, 0))
+                val holder = adapter.callMethod("createViewHolder", parent, 0) ?: return@runCatching
                 holders.add(holder)
                 val cost = SystemClock.uptimeMillis() - start
                 if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.event("moreWarm", "row=${holders.size} ms=$cost")
@@ -79,13 +75,10 @@ internal class MoreWarmup private constructor(private val parent: ViewGroup) : R
             parent.postDelayed({
                 android.util.Log.d("QMHelper.More", "shown=${parent.isShown} focused=${parent.hasWindowFocus()}")
                 if (!parent.isShown || !parent.hasWindowFocus() || pending?.get() != null) return@postDelayed
-                val visible = generateSequence(parent) { it.parent as? ViewGroup }
-                    .firstOrNull { it.width > 0 && it.height > 0 && it.getGlobalVisibleRect(Rect()) }
-                    ?: return@postDelayed
-                val work = MoreWarmup(visible)
+                val work = MoreWarmup(parent)
                 pending = WeakReference(work)
                 handler.postDelayed(work.expire, 20_000)
-                handler.post(work)
+                work.run()
             }, 900)
         }
 
