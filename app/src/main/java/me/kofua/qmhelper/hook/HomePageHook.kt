@@ -148,6 +148,10 @@ object HomePageHook : BaseHook("HomePageHook") {
         val constructor = mineHeaderConstructor ?: return count
         val installed = host.hookAfterConstructor(constructor.declaringClass, constructor.parameterTypes) { param ->
             val header = param.thisObject ?: return@hookAfterConstructor
+            val mineBar = (calendarFields + skinFields).firstNotNullOfOrNull {
+                (runCatching { it.get(header) }.getOrNull() as? View)?.parent as? ViewGroup
+            }
+            if (mineBar != null) MoreWarmup.schedule(mineBar)
             val hideCalendar = prefs.getBoolean(PREF_MINE_CALENDAR, false)
             val hideSkin = prefs.getBoolean(PREF_MINE_SKIN, false)
             fun detach(field: Field, keepAnchor: Boolean = false) {
