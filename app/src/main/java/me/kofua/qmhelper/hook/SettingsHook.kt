@@ -316,6 +316,7 @@ object SettingsHook : BaseHook("SettingsHook") {
         val settingClass = model.clazz.from(classLoader) ?: return 0
         val titleName = model.title.name.ifEmpty { "titleText" }
         val titleField = settingClass.findFieldOrNull(titleName)
+        if (hidden != null && titleField != null) MorePlaceholder.install(titleField)
         val entryTitle = string(R.string.app_name)
         val cache = MoreDrawerCache(entryTitle, { row ->
             if (row != null && titleField?.declaringClass?.isInstance(row) == true) {
