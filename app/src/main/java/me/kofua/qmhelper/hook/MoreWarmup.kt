@@ -3,7 +3,7 @@ package me.kofua.qmhelper.hook
 import android.content.res.Configuration
 import android.graphics.Rect
 import me.kofua.qmhelper.classLoader
-import android.view.Choreographer
+import android.os.Looper
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
@@ -30,37 +30,23 @@ internal class MoreWarmup private constructor(private val parent: ViewGroup) : R
     private fun ready() = pending?.get() === this && parent.isShown && parent.hasWindowFocus() &&
         parent.rootView === window && parent.getGlobalVisibleRect(bounds) && config == parent.resources.configuration
 
-    private var missedFrames = 0
-    private val frameBudget by lazy { (1_000_000_000L / (parent.display?.refreshRate ?: 60f).coerceIn(30f, 144f)).toLong() }
-
     override fun run() {
         if (!ready()) {
             android.util.Log.d("QMHelper.More", "stop visible=${parent.getGlobalVisibleRect(bounds)} rows=${holders.size}")
             return
         }
-        Choreographer.getInstance().postFrameCallback { frame ->
-            handler.post {
-                if (!ready()) return@post
-                // Do not compete with a busy frame. Bound retries even under continuous rendering.
-                if (System.nanoTime() - frame > frameBudget - 5_000_000L) {
-                    if (++missedFrames < 12) handler.postDelayed(this, 80)
-                    return@post
-                }
-                buildOne()
-            }
-        }
-    }
-
-    private fun buildOne() {
-        runCatching {
+        Looper.myQueue().addIdleHandler {
+            if (holders.isEmpty()) android.util.Log.d("QMHelper.More", "idle ready=${ready()}")
+            if (ready()) runCatching {
                 val start = SystemClock.uptimeMillis()
                 val holder = checkNotNull(adapter.callMethod("createViewHolder", parent, 0))
                 holders.add(holder)
                 val cost = SystemClock.uptimeMillis() - start
                 if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.event("moreWarm", "row=${holders.size} ms=$cost")
-                if (holders.size == 1) android.util.Log.d("QMHelper.More", "firstMs=$cost")
-                if (holders.size < 18 && cost <= 12) handler.postDelayed(this, 64)
-        }.onFailure { diagnostic(it) }
+                if (holders.size < 18 && (cost <= 12 || holders.size == 1 && cost <= 32)) handler.postDelayed(this, 48)
+            }.onFailure { diagnostic(it) }
+            false
+        }
     }
 
     private fun findList(group: ViewGroup): ViewGroup? {
