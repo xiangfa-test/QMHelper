@@ -135,6 +135,14 @@ public final class MusicNavigation {
         }
         new Binding(bar,dock,page);
     }
+    // Only the UI thread touches this registry. Never retain pages or URLs.
+    private static final java.util.WeakHashMap<View, Boolean> webViews = new java.util.WeakHashMap<>();
+
+    public static void trackWebView(View view) {
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper())
+            webViews.put(view, Boolean.TRUE);
+    }
+
     private static final class Binding {
         final ViewGroup row; final LiquidGlassHostLayout host; final DropletPanel drop;
         private final ViewGroup pageStack;
@@ -301,6 +309,10 @@ public final class MusicNavigation {
             });
             if (window != null) bindings.put(window, new java.lang.ref.WeakReference<>(this));
             applyCompactMode();
+            ViewTreeObserver.OnPreDrawListener guard = () -> {
+                if (webStopped || !webViews.isEmpty()) applyWebBackdrop(false);
+                return true;
+            };
             ViewTreeObserver.OnGlobalLayoutListener layout = () -> {
                 playerLayout.update(dock, page, outerDock);
                 updateWebBackdrop();
@@ -309,11 +321,15 @@ public final class MusicNavigation {
             host.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
                 public void onViewAttachedToWindow(View v) {
                     host.getViewTreeObserver().addOnGlobalLayoutListener(layout);
+                    host.getViewTreeObserver().addOnPreDrawListener(guard);
                     applyCompactMode();
                 }
                 public void onViewDetachedFromWindow(View v) {
                     ViewTreeObserver observer = host.getViewTreeObserver();
-                    if (observer.isAlive()) observer.removeOnGlobalLayoutListener(layout);
+                    if (observer.isAlive()) {
+                        observer.removeOnGlobalLayoutListener(layout);
+                        observer.removeOnPreDrawListener(guard);
+                    }
                     host.removeCallbacks(compactAfterIdle);
                     host.removeCallbacks(recheckWeb);
                     webPending = false;
@@ -338,7 +354,10 @@ public final class MusicNavigation {
                 navigationContainer.setVisibility(View.INVISIBLE);
             }
             // 同一次布局中 bar 的变化由全局回调统一处理。
-            if (host.isAttachedToWindow()) host.getViewTreeObserver().addOnGlobalLayoutListener(layout);
+            if (host.isAttachedToWindow()) {
+                host.getViewTreeObserver().addOnGlobalLayoutListener(layout);
+                host.getViewTreeObserver().addOnPreDrawListener(guard);
+            }
             updateWebBackdrop();
             host.setOnApplyWindowInsetsListener((view, insets) -> {
                 NavigationClearance.blendGestureArea(window, insets);
@@ -497,7 +516,7 @@ public final class MusicNavigation {
         };
         private static View findVisibleWebView(View view) {
             if (view.getVisibility() != View.VISIBLE || view.getAlpha() == 0f) return null;
-            if (view instanceof android.webkit.WebView || view.getClass().getName().equals("com.tencent.mobileqq.webviewplugin.CustomWebView")) return view;
+            if (view instanceof android.webkit.WebView || WebSurface.matches(view.getClass())) return view;
             if (view instanceof ViewGroup) {
                 ViewGroup group = (ViewGroup)view;
                 for (int i = group.getChildCount()-1; i >= 0; i--) {
@@ -530,11 +549,41 @@ public final class MusicNavigation {
                 content = findVisibleWebView(front);
                 webContent = content == null ? null : new java.lang.ref.WeakReference<>(content);
             }
-            boolean skip = content != null;
+            if (content != null) trackWebView(content);
+            applyWebBackdrop(true);
+        }
+
+        private final android.graphics.Rect webBounds = new android.graphics.Rect();
+        private boolean webStopped;
+
+        private View visibleWebSurface() {
+            if (webViews.isEmpty()) return null;
+            for (java.util.Iterator<View> it = webViews.keySet().iterator(); it.hasNext();) {
+                View view = it.next();
+                if (!view.isAttachedToWindow()) {
+                    it.remove();
+                    continue;
+                }
+                if (!view.isShown() || !within(view, pageStack)) continue;
+                View ancestor = view;
+                while (ancestor != pageStack && ancestor.getAlpha() > 0f)
+                    ancestor = (View) ancestor.getParent();
+                if (ancestor == pageStack && view.getGlobalVisibleRect(webBounds)
+                        && WebSurface.visible(webBounds.width(), webBounds.height())) return view;
+            }
+            return null;
+        }
+
+        private void applyWebBackdrop(boolean layout) {
+            View web = visibleWebSurface();
+            boolean skip = web != null;
+            // A layout can recreate the mini player while the mode stays unchanged.
+            if (!layout && skip == webStopped) return;
+            webStopped = skip;
             navigationGlass.setWebBackdrop(skip);
             playerLayout.setWebBackdrop(skip);
             drop.setWebBackdrop(skip);
-            if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.changed("webBackdrop", skip ? "flat" : "sampled");
+            if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.changed("webBackdrop", skip ? "flat type=" + web.getClass().getName() : "sampled");
         }
         private static boolean within(View child, View parent) {
             for (View v=child; v!=null; v=v.getParent() instanceof View ? (View)v.getParent() : null)

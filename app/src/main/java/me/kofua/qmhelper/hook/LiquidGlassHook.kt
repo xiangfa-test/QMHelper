@@ -48,6 +48,16 @@ object LiquidGlassHook : BaseHook("LiquidGlassHook") {
         }
         updateSelectionContentColor(sPrefs.getString(GlassSelectionColorPreference.KEY, "").orEmpty())
         refreshMotion()
+        // Embedded browsers may never become StackLayout.top(). No traffic logging required.
+        for (owner in QmLocators.webViewOwners) {
+            val type = runCatching { Class.forName(owner, false, me.kofua.qmhelper.classLoader) }
+                .getOrNull() ?: continue
+            val attach = runCatching { type.getDeclaredMethod("onAttachedToWindow") }.getOrNull()
+                ?: continue
+            host.hookAfter(attach) { call ->
+                (call.thisObject as? View)?.let(MusicNavigation::trackWebView)
+            }
+        }
         val dispatch = Activity::class.java.getDeclaredMethod("dispatchTouchEvent", MotionEvent::class.java)
         host.hookBefore(dispatch) { call ->
                 val activity = call.thisObject as? Activity ?: return@hookBefore

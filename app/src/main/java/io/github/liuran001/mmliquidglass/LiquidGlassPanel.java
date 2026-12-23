@@ -187,7 +187,7 @@ final class LiquidGlassPanel extends View {
     /** KernelSU: containerColor = surfaceContainer.copy(0.4f). */
     void setTheme(boolean night) {
         mNight = night;
-        mSurfacePaint.setColor(night ? 0x382C2C2E : 0x40F2F2F7);
+        updateSurfaceColor();
         // iosIndicatorSpecular: BloomStroke(white @ 0.12), width 1.dp, alpha 0.75.
         mHighlightPaint.setStyle(Paint.Style.STROKE);
         mHighlightPaint.setStrokeWidth(mDensity);
@@ -204,6 +204,11 @@ final class LiquidGlassPanel extends View {
         }
     }
 
+    private void updateSurfaceColor() {
+        mSurfacePaint.setColor(webBackdrop ? (mNight ? 0xDC2C2C2E : 0xE6F2F2F7)
+                : (mNight ? 0x382C2C2E : 0x40F2F2F7));
+    }
+
     boolean usesLightTheme() { return !mNight; }
 
     private boolean slideReveal;
@@ -211,6 +216,7 @@ final class LiquidGlassPanel extends View {
     void setWebBackdrop(boolean value) {
         if (webBackdrop == value) return;
         webBackdrop = value;
+        updateSurfaceColor();
         mCaptured = false;
         invalidate();
     }
