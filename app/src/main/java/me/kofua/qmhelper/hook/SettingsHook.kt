@@ -112,6 +112,7 @@ object SettingsHook : BaseHook("SettingsHook") {
 
     private fun onHostCreated(activity: Activity?) {
         if (activity == null) return
+        runCatching { CrashReport.install(activity) }.onFailure { Log.e(it) }
         activity.addModuleAssets()
         SettingPack.forActivity(activity).checkUpdate(dialog = false)
         if (uiMode == UiMode.NORMAL && !sPrefs.getBoolean("ui_mode_hint", false)) {

@@ -53,6 +53,13 @@ internal class SettingsDiagnostics(private val currentActivity: () -> Activity?)
             isSwitchOn = { FileLog.isEnabled },
             onSwitchChanged = FileLog::updateEnabled,
         ))
+        for (fatal in listOf(true, false)) {
+            val report = me.kofua.qmhelper.utils.CrashReport.report(currentContext, fatal)
+            if (report.isFile) add(Setting.button(if (fatal) "分享最近一次崩溃日志" else "分享最近一次模块异常日志") {
+                val host = activity ?: return@button
+                shareDiagnosticFile(host, report, report.name, "text/plain", R.string.prefs_share_log_title, R.string.log_share_failed)
+            })
+        }
         add(Setting.button(R.string.prefs_share_log_title) { shareLog() })
 
         add(Setting.category(R.string.prefs_section_network))

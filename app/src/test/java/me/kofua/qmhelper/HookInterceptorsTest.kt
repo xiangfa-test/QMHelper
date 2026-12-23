@@ -73,6 +73,31 @@ class HookInterceptorsTest {
         assertEquals(1, chain.proceedCalls)
     }
 
+    @Test fun callbackFailuresDoNotReplayHostOrCommitEdits() {
+        val chain = TestChain { it.single() }
+        assertEquals("original", beforeInterceptor {
+            it.args[0] = "bad"
+            it.result = "bad"
+            error("callback")
+        }.intercept(chain))
+        assertEquals("original", afterInterceptor {
+            it.result = "bad"
+            error("callback")
+        }.intercept(chain))
+        assertEquals(2, chain.proceedCalls)
+    }
+
+    @Test fun failedCrashWriteStillDelegatesOnceAndStackOmitsMessages() {
+        val crash = IllegalStateException("private-query", IllegalArgumentException("private-account"))
+        val report = me.kofua.qmhelper.utils.CrashReport.stack(crash)
+        assertEquals(false, report.contains("private-"))
+        assertEquals(true, report.contains("IllegalArgumentException"))
+        val errors = mutableListOf<Throwable>()
+        val handler = me.kofua.qmhelper.utils.CrashReport.forwarding({ _, error -> errors.add(error) }) { error("disk") }
+        handler.uncaughtException(Thread.currentThread(), crash)
+        assertEquals(listOf<Throwable>(crash), errors)
+    }
+
     private class TestChain(private val downstream: (Array<out Any?>) -> Any?) : XposedInterface.Chain {
         private val initialArgs = listOf("original")
         var proceedCalls = 0

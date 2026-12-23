@@ -35,14 +35,24 @@ class HookCall internal constructor(private val chain: XposedInterface.Chain, or
 
 internal fun beforeInterceptor(feature: String = HookReporter.installingFeature(), callback: HookCallback) = XposedInterface.Hooker { chain ->
     val call = HookCall(chain)
-    call.dispatch(feature, "before", callback)
+    if (!call.tryDispatch(feature, "before", callback)) return@Hooker chain.proceed()
     if (call.hasReplacement) call.result else call.proceed()
 }
 
 internal fun afterInterceptor(feature: String = HookReporter.installingFeature(), callback: HookCallback) = XposedInterface.Hooker { chain ->
-    val call = HookCall(chain, chain.proceed())
-    call.dispatch(feature, "after", callback)
-    call.result
+    val original = chain.proceed()
+    val call = HookCall(chain, original)
+    if (call.tryDispatch(feature, "after", callback)) call.result else original
+}
+
+// Never retry the host or catch its exceptions. Discard tentative argument/result edits on callback failure.
+private fun HookCall.tryDispatch(feature: String, phase: String, callback: HookCallback): Boolean = try {
+    dispatch(feature, phase, callback)
+    true
+} catch (error: Throwable) {
+    if (error is VirtualMachineError || error is ThreadDeath || error is java.util.concurrent.CancellationException) throw error
+    CrashReport.recovered(feature, phase, error)
+    false
 }
 
 private fun HookCall.dispatch(feature: String, phase: String, callback: HookCallback) {
