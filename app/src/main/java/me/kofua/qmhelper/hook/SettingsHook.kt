@@ -194,7 +194,6 @@ object SettingsHook : BaseHook("SettingsHook") {
         host.hookAfter(created) { call ->
             val page = call.args.firstOrNull() as? ViewGroup ?: return@hookAfter
             val previous = moreRows?.get()
-            if (previous == null) MoreWarmup.consume(page)
             if (previous != null) {
                 previous.run()
                 val reused = runCatching { previous.reuse(page) }
