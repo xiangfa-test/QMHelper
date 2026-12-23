@@ -65,7 +65,7 @@ internal class MoreDrawerCache(
                 "注销账号" -> "注销帐号" !in hidden
                 else -> title !in hidden
             }
-        }, entryTitle !in titles).also { plan ->
+        }.withoutEmptyGroups(titles), entryTitle !in titles).also { plan ->
             plans[titles] = plan
             // The host can alternate between an initial list and a refreshed list on every open.
             if (plans.size > MAX_CACHED_PLANS) plans.remove(plans.keys.first())
@@ -96,6 +96,22 @@ internal class MoreDrawerCache(
             planOptions, !currentPlan.needsEntry || entry != null,
         )
         return Update(changed, cacheHit = cached != null, addedEntry = entry != null && previousEntry == null)
+    }
+
+    // Only remove complete empty groups. A null title may belong to an interactive row.
+    private fun List<Int>.withoutEmptyGroups(titles: List<String?>): List<Int> {
+        val kept = ArrayList<Int>(size)
+        var cursor = 0
+        while (cursor < size) {
+            if (titles[this[cursor]] == "blank space header" &&
+                cursor + 1 < size && titles[this[cursor + 1]] == "blank space footer") {
+                cursor += 2
+                if (cursor < size && titles[this[cursor]] == "blank space") cursor++
+            } else {
+                kept.add(this[cursor++])
+            }
+        }
+        return kept
     }
 
     private companion object {

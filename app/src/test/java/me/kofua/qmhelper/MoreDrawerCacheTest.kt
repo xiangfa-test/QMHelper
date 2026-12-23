@@ -21,6 +21,19 @@ class MoreDrawerCacheTest {
         assertFalse(rows.contains(first))
     }
 
+    @Test fun skipsOnlyEmptyGroupsAndRestoresTheirRows() {
+        val header = Row("blank space header")
+        val footer = Row("blank space footer")
+        val gap = Row("blank space")
+        val item = Row("A")
+        val entry = Row("Q音助手")
+        val rows = mutableListOf<Any?>(entry, header, item, footer, gap, header, null, footer)
+        cache.apply(rows, setOf("A"))
+        assertEquals(listOf(entry, header, null, footer), rows)
+        cache.apply(rows, emptySet())
+        assertEquals(listOf(entry, header, item, footer, gap, header, null, footer), rows)
+    }
+
     private class Row(var title: String)
     private val cache = MoreDrawerCache("Q音助手", { (it as? Row)?.title }, { Row("Q音助手") })
 
