@@ -60,7 +60,9 @@ object LiquidGlassHook : BaseHook("LiquidGlassHook") {
             if (MusicNavigation.suppressWebMinibarLayer(stack)) call.result = null
         }
         // Embedded browsers may never become StackLayout.top(). No traffic logging required.
-        for (owner in QmLocators.webViewOwners) {
+        // X5 on 7858 inherits the attach callback from CustomWebView. Desktop tabs
+        // stay under the same top page, so the secondary page scan never sees them.
+        for (owner in QmLocators.webViewOwners + "com.tencent.mobileqq.webviewplugin.CustomWebView") {
             val type = runCatching { Class.forName(owner, false, me.kofua.qmhelper.classLoader) }
                 .getOrNull() ?: continue
             val attach = runCatching { type.getDeclaredMethod("onAttachedToWindow") }.getOrNull()
