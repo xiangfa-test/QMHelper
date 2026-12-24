@@ -527,6 +527,7 @@ public final class MusicNavigation {
         }
         private java.lang.ref.WeakReference<View> webContent, scannedPage;
         private long nextWebScan;
+        private int webMissDelay;
         private boolean webPending;
         private final Runnable recheckWeb = () -> {
             webPending = false;
@@ -554,6 +555,7 @@ public final class MusicNavigation {
             View content = webContent == null ? null : webContent.get();
             if (front == null) {
                 scannedPage = webContent = null;
+                webMissDelay = 0;
                 content = null;
             } else if (content == null || !content.isShown() || !within(content, front)) {
                 long now = android.os.SystemClock.uptimeMillis();
@@ -562,10 +564,17 @@ public final class MusicNavigation {
                     if (!webPending) webPending = host.postDelayed(recheckWeb, nextWebScan - now);
                     return;
                 }
-                if (scannedPage == null || scannedPage.get() != front)
+                if (webPending) {
+                    host.removeCallbacks(recheckWeb);
+                    webPending = false;
+                }
+                if (scannedPage == null || scannedPage.get() != front) {
                     scannedPage = new java.lang.ref.WeakReference<>(front);
-                nextWebScan = now + 32;
+                    webMissDelay = 0;
+                }
                 content = findVisibleWebView(front);
+                webMissDelay = content == null ? WebSurface.nextDelay(webMissDelay) : 0;
+                nextWebScan = now + webMissDelay;
                 webContent = content == null ? null : new java.lang.ref.WeakReference<>(content);
             }
             if (content != null) trackWebView(content);
@@ -576,7 +585,19 @@ public final class MusicNavigation {
         private boolean webStopped;
         private WebBlur blur;
 
+        private boolean visibleInStack(View view) {
+            if (!view.isAttachedToWindow()) return false;
+            for (View v = view; v != pageStack; ) {
+                if (v.getVisibility() != View.VISIBLE || v.getAlpha() <= 0f ||
+                        !(v.getParent() instanceof View)) return false;
+                v = (View)v.getParent();
+            }
+            return pageStack.isShown() && view.getGlobalVisibleRect(webBounds)
+                    && WebSurface.visible(webBounds.width(), webBounds.height());
+        }
+
         private View visibleWebSurface() {
+            if (blur != null && visibleInStack(blur.web)) return blur.web;
             if (webViews.isEmpty()) return null;
             for (java.util.Iterator<View> it = webViews.keySet().iterator(); it.hasNext();) {
                 View view = it.next();
@@ -584,12 +605,7 @@ public final class MusicNavigation {
                     it.remove();
                     continue;
                 }
-                if (!view.isShown() || !within(view, pageStack)) continue;
-                View ancestor = view;
-                while (ancestor != pageStack && ancestor.getAlpha() > 0f)
-                    ancestor = (View) ancestor.getParent();
-                if (ancestor == pageStack && view.getGlobalVisibleRect(webBounds)
-                        && WebSurface.visible(webBounds.width(), webBounds.height())) return view;
+                if (visibleInStack(view)) return view;
             }
             return null;
         }
@@ -600,12 +616,13 @@ public final class MusicNavigation {
             // A layout can recreate the mini player while the mode stays unchanged.
             if (skip && (blur == null || blur.web != web || blur.player != playerLayout.webPlate())) {
                 if (blur != null) blur.stop();
+                layout = true;
                 blur = new WebBlur(web, navigationGlass, playerLayout.webPlate(), webPanelEnabled ? outerDock : null);
             } else if (!skip && blur != null) {
                 blur.stop();
                 blur = null;
             }
-            if (blur != null) blur.update();
+            if (blur != null) blur.update(layout);
             if (!layout && skip == webStopped) return;
             if (webStopped != skip) {
                 if (skip) webStacks.put(pageStack, Boolean.TRUE);

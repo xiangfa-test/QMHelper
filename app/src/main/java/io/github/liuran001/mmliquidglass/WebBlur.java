@@ -17,7 +17,12 @@ final class WebBlur {
     private boolean applied, failed;
     private int width, height;
     private final Rect region = new Rect();
-    private RenderEffect blurred;
+    private RenderEffect blurred, source;
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Matrix scale = new Matrix();
+    private final Rect maskBar = new Rect(), maskMini = new Rect();
+    private Bitmap mask;
+    private float barRadius, miniRadius;
 
     private DockWindow window;
     WebBlur(View web, LiquidGlassPanel nav, LiquidGlassPanel player, View dock) {
@@ -85,10 +90,12 @@ final class WebBlur {
         if (window != null) window.interact();
     }
 
-    void update() {
+    void update(boolean layout) {
         if (failed || measuring || !web.isHardwareAccelerated()) return;
-        fitPager(desktop);
-        fitPager(tabs);
+        if (layout) {
+            fitPager(desktop);
+            fitPager(tabs);
+        }
         web.getLocationInWindow(origin);
         boolean resized = width != web.getWidth() || height != web.getHeight();
         boolean changed = resized;
@@ -113,15 +120,24 @@ final class WebBlur {
         try {
             region.set(bar);
             region.union(mini);
-            Bitmap mask = Bitmap.createBitmap((region.width()+3)/4, (region.height()+3)/4, Bitmap.Config.ALPHA_8);
-            Canvas c = new Canvas(mask);
-            c.scale(.25f,.25f);
-            c.translate(-region.left, -region.top);
-            Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            if (!bar.isEmpty()) draw(c, bar, nav, paint);
-            if (!mini.isEmpty()) draw(c, mini, player, paint);
+            // The render thread may still reference the previous bitmap. Reuse it
+            // unchanged for translations, never erase or recycle a submitted mask.
+            int w = (region.width()+3)/4, h = (region.height()+3)/4;
+            float r = bar.isEmpty() ? 0 : nav.surfaceCornerRadius();
+            float m = mini.isEmpty() ? 0 : player.surfaceCornerRadius();
+            boolean same = sameShape(bar, maskBar) & sameShape(mini, maskMini);
+            if (mask == null || mask.getWidth() != w || mask.getHeight() != h ||
+                    r != barRadius || m != miniRadius ||
+                    !same) {
+                mask = Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8);
+                Canvas c = new Canvas(mask);
+                c.scale(.25f,.25f);
+                if (!bar.isEmpty()) c.drawRoundRect(maskBar.left,maskBar.top,maskBar.right,maskBar.bottom,r,r,paint);
+                if (!mini.isEmpty()) c.drawRoundRect(maskMini.left,maskMini.top,maskMini.right,maskMini.bottom,m,m,paint);
+                barRadius = r;
+                miniRadius = m;
+            }
             BitmapShader shader = new BitmapShader(mask, Shader.TileMode.DECAL, Shader.TileMode.DECAL);
-            Matrix scale = new Matrix();
             scale.setScale(4,4);
             scale.postTranslate(region.left, region.top);
             shader.setLocalMatrix(scale);
@@ -130,8 +146,8 @@ final class WebBlur {
             // WebView text can be drawn on transparent pixels. Keeping the sharp
             // source underneath the blur makes those glyphs visible a second time.
             RenderEffect coverage = RenderEffect.createShaderEffect(shader);
-            RenderEffect outside = RenderEffect.createBlendModeEffect(
-                    RenderEffect.createOffsetEffect(0, 0), coverage, BlendMode.DST_OUT);
+            if (source == null) source = RenderEffect.createOffsetEffect(0, 0);
+            RenderEffect outside = RenderEffect.createBlendModeEffect(source, coverage, BlendMode.DST_OUT);
             RenderEffect inside = RenderEffect.createBlendModeEffect(blurred, coverage, BlendMode.DST_IN);
             // Complementary premultiplied weights also preserve antialiased edges.
             web.setRenderEffect(RenderEffect.createBlendModeEffect(outside, inside, BlendMode.PLUS));
@@ -145,9 +161,12 @@ final class WebBlur {
         }
     }
 
-    private static void draw(Canvas c, Rect r, LiquidGlassPanel panel, Paint p) {
-        float radius = panel.surfaceCornerRadius();
-        c.drawRoundRect(r.left,r.top,r.right,r.bottom,radius,radius,p);
+    private boolean sameShape(Rect panel, Rect saved) {
+        tmp.set(panel);
+        if (!tmp.isEmpty()) tmp.offset(-region.left, -region.top);
+        if (saved.equals(tmp)) return true;
+        saved.set(tmp);
+        return false;
     }
 
     private void clear() {

@@ -75,7 +75,10 @@ final class DockWindow extends View {
             // SurfaceFlinger updates the backdrop independently. Only redraw the
             // controls at full rate while their geometry or touch state is changing.
             long now = android.os.SystemClock.uptimeMillis();
-            boolean quick = moving || now < interactiveUntil;
+            boolean quick = moving || now < interactiveUntil || dock.isDirty();
+            // A web scroll may invalidate only the host. The compositor tracks
+            // backdrop changes without redrawing a stationary dock each frame.
+            if (!quick && lastFrame != 0 && now - lastFrame < 100) return true;
             if (quick && queued && !immediate) {
                 removeCallbacks(redraw);
                 queued = false;

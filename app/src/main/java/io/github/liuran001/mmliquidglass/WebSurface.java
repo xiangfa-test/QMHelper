@@ -10,6 +10,10 @@ final class WebSurface {
         return false;
     }
 
+    static int nextDelay(int previous) {
+        return previous == 0 ? 32 : Math.min(256, previous * 2);
+    }
+
     static boolean visible(int width, int height) {
         // Ignore one-pixel preload surfaces.
         return width > 1 && height > 1;
