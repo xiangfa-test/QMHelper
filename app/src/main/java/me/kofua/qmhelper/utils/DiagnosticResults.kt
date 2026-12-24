@@ -27,6 +27,18 @@ internal class DiagnosticResults {
         }
     }
 
+    fun snapshot() = DiagnosticResults().also { copy ->
+        copy.overflow = overflow
+        buckets.forEach { (key, value) ->
+            copy.buckets[key] = Bucket().apply {
+                counts.putAll(value.counts)
+                firstFailure = value.firstFailure
+                lastFailure = value.lastFailure
+                latest = value.latest
+            }
+        }
+    }
+
     fun writeTo(out: StringBuilder, heading: String = "Business results") {
         out.appendLine("$heading (overflow=$overflow)")
         for ((key, value) in buckets) {
@@ -119,16 +131,16 @@ internal fun visibilityResult(attached: Boolean, hidden: Boolean) = when {
 }
 
 internal class DiagnosticCalls {
-    private class Stats {
-        var count = 0L
-        var failures = 0L
-        var sampled = 0L
-        var maxUs = 0L
-        var last = ""
-        var lastAt = 0L
-        var replaced = 0L
-        var edited = 0L
-    }
+    private data class Stats(
+        var count: Long = 0L,
+        var failures: Long = 0L,
+        var sampled: Long = 0L,
+        var maxUs: Long = 0L,
+        var last: String = "",
+        var lastAt: Long = 0L,
+        var replaced: Long = 0L,
+        var edited: Long = 0L,
+    )
 
     private val calls = linkedMapOf<String, Stats>()
     private var overflow = 0L
@@ -150,6 +162,11 @@ internal class DiagnosticCalls {
         stat.last = outcome
         stat.lastAt = at
         return keep
+    }
+
+    fun snapshot() = DiagnosticCalls().also { copy ->
+        copy.overflow = overflow
+        calls.forEach { (key, value) -> copy.calls[key] = value.copy() }
     }
 
     // 只在导出时汇总。一次调用分别产生 enter、callback、exit，不能把三者相加。

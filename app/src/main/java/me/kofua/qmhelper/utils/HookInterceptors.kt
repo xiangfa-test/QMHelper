@@ -17,6 +17,19 @@ class HookCall internal constructor(private val chain: XposedInterface.Chain, or
     val args: Array<Any?>
         get() = argumentCopy ?: chain.args.toTypedArray().also { argumentCopy = it }
 
+    // args is a private copy. Compare only when a callback actually read it.
+    private fun changedIndices(copy: Array<Any?>): List<Int> {
+        val original = chain.args
+        var changed: MutableList<Int>? = null
+        for (i in copy.indices) if (copy[i] !== original[i]) {
+            if (changed == null) changed = ArrayList()
+            changed.add(i)
+        }
+        return changed ?: emptyList()
+    }
+
+    internal fun changedArguments() = argumentCopy?.let(::changedIndices) ?: emptyList()
+
     internal fun proceed(): Any? {
         val edited = argumentCopy ?: return chain.proceed()
         return chain.proceed(edited)
@@ -60,7 +73,6 @@ private fun HookCall.dispatch(feature: String, phase: String, callback: HookCall
         callback(this)
         return
     }
-    val initial = args.copyOf()
     val started = SystemClock.elapsedRealtimeNanos()
     var failure: String? = null
     try {
@@ -69,7 +81,7 @@ private fun HookCall.dispatch(feature: String, phase: String, callback: HookCall
         failure = error.javaClass.name
         throw error
     } finally {
-        val changed = args.indices.filter { args[it] !== initial[it] }
+        val changed = changedArguments()
         val timing = (SystemClock.elapsedRealtimeNanos() - started) / 1000
         val outcome = failure ?: "ok"
         if (failure != null) ModuleDiagnostics.result("callback:${ModuleDiagnostics.target(executable)}", outcome, true)
@@ -80,7 +92,8 @@ private fun HookCall.dispatch(feature: String, phase: String, callback: HookCall
         }
         ModuleDiagnostics.hookEvent(
             "hookCallback", "$feature $phase callback ${ModuleDiagnostics.target(executable)}",
-            "argsChanged=$changed result=$resultChange outcome=$outcome", failure != null, timing,
+            if (changed.isEmpty() && !hasReplacement && failure == null) "argsChanged=[] result=unchanged outcome=ok"
+            else "argsChanged=$changed result=$resultChange outcome=$outcome", failure != null, timing,
             hasReplacement, changed.isNotEmpty(),
         )
     }

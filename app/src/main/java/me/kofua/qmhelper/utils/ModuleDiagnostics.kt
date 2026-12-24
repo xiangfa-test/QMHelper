@@ -244,9 +244,13 @@ object ModuleDiagnostics {
         }
     }
 
+    private val signatures = java.util.concurrent.ConcurrentHashMap<java.lang.reflect.Executable, String>()
+
     internal fun target(executable: java.lang.reflect.Executable): String =
-        executable.declaringClass.name + "#" + executable.name +
-            executable.parameterTypes.joinToString(prefix = "(", postfix = ")") { it.simpleName }
+        signatures.getOrPut(executable) {
+            executable.declaringClass.name + "#" + executable.name +
+                executable.parameterTypes.joinToString(prefix = "(", postfix = ")") { it.simpleName }
+        }
 
     internal fun hookEvent(stage: String, key: String, outcome: String, failed: Boolean, durationUs: Long,
                            replaced: Boolean = false, edited: Boolean = false) {
@@ -334,29 +338,46 @@ object ModuleDiagnostics {
             return true
         }
 
-        @Synchronized
         fun snapshot(): String = buildString {
+            val callStats: DiagnosticCalls
+            val business: DiagnosticResults
+            val logStats: DiagnosticResults
+            val targets: List<String>
+            val nav: List<String>
+            val recent: List<String>
+            val events: List<String>
+            val discarded: Int
+            synchronized(this@Session) {
+                callStats = calls.snapshot()
+                business = results.snapshot()
+                logStats = logs.snapshot()
+                targets = pinned.values.toList()
+                nav = navigation.values.toList()
+                recent = overlays.toList()
+                events = lines.toList()
+                discarded = evicted
+            }
             appendLine(header)
-            appendLine("olderEventsDiscarded=$evicted")
+            appendLine("olderEventsDiscarded=$discarded")
             appendLine("deepTraceRemainingMs=${(deepUntil - SystemClock.elapsedRealtime()).coerceAtLeast(0L)}")
             incidents.writeTo(this)
             operations.writeTo(this)
-            calls.writeFeatures(this, me.kofua.qmhelper.hook.HookReporter.lastResults.associate { it.feature to it.status.name })
-            calls.writeTo(this)
-            results.writeTo(this)
-            logs.writeTo(this, "Module log summary")
+            callStats.writeFeatures(this, me.kofua.qmhelper.hook.HookReporter.lastResults.associate { it.feature to it.status.name })
+            callStats.writeTo(this)
+            business.writeTo(this)
+            logStats.writeTo(this, "Module log summary")
             appendLine("Initial targets and layout")
-            pinned.values.forEach { appendLine(it) }
-            if (navigation.isNotEmpty()) {
+            targets.forEach { appendLine(it) }
+            if (nav.isNotEmpty()) {
                 appendLine("Latest bottom navigation")
-                navigation.values.forEach { appendLine(it) }
+                nav.forEach { appendLine(it) }
             }
-            if (overlays.isNotEmpty()) {
+            if (recent.isNotEmpty()) {
                 appendLine("Recent player overlays")
-                overlays.forEach { appendLine(it) }
+                recent.forEach { appendLine(it) }
             }
             appendLine("Recent events")
-            lines.forEach { appendLine(it) }
+            events.forEach { appendLine(it) }
         }
     }
 }

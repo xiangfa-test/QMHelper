@@ -5,6 +5,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DiagnosticResultsTest {
+    @Test fun snapshotsDoNotObserveLaterUpdates() {
+        val calls = DiagnosticCalls()
+        val results = DiagnosticResults()
+        calls.record("a", "ok", false, 1, 0)
+        results.add("a", "ok", false, 0)
+        val first = calls.snapshot()
+        val second = results.snapshot()
+        calls.record("a", "late", true, 2, 1)
+        results.add("a", "late", true, 1)
+        val text = buildString { first.writeTo(this); second.writeTo(this) }
+        assertTrue(text.contains("calls=1"))
+        assertTrue(text.contains("counts={ok=1}"))
+        assertFalse(text.contains("late=1"))
+        assertFalse(text.contains("1ms late"))
+    }
+
     @Test fun redactsUnreviewedMessagesEvenWithValidPrefix() {
         val ok = "推广：已接管 12 处"
         assertEquals(ok, safeLogSummary(ok))
