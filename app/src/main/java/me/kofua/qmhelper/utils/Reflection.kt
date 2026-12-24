@@ -223,7 +223,7 @@ private fun findCompatibleMethod(clazz: Class<*>, name: String, args: Array<out 
             m.parameterTypes.withIndex().all { (i, type) -> isCompatible(type, args[i]) }
     }
 
-private fun invokeReflectively(receiver: Any?, method: Method, args: Array<out Any?>): Any? = try {
+internal fun invokeReflectively(receiver: Any?, method: Method, args: Array<out Any?>): Any? = try {
     if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.event("reflectCall", ModuleDiagnostics.target(method))
     method.invoke(receiver, *args)
 } catch (e: InvocationTargetException) {

@@ -149,6 +149,37 @@ object SettingsHook : BaseHook("SettingsHook") {
 
     // ------------------------------------------------------------------ 设置项外观
 
+    // Resolve against the host RecyclerView, not the module's class loader.
+    private val recycler by lazy(LazyThreadSafetyMode.NONE) {
+        Class.forName("androidx.recyclerview.widget.RecyclerView", false, classLoader)
+    }
+
+    private object PoolMethods {
+        private val pool by lazy { recycler.getMethod("getRecycledViewPool") }
+        private val limit by lazy { pool.returnType.getMethod("setMaxRecycledViews", Integer.TYPE, Integer.TYPE) }
+        private val take by lazy { pool.returnType.getMethod("getRecycledView", Integer.TYPE) }
+        private val put by lazy { pool.returnType.getMethod("putRecycledView", take.returnType) }
+
+        fun prepare(list: ViewGroup, kind: Int, capacity: Int): Any? {
+            val target = invokeReflectively(list, pool, emptyArray()) ?: return null
+            invokeReflectively(target, limit, arrayOf(kind, capacity))
+            return target
+        }
+
+        fun move(from: Any, to: Any, kind: Int, capacity: Int): Int {
+            if (from === to) return 0
+            val input = arrayOf(kind)
+            val output = arrayOfNulls<Any>(1)
+            var moved = 0
+            while (moved < capacity) {
+                output[0] = invokeReflectively(from, take, input) ?: break
+                invokeReflectively(to, put, output)
+                moved++
+            }
+            return moved
+        }
+    }
+
     // 同一窗口短时复用已退出页面的设置行。仅缓存一个回收池，窗口销毁或超时即释放。
     private class MoreRows(list: ViewGroup, val adapter: Class<*>, val kind: Int, val capacity: Int,
                            val from: Any) : View.OnAttachStateChangeListener, Runnable {
@@ -179,16 +210,8 @@ object SettingsHook : BaseHook("SettingsHook") {
             val list = page.findViewById<ViewGroup>(id) ?: return 0
             if (list === old || list.javaClass != type || list.context !== owner ||
                 config != list.resources.configuration || list.callMethod("getAdapter")?.javaClass != adapter) return 0
-            val to = list.callMethod("getRecycledViewPool") ?: return 0
-            if (from === to) return 0
-            to.callMethod("setMaxRecycledViews", kind, capacity)
-            var moved = 0
-            while (moved < capacity) {
-                val holder = from.callMethod("getRecycledView", kind) ?: break
-                to.callMethod("putRecycledView", holder)
-                moved++
-            }
-            return moved
+            val to = PoolMethods.prepare(list, kind, capacity) ?: return 0
+            return PoolMethods.move(from, to, kind, capacity)
         }
     }
 
@@ -221,15 +244,19 @@ object SettingsHook : BaseHook("SettingsHook") {
 
     private fun prepareSettingRows(group: ViewGroup, rowClass: Class<*>): Int? {
         if (group.childCount == 0) return null
-        if (generateSequence<Class<*>>(group.javaClass) { it.superclass }
-                .any { it.name == "androidx.recyclerview.widget.RecyclerView" }) {
-            val rows = (0 until group.childCount).filter { rowClass.isInstance(group.getChildAt(it)) }
-            if (rows.size > 5) {
-                val holder = group.callMethod("getChildViewHolder", group.getChildAt(rows.first())) ?: return null
+        if (recycler.isInstance(group)) {
+            var first: View? = null
+            var capacity = 0
+            for (i in 0 until group.childCount) {
+                val child = group.getChildAt(i)
+                if (!rowClass.isInstance(child)) continue
+                if (first == null) first = child
+                if (++capacity == 32) break
+            }
+            if (capacity > 5) {
+                val holder = group.callMethod("getChildViewHolder", first) ?: return null
                 val kind = holder.callMethod("getItemViewType") as? Int ?: return null
-                val pool = group.callMethod("getRecycledViewPool") ?: return null
-                val capacity = rows.size.coerceAtMost(32)
-                pool.callMethod("setMaxRecycledViews", kind, capacity)
+                val pool = PoolMethods.prepare(group, kind, capacity) ?: return null
                 val adapter = group.callMethod("getAdapter") ?: return capacity
                 val manager = group.callMethod("getLayoutManager") ?: return capacity
                 manager.callMethod("setRecycleChildrenOnDetach", true)
