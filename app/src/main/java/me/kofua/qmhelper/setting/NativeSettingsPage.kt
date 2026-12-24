@@ -266,6 +266,21 @@ object NativeSettingsPage {
         }
     }
 
+    private fun rebindSwitch(row: ViewGroup, item: Any) {
+        val parent = row.parent ?: return
+        val original = row.layoutParams ?: return
+        try {
+            row.callMethod(hookInfo.settingView.setSetting.name, item)
+        } finally {
+            // 7858 setSetting replaces the live row's params. Only RecyclerView's
+            // own binding path normally restores its holder and decoration data.
+            if (row.parent === parent && row.layoutParams !== original) {
+                row.layoutParams = original
+                if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.result("settingRow", "RESTORED_PARAMS")
+            }
+        }
+    }
+
     private fun buildProviders(
         activity: Activity,
         event: Any,
@@ -282,8 +297,7 @@ object NativeSettingsPage {
                     boundRows.filterValues { it.get() === spec }.keys.forEach { row ->
                         row.post {
                             if (boundRows[row]?.get() === spec) target.get()?.let { item ->
-                                runCatching { row.callMethod(hookInfo.settingView.setSetting.name, item) }
-                                    .onFailure { Log.e(it) }
+                                runCatching { rebindSwitch(row, item) }.onFailure { Log.e(it) }
                             }
                         }
                     }
