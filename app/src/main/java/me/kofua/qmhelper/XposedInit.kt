@@ -124,6 +124,7 @@ class XposedInit : XposedModule() {
         val moduleStart = SystemClock.elapsedRealtime()
         HookEnv.appContext = application
         val isMainProcess = !HookEnv.processName.contains(":")
+        if (isMainProcess) runCatching { CrashReport.install(application) }.onFailure { Log.e(it) }
         if (sPrefs.getBoolean(ModuleDiagnostics.KEY, false)) {
             ModuleDiagnostics.setEnabled(application, true)
             ModuleDiagnostics.event("startup", "process=${HookEnv.processName} moduleLoadedAt=$moduleLoadedAt " +

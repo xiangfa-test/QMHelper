@@ -11,6 +11,17 @@ import org.junit.Test
 import java.lang.reflect.Executable
 
 class HookInterceptorsTest {
+    @org.junit.Test fun rateLimitSeparatesSourcesAndExpiresIndividually() {
+        val limit = me.kofua.qmhelper.utils.CallbackLimit()
+        check(limit.accept("a", 0))
+        check(!limit.accept("a", 1))
+        for (key in listOf("b", "c", "d")) check(limit.accept(key, 2))
+        check(!limit.accept("e", 3))
+        check(limit.accept("a", 30_000_000_000L))
+        check(!limit.accept("b", 30_000_000_001L))
+        check(limit.accept("b", 30_000_000_002L))
+    }
+
     @Test
     fun callbacksWithoutArgumentAccessAvoidCopies() {
         val chain = TestChain { it.single() }

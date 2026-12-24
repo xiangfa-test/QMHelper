@@ -1,6 +1,9 @@
 package me.kofua.qmhelper.utils
 
 import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
 import android.util.AtomicFile
 import me.kofua.qmhelper.BuildConfig
 import me.kofua.qmhelper.hook.HostProfile
@@ -15,13 +18,26 @@ internal object CrashReport {
     private val fatalWriting = AtomicBoolean()
     @Volatile private var directory: File? = null
     private var installed: Thread.UncaughtExceptionHandler? = null
-    private var lastCallback = 0L
+    private val limit = CallbackLimit()
+    private val reports by lazy {
+        val queue = Channel<String>(4)
+        mainScope.launch(Dispatchers.IO) {
+            val recent = ArrayDeque<String>()
+            for (text in queue) {
+                if (recent.size == 4) recent.removeFirst()
+                recent.addLast(text)
+                runCatching { save(RECOVERED, recent.joinToString("\n")) }
+                    .onFailure { Log.w("Callback report failed: " + it.javaClass.simpleName) }
+            }
+        }
+        queue
+    }
 
     @Synchronized fun install(context: Context) {
         if (installed != null) return
         val original = Thread.getDefaultUncaughtExceptionHandler() ?: return
         directory = context.noBackupFilesDir
-        val handler = forwarding(original) { error -> save(FATAL, "uncaught", error) }
+        val handler = forwarding(original) { error -> save(FATAL, format("uncaught", error)) }
         Thread.setDefaultUncaughtExceptionHandler(handler)
         installed = handler
     }
@@ -37,13 +53,10 @@ internal object CrashReport {
         runCatching {
             ModuleDiagnostics.incident(feature, "CALLBACK_FALLBACK", error)
             if (directory == null) return
-            val now = System.nanoTime()
-            synchronized(this) {
-                if (lastCallback != 0L && now - lastCallback < 30_000_000_000L) return
-                lastCallback = now
-            }
+            if (!limit.accept("$feature $phase " + error.javaClass.name, System.nanoTime())) return
             Log.w("Callback fallback: $feature $phase " + error.javaClass.simpleName)
-            save(RECOVERED, "$feature $phase", error)
+            // Queue only the redacted text. Never retain host objects or exceptions.
+            reports.trySend(format("$feature $phase", error))
         }
     }
 
@@ -57,13 +70,15 @@ internal object CrashReport {
         }
     }
 
-    private fun save(name: String, source: String, error: Throwable) {
+    private fun format(source: String, error: Throwable) =
+        "QMHelper ${BuildConfig.MODULE_VERSION_NAME} / QQ Music ${HostProfile.hostVersionCode}\n" +
+            "${java.util.Date()} $source\n" + stack(error)
+
+    private fun save(name: String, report: String) {
         val dir = directory ?: return
         val guard = if (name == FATAL) fatalWriting else writing
         if (!guard.compareAndSet(false, true)) return
         try {
-            val report = "QMHelper ${BuildConfig.MODULE_VERSION_NAME} / QQ Music ${HostProfile.hostVersionCode}\n" +
-                "${java.util.Date()} $source\n" + stack(error)
             val file = AtomicFile(File(dir, name))
             val stream = file.startWrite()
             try {
@@ -76,5 +91,17 @@ internal object CrashReport {
         } finally {
             guard.set(false)
         }
+    }
+}
+
+/** At most four independent sources per rolling 30 seconds. */
+internal class CallbackLimit {
+    private val recent = linkedMapOf<String, Long>()
+
+    @Synchronized fun accept(source: String, now: Long): Boolean {
+        recent.entries.removeAll { now - it.value >= 30_000_000_000L }
+        if (source in recent || recent.size >= 4) return false
+        recent[source] = now
+        return true
     }
 }
