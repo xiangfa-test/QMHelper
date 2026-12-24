@@ -138,6 +138,12 @@ public final class MusicNavigation {
     // Only the UI thread touches this registry. Never retain pages or URLs.
     private static final java.util.WeakHashMap<View, Boolean> webViews = new java.util.WeakHashMap<>();
 
+    private static final java.util.WeakHashMap<View, Boolean> webStacks = new java.util.WeakHashMap<>();
+
+    public static boolean suppressWebMinibarLayer(View stack) {
+        return webStacks.containsKey(stack);
+    }
+
     public static void trackWebView(View view) {
         if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper())
             webViews.put(view, Boolean.TRUE);
@@ -333,6 +339,10 @@ public final class MusicNavigation {
                     host.removeCallbacks(compactAfterIdle);
                     host.removeCallbacks(recheckWeb);
                     webPending = false;
+                    webStacks.remove(pageStack);
+                    webStopped = false;
+                    if (blur != null) blur.stop();
+                    blur = null;
                     scannedPage = webContent = null;
                     idleAnimator.cancel();
                     scrollTravel.cancel();
@@ -555,6 +565,7 @@ public final class MusicNavigation {
 
         private final android.graphics.Rect webBounds = new android.graphics.Rect();
         private boolean webStopped;
+        private WebBlur blur;
 
         private View visibleWebSurface() {
             if (webViews.isEmpty()) return null;
@@ -578,12 +589,25 @@ public final class MusicNavigation {
             View web = visibleWebSurface();
             boolean skip = web != null;
             // A layout can recreate the mini player while the mode stays unchanged.
+            if (skip && (blur == null || blur.web != web || blur.player != playerLayout.webPlate())) {
+                if (blur != null) blur.stop();
+                blur = new WebBlur(web, navigationGlass, playerLayout.webPlate());
+            } else if (!skip && blur != null) {
+                blur.stop();
+                blur = null;
+            }
+            if (blur != null) blur.update();
             if (!layout && skip == webStopped) return;
+            if (webStopped != skip) {
+                if (skip) webStacks.put(pageStack, Boolean.TRUE);
+                else webStacks.remove(pageStack);
+                pageStack.invalidate();
+            }
             webStopped = skip;
             navigationGlass.setWebBackdrop(skip);
             playerLayout.setWebBackdrop(skip);
             drop.setWebBackdrop(skip);
-            if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.changed("webBackdrop", skip ? "flat type=" + web.getClass().getName() : "sampled");
+            if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.changed("webBackdrop", skip ? "guard type=" + web.getClass().getName() : "sampled");
         }
         private static boolean within(View child, View parent) {
             for (View v=child; v!=null; v=v.getParent() instanceof View ? (View)v.getParent() : null)

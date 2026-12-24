@@ -205,7 +205,7 @@ final class LiquidGlassPanel extends View {
     }
 
     private void updateSurfaceColor() {
-        mSurfacePaint.setColor(webBackdrop ? (mNight ? 0xDC2C2C2E : 0xE6F2F2F7)
+        mSurfacePaint.setColor(webBackdrop && !webMasked ? (mNight ? 0xDC2C2C2E : 0xE6F2F2F7)
                 : (mNight ? 0x382C2C2E : 0x40F2F2F7));
     }
 
@@ -213,6 +213,13 @@ final class LiquidGlassPanel extends View {
 
     private boolean slideReveal;
     private boolean webBackdrop;
+    private boolean webMasked;
+    void webMask(boolean active) {
+        if (active == webMasked) return;
+        webMasked = active;
+        updateSurfaceColor();
+        invalidate();
+    }
     void setWebBackdrop(boolean value) {
         if (webBackdrop == value) return;
         webBackdrop = value;

@@ -48,6 +48,15 @@ object LiquidGlassHook : BaseHook("LiquidGlassHook") {
         }
         updateSelectionContentColor(sPrefs.getString(GlassSelectionColorPreference.KEY, "").orEmpty())
         refreshMotion()
+        // StackLayout draws a full-width gradient above the page, independently of the dock.
+        val layer = runCatching {
+            Class.forName("com.tencent.qqmusic.activity.base.StackLayout", false, me.kofua.qmhelper.classLoader)
+                .getDeclaredMethod("drawMinibarTransitionLayer", android.graphics.Canvas::class.java)
+        }.getOrNull()
+        if (layer != null) host.hookBefore(layer) { call ->
+            val stack = call.thisObject as? View ?: return@hookBefore
+            if (MusicNavigation.suppressWebMinibarLayer(stack)) call.result = null
+        }
         // Embedded browsers may never become StackLayout.top(). No traffic logging required.
         for (owner in QmLocators.webViewOwners) {
             val type = runCatching { Class.forName(owner, false, me.kofua.qmhelper.classLoader) }

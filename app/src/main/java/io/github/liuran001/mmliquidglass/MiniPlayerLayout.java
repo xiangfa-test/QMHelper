@@ -37,6 +37,7 @@ final class MiniPlayerLayout {
     FrameLayout container() { return activeContainer; }
     boolean isShown() { return miniPlate != null && miniPlate.isShown(); }
     void setTheme(boolean dark) { if (miniPlate != null) miniPlate.setTheme(dark); }
+    LiquidGlassPanel webPlate() { return miniPlate; }
     void setWebBackdrop(boolean skip) { if (miniPlate != null) miniPlate.setWebBackdrop(skip); }
 
     private static final float MINI_CORNER_RADIUS_DP = 24f;
