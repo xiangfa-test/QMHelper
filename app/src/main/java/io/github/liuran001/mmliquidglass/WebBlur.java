@@ -127,10 +127,14 @@ final class WebBlur {
             shader.setLocalMatrix(scale);
             float radius = 10 * web.getResources().getDisplayMetrics().density;
             if (blurred == null) blurred = RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP);
-            RenderEffect clipped = RenderEffect.createBlendModeEffect(blurred,
-                    RenderEffect.createShaderEffect(shader), BlendMode.DST_IN);
-            web.setRenderEffect(RenderEffect.createBlendModeEffect(
-                    RenderEffect.createOffsetEffect(0,0), clipped, BlendMode.SRC_OVER));
+            // WebView text can be drawn on transparent pixels. Keeping the sharp
+            // source underneath the blur makes those glyphs visible a second time.
+            RenderEffect coverage = RenderEffect.createShaderEffect(shader);
+            RenderEffect outside = RenderEffect.createBlendModeEffect(
+                    RenderEffect.createOffsetEffect(0, 0), coverage, BlendMode.DST_OUT);
+            RenderEffect inside = RenderEffect.createBlendModeEffect(blurred, coverage, BlendMode.DST_IN);
+            // Complementary premultiplied weights also preserve antialiased edges.
+            web.setRenderEffect(RenderEffect.createBlendModeEffect(outside, inside, BlendMode.PLUS));
             applied = true;
             nav.webMask(!bar.isEmpty());
             if (player != null) player.webMask(!mini.isEmpty());
