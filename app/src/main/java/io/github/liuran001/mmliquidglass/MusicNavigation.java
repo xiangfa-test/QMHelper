@@ -81,11 +81,20 @@ public final class MusicNavigation {
             if (v == b.desktopPage) return true;
         return false;
     }
+    private static boolean webPanelEnabled;
+
+    public static void setWebPanelEnabled(boolean enabled) {
+        webPanelEnabled = enabled;
+    }
+
     public static boolean onWindowTouch(Window window, MotionEvent e) {
-        if (compactMode != CompactMode.IDLE && !halfSwipe && !scrollHide) return false;
+        if ((!webPanelEnabled || webStacks.isEmpty()) && compactMode != CompactMode.IDLE && !halfSwipe && !scrollHide) return false;
         java.lang.ref.WeakReference<Binding> ref = bindings.get(window);
         Binding b = ref == null ? null : ref.get();
-        return b != null && b.host.isAttachedToWindow() && b.touch(e);
+        if (b == null || !b.host.isAttachedToWindow()) return false;
+        if (webPanelEnabled && b.blur != null && e.getRawY() >= b.host.getRootView().getHeight() * 0.86f)
+            b.blur.interact();
+        return (compactMode == CompactMode.IDLE || halfSwipe || scrollHide) && b.touch(e);
     }
 
     private static Window activityWindow(Context context) {
@@ -591,7 +600,7 @@ public final class MusicNavigation {
             // A layout can recreate the mini player while the mode stays unchanged.
             if (skip && (blur == null || blur.web != web || blur.player != playerLayout.webPlate())) {
                 if (blur != null) blur.stop();
-                blur = new WebBlur(web, navigationGlass, playerLayout.webPlate());
+                blur = new WebBlur(web, navigationGlass, playerLayout.webPlate(), webPanelEnabled ? outerDock : null);
             } else if (!skip && blur != null) {
                 blur.stop();
                 blur = null;

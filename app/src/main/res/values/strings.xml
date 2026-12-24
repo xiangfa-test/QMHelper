@@ -143,6 +143,8 @@
     <string name="prefs_glass_scroll">下滑隐藏底栏</string>
     <string name="prefs_glass_scroll_summary">主页上推时播放栏下移，反向滑动恢复。需开启液态玻璃。</string>
     <string name="prefs_glass_idle_summary">空闲 5 秒后只显示图标，触摸页面展开。需开启液态玻璃。</string>
+    <string name="prefs_glass_web_panel">网页底栏使用独立窗口</string>
+    <string name="prefs_glass_web_panel_summary">需开启液态玻璃。可能增加耗电，不支持系统模糊时自动使用原方案。</string>
     <string name="prefs_glass_swipe">原生横滑切换底栏标签</string>
     <string name="prefs_glass_swipe_summary">从主页中部横滑，不影响边缘和控件手势。需开启液态玻璃。</string>
     <string name="prefs_referenced_projects">引用项目</string>

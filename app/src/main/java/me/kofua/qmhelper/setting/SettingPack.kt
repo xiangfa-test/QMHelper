@@ -202,6 +202,11 @@ class SettingPack private constructor(host: Activity) {
         add(motionSwitch(LiquidGlassHook.PREF_SWIPE, R.string.prefs_glass_swipe, R.string.prefs_glass_swipe_summary)
             .forceOnWhen(hidden))
         add(hidden)
+        add(restartSwitch(
+            LiquidGlassHook.PREF_WEB_PANEL,
+            R.string.prefs_glass_web_panel,
+            R.string.prefs_glass_web_panel_summary,
+        ))
         add(Setting.button(R.string.prefs_glass_selection_color_title) {
             optionDialogs.onGlassSelectionColorClicked()
         }.requiresHost(LiquidGlassHook.isDeviceSupported()))

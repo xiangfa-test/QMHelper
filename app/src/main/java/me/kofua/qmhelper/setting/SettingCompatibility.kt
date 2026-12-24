@@ -56,7 +56,7 @@ internal object SettingCompatibility {
         HomePageHook.PREF_MINE_CALENDAR -> HomePageHook.supportsMineCalendar()
         HomePageHook.PREF_MINE_SKIN -> HomePageHook.supportsMineSkin()
         HomePageHook.PREF_DESKTOP_FREE_ENTRY -> HomePageHook.supportsDesktopFreeEntry(host)
-        LiquidGlassHook.PREF_ENABLED ->
+        LiquidGlassHook.PREF_ENABLED, LiquidGlassHook.PREF_WEB_PANEL ->
             LiquidGlassHook.supported { isSupported(host) }
         "hide_mine_profile_vip", "hide_mine_profile_cash", "hide_mine_profile_coin",
         "hide_mine_profile_streak", "hide_mine_card_art" -> MineProfileCard.supports(key)

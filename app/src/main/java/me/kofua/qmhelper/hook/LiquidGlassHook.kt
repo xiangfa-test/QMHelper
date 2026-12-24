@@ -24,6 +24,7 @@ object LiquidGlassHook : BaseHook("LiquidGlassHook") {
     }
     const val PREF_HIDDEN = "glass_always_hidden"
     const val PREF_SCROLL = "glass_scroll_hide"
+    const val PREF_WEB_PANEL = "glass_web_panel"
     const val PREF_SWIPE = "glass_half_swipe"
 
     fun isSupported(host: HostApi): Boolean =
@@ -47,6 +48,7 @@ object LiquidGlassHook : BaseHook("LiquidGlassHook") {
             return
         }
         updateSelectionContentColor(sPrefs.getString(GlassSelectionColorPreference.KEY, "").orEmpty())
+        MusicNavigation.setWebPanelEnabled(sPrefs.getBoolean(PREF_WEB_PANEL, false))
         refreshMotion()
         // StackLayout draws a full-width gradient above the page, independently of the dock.
         val layer = runCatching {

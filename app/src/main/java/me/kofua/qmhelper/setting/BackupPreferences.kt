@@ -36,6 +36,7 @@ internal object BackupPreferences {
         LiquidGlassHook.PREF_SCROLL,
         LiquidGlassHook.PREF_CLASSIC,
         LiquidGlassHook.PREF_SWIPE,
+        LiquidGlassHook.PREF_WEB_PANEL,
         MiscHook.PREF_FIX_FILENAME,
         MusicPetHook.PREF_HIDE_MUSIC_PET,
         PlayerTopEntrancesHook.PREF_HIDE_EARNING,

@@ -19,7 +19,15 @@ final class WebBlur {
     private final Rect region = new Rect();
     private RenderEffect blurred;
 
-    WebBlur(View web, LiquidGlassPanel nav, LiquidGlassPanel player) {
+    private DockWindow window;
+    WebBlur(View web, LiquidGlassPanel nav, LiquidGlassPanel player, View dock) {
+        if (dock != null) {
+            try {
+                window = new DockWindow(dock, nav, player);
+            } catch (RuntimeException e) {
+                LiquidGlassModule.logErr("web panel unavailable, using local blur", e);
+            }
+        }
         this.web = web;
         this.nav = nav;
         this.player = player;
@@ -73,6 +81,10 @@ final class WebBlur {
         return true;
     }
 
+    void interact() {
+        if (window != null) window.interact();
+    }
+
     void update() {
         if (failed || measuring || !web.isHardwareAccelerated()) return;
         fitPager(desktop);
@@ -84,6 +96,16 @@ final class WebBlur {
         height = web.getHeight();
         changed |= bounds(nav, bar);
         changed |= bounds(player, mini);
+        if (window != null) {
+            if (window.sync(changed)) {
+                nav.webMask(true);
+                if (player != null) player.webMask(true);
+                return;
+            }
+            window.close();
+            window = null;
+            changed = true;
+        }
         if (!changed) return;
         if (resized && ModuleDiagnostics.isRecording()) ModuleDiagnostics.changed("webMask",
                 "web=" + width + "x" + height + " y=" + origin[1] + " bar=" + bar + " mini=" + mini);
@@ -132,6 +154,7 @@ final class WebBlur {
     }
 
     void stop() {
+        if (window != null) window.close();
         clear();
         if (desktop != null) {
             tabs.forceLayout();
