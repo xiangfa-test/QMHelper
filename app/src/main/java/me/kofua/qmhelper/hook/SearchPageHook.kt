@@ -3,6 +3,10 @@ package me.kofua.qmhelper.hook
 import me.kofua.qmhelper.utils.ModuleDiagnostics
 import android.os.Bundle
 import android.text.Editable
+import android.view.inputmethod.BaseInputConnection
+import android.view.inputmethod.InputMethodManager
+import me.kofua.qmhelper.setting.HotfixGate
+import me.kofua.qmhelper.utils.Log
 import android.text.SpannableString
 import android.text.TextWatcher
 import android.view.View
@@ -16,6 +20,9 @@ import me.kofua.qmhelper.utils.sPrefs
 import me.kofua.qmhelper.utils.string
 import java.lang.reflect.Modifier
 import java.util.WeakHashMap
+
+internal fun matchesSettingsShortcut(query: CharSequence?) =
+    query?.length == 4 && query.regionMatches(0, "Q音助手", 0, 4, ignoreCase = true)
 
 object SearchPageHook : BaseHook("SearchPageHook") {
     override fun install(host: HostApi) {
@@ -38,7 +45,7 @@ object SearchPageHook : BaseHook("SearchPageHook") {
             return true
         }
 
-        clearSearchInputHint(host) { enabled("blank_hint") }
+        bindSearchInput(host) { enabled("blank_hint") }
         val desktopHint by lazy { string(R.string.search_input_default_hint) }
         val searchPageHint by lazy { string(R.string.search_page_default_hint) }
         host.hookBefore(QmLocators.searchAnimatedHint) { param ->
@@ -82,7 +89,7 @@ object SearchPageHook : BaseHook("SearchPageHook") {
         EditText::class.java.isAssignableFrom(it.type) && !Modifier.isStatic(it.modifiers)
     }
 
-    private fun clearSearchInputHint(host: HostApi, enabled: () -> Boolean) {
+    private fun bindSearchInput(host: HostApi, enabled: () -> Boolean) {
         val initView = host.method(QmLocators.searchInitView) ?: return
         val inputField = searchInputField(initView.declaringClass)?.apply { isAccessible = true } ?: return
         val boundInputs = WeakHashMap<EditText, Unit>()
@@ -98,9 +105,34 @@ object SearchPageHook : BaseHook("SearchPageHook") {
                 input.addTextChangedListener(object : TextWatcher {
                     override fun beforeTextChanged(text: CharSequence?, start: Int, count: Int, after: Int) = Unit
                     override fun onTextChanged(text: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                    private val openSettings = Runnable {
+                        runCatching {
+                            val query = input.text
+                            if (!input.isShown || !input.hasWindowFocus() || !input.hasFocus() ||
+                                !matchesSettingsShortcut(query) || BaseInputConnection.getComposingSpanStart(query) >= 0 ||
+                                HotfixGate.blocked || !LiquidGlassHook.isDeviceSupported() ||
+                                !sPrefs.getBoolean(LiquidGlassHook.PREF_ENABLED, false) ||
+                                !sPrefs.getBoolean(LiquidGlassHook.PREF_HIDDEN, false)
+                            ) return@runCatching
+                            input.context.getSystemService(InputMethodManager::class.java)
+                                ?.hideSoftInputFromWindow(input.windowToken, 0)
+                            if (SettingsHook.openFromSearch(host, input)) {
+                                input.text.clear()
+                                if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.result("settingsShortcut", "OPENED")
+                            }
+                        }.onFailure {
+                            ModuleDiagnostics.incident("settingsShortcut", "OPEN_FAILED", it)
+                            Log.e(it)
+                        }
+                    }
+
                     override fun afterTextChanged(text: Editable?) {
-                        // The fragment restores its hint when the query becomes empty.
                         if (text.isNullOrEmpty()) clearHint(input)
+                        // Recheck after composition and rapid edits. Never log the search text.
+                        if (matchesSettingsShortcut(text) && input.hasFocus()) {
+                            input.removeCallbacks(openSettings)
+                            input.postDelayed(openSettings, 350)
+                        }
                     }
                 })
             }

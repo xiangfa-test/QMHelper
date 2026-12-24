@@ -360,8 +360,7 @@ object SettingsHook : BaseHook("SettingsHook") {
                 } else if (hidden == null) {
                     ModuleConsent.showRequired(activity)
                 } else {
-                    installWindowResults(host, activity.javaClass)
-                    openModuleSettings(activity)
+                    openModuleSettings(host, activity)
                 }
             }.toHostEntry(settingClass, model.with).also {
                 if (it == null) Log.w("设置入口：构造宿主 Setting 失败（builder 方法不可用）")
@@ -565,14 +564,22 @@ object SettingsHook : BaseHook("SettingsHook") {
         return null
     }
 
-    private fun openModuleSettings(activity: Activity) {
+    internal fun openFromSearch(host: HostApi, input: View): Boolean {
+        val activity = input.context.findActivity() ?: HookEnv.currentActivity ?: return false
+        if (activity.isFinishing || activity.isDestroyed || activity.window.decorView.rootView !== input.rootView) return false
+        return openModuleSettings(host, activity)
+    }
+
+    private fun openModuleSettings(host: HostApi, activity: Activity): Boolean {
+        installWindowResults(host, activity.javaClass)
         if (NativeSettingsPage.openInHost(activity, hookInfo.appStarterActivity.addSecondFragment) ||
             ModuleSettingsDialog.show(activity)
         ) {
             MusicEasterEgg.remindOnSettingsOpen(activity)
-        } else {
-            BannerTips.error(R.string.jump_failed)
+            return true
         }
+        BannerTips.error(R.string.jump_failed)
+        return false
     }
 }
 

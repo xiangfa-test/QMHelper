@@ -190,7 +190,7 @@ class SettingPack private constructor(host: Activity) {
             LiquidGlassHook.refreshMotion()
         }.requiresHost(LiquidGlassHook.isDeviceSupported() && SettingCompatibility.switch(LiquidGlassHook.PREF_ENABLED))
         hidden.confirmEnable = { confirm ->
-            activity?.showMessageDialog("完全隐藏底栏", "开启后可能会导致页面移动困难，确定开启吗？",
+            activity?.showMessageDialog("完全隐藏底栏", "开启后可能会导致页面移动困难，确定开启吗？\n\n如需紧急打开设置时，在 QQ 音乐搜索框输入「Q音助手」即可。",
                 "确定开启", "取消") { confirm() }
         }
         add(motionSwitch(LiquidGlassHook.PREF_SWIPE, R.string.prefs_glass_swipe)
