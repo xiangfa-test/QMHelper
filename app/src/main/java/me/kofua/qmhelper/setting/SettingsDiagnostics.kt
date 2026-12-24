@@ -27,8 +27,7 @@ internal class SettingsDiagnostics(private val currentActivity: () -> Activity?)
     private val activity get() = currentActivity()
 
     fun settings() = buildList {
-        val status = if (HookReporter.lastResults.isEmpty()) string(R.string.prefs_hook_status_summary)
-            else HookReporter.counts()
+        val status = if (HookReporter.lastResults.isEmpty()) null else HookReporter.counts()
         add(Setting.button(string(R.string.prefs_hook_status_title), status) { showHookStatus() })
         add(Setting.category(R.string.prefs_section_diagnostics))
         add(Setting.switch(StartupDiagnostics.KEY, R.string.prefs_startup_diagnostics_title,
@@ -37,19 +36,18 @@ internal class SettingsDiagnostics(private val currentActivity: () -> Activity?)
         add(Setting.switch(ModuleDiagnostics.KEY, R.string.prefs_module_diagnostics_title,
             R.string.prefs_module_diagnostics_summary) { ModuleDiagnostics.setEnabled(currentContext, it) })
         add(Setting.button(R.string.prefs_share_module_diagnostics_title) { shareModuleDiagnostics() })
-        add(Setting.button("深度诊断（60 秒）", "先开启详细日志。主进程保留更多调用和异常堆栈，再次点击可提前结束。") {
+        add(Setting.button("深度诊断（60 秒）", "需开启详细日志，再次点击可提前结束。") {
             if (!ModuleDiagnostics.isRecording()) BannerTips.error("请先开启记录模块详细日志")
             else BannerTips.success(if (ModuleDiagnostics.toggleDeep()) "深度诊断已开启，60 秒后自动结束" else "已结束深度诊断")
         })
         add(Setting.category(R.string.prefs_section_logging))
-        add(Setting.button(string(R.string.prefs_log_level_title), string(R.string.prefs_log_level_summary),
+        add(Setting.button(string(R.string.prefs_log_level_title),
             rightDesc = Log.levelName()) { showLogLevel() })
-        add(Setting.switch(Log.KEY_TO_XPOSED, R.string.prefs_log_to_xposed_title,
-            R.string.prefs_log_to_xposed_summary, defValue = true) { Log.refresh() })
+        add(Setting.switch(Log.KEY_TO_XPOSED, R.string.prefs_log_to_xposed_title, defValue = true) { Log.refresh() })
 
         add(Setting.switch(
             string(R.string.prefs_save_log_title),
-            string(R.string.prefs_save_log_summary, FileLog.currentFile.absolutePath),
+            FileLog.currentFile.absolutePath,
             isSwitchOn = { FileLog.isEnabled },
             onSwitchChanged = FileLog::updateEnabled,
         ))
@@ -64,7 +62,7 @@ internal class SettingsDiagnostics(private val currentActivity: () -> Activity?)
 
         add(Setting.category(R.string.prefs_section_network))
         add(recordingSwitch(AdCgiDump.KEY, AdCgiDump.log, R.string.prefs_dump_ad_cgi_title,
-            R.string.prefs_dump_ad_cgi_summary, R.string.ad_cgi_recording_started, R.string.ad_cgi_recording_stopped))
+            null, R.string.ad_cgi_recording_started, R.string.ad_cgi_recording_stopped))
         add(shareSession(AdCgiDump.log, "ad_cgi.txt", R.string.prefs_share_ad_cgi_title,
             R.string.ad_cgi_not_found, R.string.ad_cgi_share_failed))
         add(recordingSwitch(WebTraffic.KEY, WebTraffic.log, R.string.prefs_dump_web_traffic_title,
@@ -75,7 +73,7 @@ internal class SettingsDiagnostics(private val currentActivity: () -> Activity?)
 
     // The recorder can stop at its size limit while the saved preference stays on.
     private fun recordingSwitch(
-        key: String, log: DiagnosticSessionLog, title: Int, summary: Int, started: Int, stopped: Int,
+        key: String, log: DiagnosticSessionLog, title: Int, summary: Int?, started: Int, stopped: Int,
     ) = Setting.switch(title, summary, isSwitchOn = { log.recording }) { enabled ->
         sPrefs.edit { putBoolean(key, enabled) }
         log.setRecording(enabled)

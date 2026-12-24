@@ -325,11 +325,7 @@ object SettingsHook : BaseHook("SettingsHook") {
                 row?.getObjectFieldOrNull(titleName) as? String
             }
         }) {
-            Setting.button(
-                title = entryTitle,
-                summary = string(R.string.module_entry_summary),
-                rightDesc = null,
-            ) { view ->
+            Setting.button(entryTitle) { view ->
                 val activity = view?.context?.findActivity() ?: HookEnv.currentActivity
                 if (activity == null) {
                     if (hidden != null) BannerTips.error(R.string.jump_failed)

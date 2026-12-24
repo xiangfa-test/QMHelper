@@ -70,7 +70,7 @@ class SettingPack private constructor(host: Activity) {
     private fun nextBindSwitch(key: String, title: Int, summary: Int? = null, defValue: Boolean = false) =
         switchWithNotice(key, title, R.string.prefs_next_binding, summary, defValue)
 
-    private fun motionSwitch(key: String, title: Int, summary: Int) = Setting.switch(key, title, summary) {
+    private fun motionSwitch(key: String, title: Int, summary: Int = R.string.prefs_glass_required) = Setting.switch(key, title, summary) {
         LiquidGlassHook.refreshMotion()
     }.requiresHost(LiquidGlassHook.isDeviceSupported() && SettingCompatibility.switch(key))
 
@@ -99,7 +99,6 @@ class SettingPack private constructor(host: Activity) {
         add(hostSwitch(
             CoinSignInPopupHook.PREF_ENABLED,
             R.string.prefs_hide_coin_popup_title,
-            R.string.prefs_hide_coin_popup_summary,
             defValue = true,
         ))
         add(hostSwitch(
@@ -111,7 +110,6 @@ class SettingPack private constructor(host: Activity) {
         add(hostSwitch(
             VipPromoHook.PREF_HIDE_HOME_VIP_BANNER,
             R.string.prefs_hide_home_vip_banner_title,
-            R.string.prefs_hide_home_vip_banner_summary,
             defValue = true,
         ))
         add(nextBindSwitch(HomePageHook.PREF_HOME_EARNING, R.string.prefs_hide_home_earning_entry_title))
@@ -130,13 +128,11 @@ class SettingPack private constructor(host: Activity) {
         add(hostSwitch(
             "hide_song_list_guide",
             R.string.prefs_hide_song_list_guide_title,
-            R.string.prefs_hide_song_list_guide_summary,
         ))
         add(nextBindSwitch(HomePageHook.PREF_FAVORITE_PROMO, R.string.prefs_hide_ad_bar_title))
         add(nextBindSwitch(
             "hide_vip_bubble",
             R.string.prefs_hide_vip_bubble_title,
-            R.string.prefs_hide_vip_bubble_summary,
         ))
 
         add(Setting.category(R.string.prefs_category_mine_card))
@@ -159,7 +155,6 @@ class SettingPack private constructor(host: Activity) {
         add(nextBindSwitch(
             "purify_red_dots",
             R.string.prefs_purify_red_dots_title,
-            R.string.prefs_purify_red_dots_summary,
         ))
     }
 
@@ -168,7 +163,6 @@ class SettingPack private constructor(host: Activity) {
         add(Setting.category(R.string.prefs_section_glass))
         add(Setting.switch(
             R.string.prefs_liquid_glass_title,
-            R.string.prefs_liquid_glass_summary,
             isSwitchOn = { sPrefs.getBoolean(LiquidGlassHook.PREF_ENABLED, false) },
             onSwitchChanged = { enabled ->
                 if (enabled && !LiquidGlassHook.isDeviceSupported()) {
@@ -179,7 +173,7 @@ class SettingPack private constructor(host: Activity) {
                 }
             },
         ))
-        val pinned = motionSwitch(LiquidGlassHook.PREF_PINNED, R.string.prefs_glass_pinned, R.string.prefs_glass_pinned_summary)
+        val pinned = motionSwitch(LiquidGlassHook.PREF_PINNED, R.string.prefs_glass_pinned)
         add(motionSwitch(LiquidGlassHook.PREF_IDLE, R.string.prefs_glass_idle, R.string.prefs_glass_idle_summary).apply {
             disabledBy = pinned
             longClickListener = android.view.View.OnLongClickListener {
@@ -191,15 +185,15 @@ class SettingPack private constructor(host: Activity) {
             }
         })
         add(pinned)
-        add(motionSwitch(LiquidGlassHook.PREF_SCROLL, R.string.prefs_glass_scroll, R.string.prefs_glass_scroll_summary))
-        val hidden = Setting.switch(LiquidGlassHook.PREF_HIDDEN, "完全隐藏底栏") {
+        add(motionSwitch(LiquidGlassHook.PREF_SCROLL, R.string.prefs_glass_scroll))
+        val hidden = Setting.switch(LiquidGlassHook.PREF_HIDDEN, "完全隐藏底栏", string(R.string.prefs_glass_required)) {
             LiquidGlassHook.refreshMotion()
         }.requiresHost(LiquidGlassHook.isDeviceSupported() && SettingCompatibility.switch(LiquidGlassHook.PREF_ENABLED))
         hidden.confirmEnable = { confirm ->
             activity?.showMessageDialog("完全隐藏底栏", "开启后可能会导致页面移动困难，确定开启吗？",
                 "确定开启", "取消") { confirm() }
         }
-        add(motionSwitch(LiquidGlassHook.PREF_SWIPE, R.string.prefs_glass_swipe, R.string.prefs_glass_swipe_summary)
+        add(motionSwitch(LiquidGlassHook.PREF_SWIPE, R.string.prefs_glass_swipe)
             .forceOnWhen(hidden))
         add(hidden)
         add(restartSwitch(
@@ -214,13 +208,11 @@ class SettingPack private constructor(host: Activity) {
         add(hostSwitch(
             PushNotificationHook.PREF_BLOCK_PROMOTIONAL_PUSH,
             R.string.prefs_block_promotional_push_title,
-            R.string.prefs_block_promotional_push_summary,
         ))
 
         add(hostSwitch(
             HomeFeedRefreshHook.PREF_DISABLE_AUTO_REFRESH,
             R.string.prefs_disable_home_auto_refresh_title,
-            R.string.prefs_disable_home_auto_refresh_summary,
         ))
 
         add(Setting.category(R.string.prefs_section_preload))
@@ -237,7 +229,6 @@ class SettingPack private constructor(host: Activity) {
         add(restartSwitch(
             AudioPreloadHook.PREF_LIMIT_AUDIO_PRELOAD,
             R.string.prefs_limit_audio_preload_title,
-            R.string.prefs_limit_audio_preload_summary,
         ))
     }
 
@@ -268,7 +259,6 @@ class SettingPack private constructor(host: Activity) {
         add(restartSwitch(
             HomePageHook.PREF_DESKTOP_FREE_ENTRY,
             R.string.prefs_hide_free_entry_title,
-            R.string.prefs_hide_free_entry_summary,
             defValue = HomePageHook.desktopFreeEntryDefault(sPrefs),
         ))
         add(restartSwitch(SplashHook.PREF_ENABLED, R.string.prefs_purify_splash_title))
@@ -282,19 +272,17 @@ class SettingPack private constructor(host: Activity) {
         add(hostSwitch(
             CommonAdsHook.PREF_HIDE_SINGER_BANNER,
             R.string.prefs_hide_singer_banner_title,
-            R.string.prefs_hide_singer_banner_summary,
             defValue = true,
         ))
         add(hostSwitch(
             CommonAdsHook.PREF_HIDE_PLAYLIST_PROMOS,
             R.string.prefs_hide_playlist_promos_title,
-            R.string.prefs_hide_playlist_promos_summary,
             defValue = true,
         ))
     }
 
     private fun toolSettings() = buildList {
-        add(restartSwitch(CopyHook.PREF_ENABLED, R.string.prefs_copy_enhance_title, R.string.prefs_copy_enhance_summary))
+        add(restartSwitch(CopyHook.PREF_ENABLED, R.string.prefs_copy_enhance_title))
         add(Setting.category(R.string.prefs_section_signin))
         add(Setting.switch(CoinCenterSignIn.PREF_ENABLED, R.string.prefs_daily_sign_in_title))
         add(switchWithNotice(
@@ -302,8 +290,7 @@ class SettingPack private constructor(host: Activity) {
             R.string.prefs_vip_station_sign_in_title,
             R.string.prefs_next_launch_required,
         ))
-        add(Setting.switch(VipLevelSignIn.PREF_ENABLED, R.string.prefs_vip_level_sign_in_title,
-            R.string.prefs_vip_level_sign_in_summary))
+        add(Setting.switch(VipLevelSignIn.PREF_ENABLED, R.string.prefs_vip_level_sign_in_title))
     }
 
     private fun searchSettings() = buildList {
@@ -357,7 +344,6 @@ class SettingPack private constructor(host: Activity) {
             AdPageHook.PREF_BLOCK_AD_PAGE,
             R.string.prefs_block_ad_page_title,
             R.string.prefs_player_reopen_required,
-            R.string.prefs_block_ad_page_summary,
             defValue = true,
         ))
         add(switchWithNotice(
@@ -399,7 +385,6 @@ class SettingPack private constructor(host: Activity) {
 
         add(Setting.button(
             R.string.prefs_scan_local_covers_title,
-            R.string.prefs_scan_local_covers_summary,
             arrow = false,
         ) { fileActions.scanLocalCovers() })
     }
