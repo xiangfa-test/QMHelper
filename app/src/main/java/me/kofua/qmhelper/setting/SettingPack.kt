@@ -500,7 +500,7 @@ class SettingPack private constructor(host: Activity) {
     private fun playEasterEgg(egg: MusicEasterEgg) {
         val host = activity ?: return
         try {
-            host.startActivity(Intent(Intent.ACTION_VIEW, egg.playbackUri()).setPackage(host.packageName))
+            host.startActivity(Intent(Intent.ACTION_VIEW, egg.hostUri()).setPackage(host.packageName))
         } catch (_: ActivityNotFoundException) {
             BannerTips.error(R.string.jump_failed)
         } catch (_: SecurityException) {

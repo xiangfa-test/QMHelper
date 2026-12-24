@@ -14,6 +14,7 @@ import me.kofua.qmhelper.R
 import me.kofua.qmhelper.from
 import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.setting.ModuleConsent
+import me.kofua.qmhelper.setting.MusicEasterEgg
 import me.kofua.qmhelper.setting.NativeSettingsPage
 import me.kofua.qmhelper.setting.Setting
 import me.kofua.qmhelper.setting.SettingPack
@@ -538,10 +539,11 @@ object SettingsHook : BaseHook("SettingsHook") {
     }
 
     private fun openModuleSettings(activity: Activity) {
-        // 首选：Q音 原生设置页（BaseRecyclerSettingFragment 动态子类）
-        if (NativeSettingsPage.openInHost(activity, hookInfo.appStarterActivity.addSecondFragment)) return
-        // 兜底：自绘 Dialog（宿主框架类缺失时用）
-        if (!ModuleSettingsDialog.show(activity)) {
+        if (NativeSettingsPage.openInHost(activity, hookInfo.appStarterActivity.addSecondFragment) ||
+            ModuleSettingsDialog.show(activity)
+        ) {
+            MusicEasterEgg.remindOnSettingsOpen(activity)
+        } else {
             BannerTips.error(R.string.jump_failed)
         }
     }

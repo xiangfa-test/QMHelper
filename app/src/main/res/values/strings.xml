@@ -12,7 +12,7 @@
     <string name="prefs_section_glass">液态玻璃底栏</string>
     <string name="prefs_section_push_refresh">推送与首页刷新</string>
     <string name="prefs_page_promos">广告与推广</string>
-    <string name="prefs_page_tools">复制与自动签到</string>
+    <string name="prefs_page_tools">复制与签到</string>
     <string name="prefs_section_preload">预加载管理</string>
     <string name="prefs_section_global">开屏与通用推广</string>
     <string name="prefs_section_banners">歌手与歌单</string>
@@ -125,7 +125,7 @@
     <string name="prefs_category_about">关于</string>
     <string name="prefs_next_binding">已保存，下次创建或刷新对应控件时生效</string>
     <string name="prefs_glass_pinned">底栏常驻压缩</string>
-    <string name="prefs_glass_idle">底栏空闲自动隐藏</string>
+    <string name="prefs_glass_idle">底栏空闲时自动压缩</string>
     <string name="glass_classic_on">已选经典压扁样式</string>
     <string name="glass_classic_off">已选紧凑样式</string>
     <string name="prefs_glass_scroll">下滑隐藏底栏</string>

@@ -6,16 +6,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MusicEasterEggTest {
-    @Test fun reminderOnlyFollowsAnEarlierUnlockAndRunsOncePerNewEntry() {
+    @Test fun reminderRunsOncePerEntryWithoutRequiringAnUnlock() {
         val first = MusicEasterEgg("A", "1", songMid = "001abc")
         val next = MusicEasterEgg("B", "2", songId = 123L)
-        val later = MusicEasterEgg("C", "3", songMid = "002def")
-        assertEquals(false, next.needsReminder(null, null))
-        assertEquals(false, next.needsReminder("", null))
-        assertEquals(false, next.needsReminder(next.unlockToken, null))
-        assertEquals(true, next.needsReminder(first.unlockToken, null))
-        assertEquals(false, next.needsReminder(first.unlockToken, next.unlockToken))
-        assertEquals(true, later.needsReminder(first.unlockToken, next.unlockToken))
+        assertTrue(next.needsReminder(null))
+        assertTrue(next.needsReminder(""))
+        assertTrue(next.needsReminder(first.unlockToken))
+        assertEquals(false, next.needsReminder(next.unlockToken))
     }
 
     @Test fun playbackRequiresOneUsableIdentifier() {
@@ -23,6 +20,15 @@ class MusicEasterEggTest {
         assertTrue(runCatching { MusicEasterEgg("A", "1", songId = 0) }.isFailure)
         assertTrue(runCatching { MusicEasterEgg("A", "1", songMid = " ") }.isFailure)
         assertTrue(runCatching { MusicEasterEgg("A", "1", 123L, "abc") }.isFailure)
+    }
+
+    @Test fun currentEntryUsesVerifiedDetailAndSingleToast() {
+        val egg = MusicEasterEgg.current
+        assertEquals("003f74h73jn7jh", egg.songMid)
+        assertEquals("https://y.qq.com/n/ryqq_v2/songDetail/003f74h73jn7jh", egg.detailUrl)
+        assertEquals(listOf("人生几十年~ 总会有风雨来陪~"), egg.toastMessages)
+        assertEquals("哦~~~~", egg.notificationText)
+        assertTrue(egg.needsReminder(MusicEasterEgg.history[1].unlockToken))
     }
 
     @Test fun observerHasTwoToastsAndOneIndependentNotification() {
