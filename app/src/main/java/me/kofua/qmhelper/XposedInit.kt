@@ -246,6 +246,7 @@ class XposedInit : XposedModule() {
             CgiHook,
             SearchPageHook,
             CopyHook,
+            NetworkReminderHook,
             MiscHook,
             CommonAdsHook,
             PushNotificationHook,

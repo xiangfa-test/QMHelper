@@ -9,9 +9,11 @@ import me.kofua.qmhelper.utils.Log
 import org.luckypray.dexkit.result.FieldData
 import org.luckypray.dexkit.result.FieldUsingType
 import org.luckypray.dexkit.result.MethodData
+import java.lang.reflect.Modifier
 
 internal const val QQ = "com.tencent.qqmusic."
 internal const val SONG = "com.tencent.qqmusicplayerprocess.songinfo.SongInfo"
+internal const val NETWORK_REMINDER_KEY = "onlinePlay2GAnd3GSave"
 internal const val VIEW = "android.view.View"
 internal const val STRING = "java.lang.String"
 internal const val LIST = "java.util.List"
@@ -23,6 +25,9 @@ internal class FeatureHookDiscovery(internal val dex: DexHelper) {
     private companion object {
         const val PET_UPDATE = "[updateMusicPetUi]showMusicPet"
         const val BOTTOM_NAV_REFRESH_LOG = "[refreshItemContent] selectedIndex = "
+        const val NEVER_REMIND = "showNetBlockDialog() never2ShowListener clicked. checkType:"
+        const val GET_REMINDER = "mPreferences.getBoolean(KEY_ONLINE_PLAY_2GAND3G_SAVE, false):"
+        const val SET_REMINDER = "setNetworkRemindOff value="
         const val COIN_STRATEGY = "[earningLaunchPopup] launch push strategy, pushStrategyType="
         const val COIN_PUSH = "[earningLaunchPopup] invalid pushStrategyType="
         const val SEARCH_AI = "initAiAssistant"
@@ -42,6 +47,7 @@ internal class FeatureHookDiscovery(internal val dex: DexHelper) {
             listOf(
                 "show menulist but song is null", PET_UPDATE, BOTTOM_NAV_REFRESH_LOG, SEARCH_AI, DESKTOP_AI,
                 PUSH_ALL, PUSH_FREE, PUSH_CAR, VIDEO, WEBVIEW, EARNING, SKIN_UPDATE, SHARE_GUIDE, AUDIO_COUNT,
+                NEVER_REMIND, SET_REMINDER, GET_REMINDER,
                 AUDIO_NEXT, VIDEO_SWIPE, LIGHT_EFFECT_KEY, DOWNLOAD_SONG, COIN_STRATEGY, COIN_PUSH,
             ) + adAnchors + homeAnchors + PromotionPlacements.entries.map { it.marker }.distinct(),
         )
@@ -74,6 +80,7 @@ internal class FeatureHookDiscovery(internal val dex: DexHelper) {
                     declaredClass?.methods?.any { it.name == "setSelectedItem" && it.signature("void", "int") } == true
             })
         }
+        locateHookGroup("流量提醒") { info.resolveNetworkReminder() }
         locateHookGroup("金币签到弹窗") {
             val strategy = anchor(COIN_STRATEGY) {
                 belongsTo("business.ad.vipearningmode.") && signature("boolean", "long", "int", STRING)
@@ -207,6 +214,35 @@ internal class FeatureHookDiscovery(internal val dex: DexHelper) {
             }
             .distinctBy { it.descriptor }
             .singleOrNull()
+    }
+
+    private fun HookInfo.resolveNetworkReminder() {
+        val setter = anchor(SET_REMINDER) {
+            declaredClassName.startsWith("com.tencent.qqmusicplayerprocess.servicenew.") &&
+                signature("void", "boolean") && NETWORK_REMINDER_KEY in usingStrings
+        } ?: return
+        val owner = setter.declaredClassName
+        val click = anchor(NEVER_REMIND) {
+            declaredClassName.startsWith("com.tencent.qqmusicplayerprocess.network.") &&
+                name == "onClick" && signature("void", VIEW) &&
+                invokes.any { it.descriptor == setter.descriptor }
+        } ?: return
+        record(NETWORK_NEVER_REMIND_CLICK, click)
+        val instance = click.invokes.unique {
+            declaredClassName == owner && Modifier.isStatic(modifiers) && signature(owner)
+        } ?: return
+        record(NETWORK_PREFS_INSTANCE, instance)
+        val getter = anchor(GET_REMINDER) {
+            declaredClassName == owner && signature("boolean") && NETWORK_REMINDER_KEY in usingStrings
+        } ?: return
+        record(NETWORK_REMIND_OFF, getter)
+        // 从设置页读取路径确认宿主实际使用的存储，避免另开同名偏好文件。
+        val prefs = getter.usingFields.map { it.field }.distinctBy { it.descriptor }.singleOrNull {
+            it.declaredClassName == owner && it.typeName == "android.content.SharedPreferences" &&
+                Modifier.isStatic(it.modifiers)
+        } ?: return
+        if (setter.usingFields.none { it.field.descriptor == prefs.descriptor }) return
+        networkReminderPrefs = prefs.name
     }
 
     private fun HookInfo.resolveAudio() {

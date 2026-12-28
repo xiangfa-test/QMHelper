@@ -47,6 +47,11 @@ class HookInfoCacheTest {
         val locations = HookInfo().apply {
             featureMethods[FeatureMethod.SEARCH_YUANBAO] = LocatedHostMethod("SearchFragment", "initEntry", emptyList())
             settingsBadgeFields[FeatureMethod.MESSAGE_BADGE_BIND] = listOf("dot", "count")
+            networkReminderPrefs = "store"
+            featureMethods[FeatureMethod.NETWORK_NEVER_REMIND_CLICK] =
+                LocatedHostMethod("Reminder", "onClick", listOf("android.view.View"))
+            featureMethods[FeatureMethod.NETWORK_PREFS_INSTANCE] = LocatedHostMethod("Prefs", "instance", emptyList())
+            featureMethods[FeatureMethod.NETWORK_REMIND_OFF] = LocatedHostMethod("Prefs", "isOff", emptyList())
             searchYuanbaoView = "entryView"
         }
         cache.write("locator:apk", locations)
@@ -55,6 +60,13 @@ class HookInfoCacheTest {
         assertEquals("SearchFragment", method.owner)
         assertEquals("initEntry", method.name)
         assertEquals(emptyList<String>(), method.parameters)
+        assertEquals("store", stored.networkReminderPrefs)
+        for ((key, expected) in locations.featureMethods) {
+            val actual = stored.featureMethods.getValue(key)
+            assertEquals(expected.owner, actual.owner)
+            assertEquals(expected.name, actual.name)
+            assertEquals(expected.parameters, actual.parameters)
+        }
         assertEquals("entryView", stored.searchYuanbaoView)
         assertEquals(listOf("dot", "count"), stored.settingsBadgeFields[FeatureMethod.MESSAGE_BADGE_BIND])
     }

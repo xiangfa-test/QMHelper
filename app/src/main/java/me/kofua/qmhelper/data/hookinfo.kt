@@ -219,6 +219,7 @@ enum class FeatureMethod {
     MINE_PROMO_PRIMARY, MINE_PROMO_SECONDARY,
     DESKTOP_FREE_ENTRY_UPDATE, DESKTOP_FREE_ENTRY_VIEW, DESKTOP_FREE_ENTRY_REFRESH,
     HOME_EARNING_INIT, BOTTOM_NAV_REFRESH,
+    NETWORK_NEVER_REMIND_CLICK, NETWORK_PREFS_INSTANCE, NETWORK_REMIND_OFF,
     COIN_POPUP_STRATEGY, COIN_POPUP_PUSH,
     HOME_VIP_PLACE, HOME_VIP_INSERT, HOME_VIP_DIALOG, LONG_AUDIO_BANNER, LONG_AUDIO_DIALOG,
     MINIBAR_SHOW, MINIBAR_DISMISS, MINIBAR_TEXT,
@@ -244,6 +245,7 @@ class LocatedHostMethod(val owner: String, val name: String, val parameters: Lis
 class HookInfo : Serializable {
     val featureMethods = HashMap<FeatureMethod, LocatedHostMethod>()
     val settingsBadgeFields = HashMap<FeatureMethod, List<String>>()
+    var networkReminderPrefs: String = ""
     var greenTrialQueueId: String = ""
     var greenTrialBannerOwner: String = ""
     var searchYuanbaoView: String = ""
