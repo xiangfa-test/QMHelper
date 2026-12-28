@@ -19,6 +19,7 @@ import me.kofua.qmhelper.hook.LiquidGlassHook
 import me.kofua.qmhelper.hook.MiscHook
 import me.kofua.qmhelper.hook.PlayerTopEntrancesHook
 import me.kofua.qmhelper.hook.PushNotificationHook
+import me.kofua.qmhelper.hook.SingerPromotionHook
 import me.kofua.qmhelper.hook.VideoPreloadHook
 import me.kofua.qmhelper.hook.WebViewPreloadHook
 import me.kofua.qmhelper.hook.VipPromoHook
@@ -272,6 +273,12 @@ class SettingPack private constructor(host: Activity) {
         add(hostSwitch(
             CommonAdsHook.PREF_HIDE_SINGER_BANNER,
             R.string.prefs_hide_singer_banner_title,
+            defValue = true,
+        ))
+        add(hostSwitch(
+            SingerPromotionHook.PREF_ENABLED,
+            R.string.prefs_hide_singer_promotions_title,
+            R.string.prefs_hide_singer_promotions_summary,
             defValue = true,
         ))
         add(hostSwitch(

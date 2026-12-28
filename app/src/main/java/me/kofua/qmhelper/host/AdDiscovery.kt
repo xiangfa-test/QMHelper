@@ -12,6 +12,9 @@ private const val COMMENT_MANAGER_EMPTY = "onAdLoaded: no ad"
 private const val HOME_AD_LOAD = "loadAdAndShow, onAdLoaded(), fromPageSwitch ="
 private const val MINE_AD = "[processAdIfNeed] ad expectIndex:"
 private const val MINE_BANNER = "return dynamic banner"
+private const val SINGER_LIGHT = "[updateLightSignEntrance] lightSignEntry="
+private const val SINGER_REFRESH = "[onBind] lightSignEntryLiveData="
+private const val SINGER_ROW = "SingerPageSecondViewDelegate"
 private const val SINGER_BANNER = "[homepageHeaderDataLiveData] bannerData.size="
 private const val MINE_PROFILE = "[getAllModels] unified banner added, source="
 private const val FREE_DIALOG = "[showAdVipBlockDialog]scene:"
@@ -47,7 +50,7 @@ private const val SPLASH_WARM_START_LOG = "startHotLaunchSplash activity="
 private const val SPLASH_WARM_OVERLAY_LOG = "DialogShowHotLaunchSplashManager"
 
 internal val adAnchors = listOf(
-    SINGER_BANNER,
+    SINGER_BANNER, SINGER_LIGHT, SINGER_REFRESH, SINGER_ROW,
     HOME_AD_LOAD, COMMENT_VIEW_EMPTY, COMMENT_MANAGER_EMPTY, MINE_AD, MINE_BANNER, MINE_PROFILE,
     FREE_DIALOG, POPUP_QUERY, POPUP_SCHEDULED, POPUP_KUIKLY, GREEN_DIALOG, GREEN_RESET,
     GREEN_NATIVE_RESPONSE, REWARD_TASK_FIELD, CLOSE_POPUP_PAGER, HYBRID_VIEW_ERROR, HYBRID_LAUNCH,
@@ -79,6 +82,27 @@ internal fun FeatureHookDiscovery.resolveAds(info: HookInfo) {
         belongsTo("homepage.header.viewdelegate.singernew.") && Modifier.isStatic(modifiers) &&
             returnTypeName == "kotlin.Unit" && paramCount == 2 && paramTypeNames.first() == declaredClassName &&
             declaredClass?.fields?.count { it.typeName == "android.view.ViewGroup" } == 1
+    })
+
+    val light = anchor(SINGER_LIGHT) {
+        belongsTo("homepage.header.viewdelegate.topbar.") && !Modifier.isStatic(modifiers) &&
+            returnTypeName == "void" && paramCount == 1 &&
+            paramTypeNames.single().startsWith(QQ + "homepage.header.") &&
+            "HomepageLightSignEntranceViewDelegate" in usingStrings
+    }
+    if (light != null) {
+        info.record(SINGER_LIGHT_BIND, light)
+        info.record(SINGER_LIGHT_REFRESH, anchor(SINGER_REFRESH) {
+            declaredClassName == light.declaredClassName && Modifier.isStatic(modifiers) &&
+                signature("void", light.declaredClassName, light.paramTypeNames.single())
+        })
+    }
+    info.record(SINGER_MEDAL_ROW, anchor(SINGER_ROW) {
+        belongsTo("homepage.header.viewdelegate.singernew.") && !Modifier.isStatic(modifiers) &&
+            returnTypeName == "void" && paramCount == 1 &&
+            paramTypeNames.single().startsWith(QQ + "homepage.header.") &&
+            "[updateUI] set dataList=" in usingStrings &&
+            invokes.any { it.signature("androidx.recyclerview.widget.RecyclerView") }
     })
 
     val profile = anchor(MINE_PROFILE) { belongsTo("fragment.mymusic.recommend.") }
