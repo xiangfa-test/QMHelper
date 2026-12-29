@@ -5,7 +5,7 @@ import me.kofua.qmhelper.data.FeatureMethod.*
 import me.kofua.qmhelper.data.HookInfo
 import me.kofua.qmhelper.data.LocatedHostMethod
 import me.kofua.qmhelper.hook.isLiteClient
-import me.kofua.qmhelper.hook.liteSettingsIndex
+import me.kofua.qmhelper.hook.isLiteSettingsPageCall
 import me.kofua.qmhelper.hook.playlistRate
 import me.kofua.qmhelper.host.*
 import me.kofua.qmhelper.setting.BackupPreferences
@@ -24,9 +24,9 @@ class MiLiteTest {
 
     @Test fun targetsAreExclusiveToLiteAndHaveIndividualDiagnostics() {
         val expected = FeatureMethod.entries.filter { it.name.startsWith("LITE_") }
-        assertEquals(expected.toSet(), liteTargets.map { it.id }.toSet())
-        assertEquals(expected.size, liteTargets.size)
-        assertTrue(liteTargets.all { it.owner.startsWith("com.tencent.qqmusiclite.") })
+        assertEquals(expected.toSet(), liteLocators.map { it.id }.toSet())
+        assertEquals(expected.size, liteLocators.size)
+        assertTrue(liteLocators.all { it.owner.startsWith("com.tencent.qqmusiclite.") })
         assertEquals(listOf(LITE_SETTINGS, LITE_PAUSE), liteTargets.filter { it.title.isBlank() }.map { it.id })
         assertEquals(33, litePreferenceKeys.size)
         assertEquals(liteTargets.size, liteTargets.map { it.feature }.distinct().size)
@@ -35,27 +35,30 @@ class MiLiteTest {
         assertEquals(LITE_WIDGET, liteTargets.single { it.method.isEmpty() && it.action != LiteAction.VIEW }.id)
     }
 
-    @Test fun generalSettingsEntryRequiresTheExactLiteBridge() {
+    @Test fun generalSettingsEntryUsesTheHostsOwnRowWithoutHookingTheSharedRenderer() {
         val target = liteTargets.single { it.id == LITE_SETTINGS }
         assertEquals(LiteAction.SETTINGS, target.action)
-        assertEquals("android.view.View", target.returnType)
-        val signature = listOf("boolean", "android.content.Context", "androidx.fragment.app.FragmentManager")
-        val owner = "com.tencent.qqmusiclite.api.ManufacturerSpecImpl"
-        assertTrue(target.accepts(LocatedHostMethod(owner, "getMiSettingItemView", signature)))
-        assertFalse(target.accepts(LocatedHostMethod(owner, "getMiSettingItemView", signature.drop(1))))
-        assertFalse(target.accepts(LocatedHostMethod(owner, "getBaseModeMiSettingItemsView", signature)))
-        assertFalse(target.accepts(LocatedHostMethod("com.miui.player.MusicContext", target.method, signature)))
+        val composer = "androidx.compose.runtime.Composer"
+        val signature = listOf("java.lang.String", composer, "int")
+        val owner = "com.tencent.qqmusiclite.ui.settings.NormalSettingFragment"
+        assertTrue(target.accepts(LocatedHostMethod(owner, "SettingTitleBar", signature)))
+        assertFalse(target.accepts(LocatedHostMethod(owner, "SettingTitleBarPreview", signature)))
+        assertFalse(target.accepts(LocatedHostMethod("com.miui.player.NormalSettingFragment", target.method, signature)))
+        assertFalse(liteSettingsRow in liteTargets)
+        val rowSignature = listOf("java.lang.String", "java.lang.String", "java.lang.Integer",
+            "kotlin.jvm.functions.Function0", composer, "int", "int")
+        assertTrue(liteSettingsRow.accepts(LocatedHostMethod("com.tencent.qqmusiclite.ui.settings.SettingComposeBaseKt",
+            "SettingItemWithTextArrow", rowSignature)))
+        assertFalse(liteSettingsRow.accepts(LocatedHostMethod(liteSettingsRow.owner, liteSettingsRow.method, rowSignature.dropLast(1))))
         assertFalse(BackupPreferences.accepts(target.key, true))
+        assertFalse(BackupPreferences.accepts(liteSettingsRow.key, true))
     }
 
-    @Test fun requiresBothSettingsAnchorsOnceAndInOrder() {
-        assertEquals(1, liteSettingsIndex(listOf(null, "other_page", null, "switch_client")))
-        assertEquals(0, liteSettingsIndex(listOf("other_page", "switch_client")))
-        assertNull(liteSettingsIndex(listOf("switch_client", "other_page")))
-        assertNull(liteSettingsIndex(listOf("other_page")))
-        assertNull(liteSettingsIndex(listOf("switch_client")))
-        assertNull(liteSettingsIndex(listOf("other_page", "other_page", "switch_client")))
-        assertNull(liteSettingsIndex(listOf("other_page", "switch_client", "switch_client")))
+    @Test fun skipsTitleOnlyRecompositionAndPreview() {
+        assertTrue(isLiteSettingsPageCall(0))
+        for (mask in listOf(null, 1, 6, 7, 0x16, 0x36, 0x76, false, "0")) {
+            assertFalse(isLiteSettingsPageCall(mask))
+        }
     }
 
     @Test fun onlyKnownBooleanSwitchesCanBeRestored() {
@@ -96,7 +99,7 @@ class MiLiteTest {
         try {
             val cache = HookInfoCache(file)
             val info = HookInfo()
-            for (target in liteTargets) {
+            for (target in liteLocators) {
                 if (target.action == LiteAction.VIEW) info.liteViews[target.id] = target.owner
                 else info.featureMethods[target.id] = LocatedHostMethod(target.owner, target.method.ifEmpty { "b" }, target.parameters)
             }

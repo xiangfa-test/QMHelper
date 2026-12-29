@@ -6,8 +6,12 @@ import me.kofua.qmhelper.data.HookInfo
 import me.kofua.qmhelper.host.*
 import me.kofua.qmhelper.setting.HotfixGate
 import me.kofua.qmhelper.utils.ModuleDiagnostics
+import me.kofua.qmhelper.utils.HookEnv
 import me.kofua.qmhelper.utils.hookAfterAllConstructors
 import me.kofua.qmhelper.utils.sPrefs
+import java.lang.reflect.Method
+import java.lang.reflect.Modifier
+import java.lang.reflect.Proxy
 
 internal class LiteFeatureHook(private val target: LiteTarget, private val info: HookInfo) :
     BaseHook(target.id.name) {
@@ -31,12 +35,7 @@ internal class LiteFeatureHook(private val target: LiteTarget, private val info:
         val method = host.featureMethod(target.id, info.featureMethods) ?: return missing()
         if (method.declaringClass.name != target.owner || method.returnType.name != target.returnType) return missing()
         val ok = when (target.action) {
-            LiteAction.SETTINGS -> host.hookAfter(method) { call ->
-                // true 是基础模式的「更多」页，false 才是通用设置。
-                if (call.args.firstOrNull() == false && MiMusicHost.active()) {
-                    MiMusicHost.bindGeneralSettings(call.result as? View)
-                }
-            }
+            LiteAction.SETTINGS -> return installSettings(host, method)
             LiteAction.PAUSE -> host.hookBefore(method) { LitePlaylist.release(it.thisObject) }
             LiteAction.RESUME -> host.hookAfter(method) { call ->
                 if (!MiMusicHost.active() || HotfixGate.blocked || !MiMusicHost.canRestorePlaylist()) return@hookAfter
@@ -71,6 +70,43 @@ internal class LiteFeatureHook(private val target: LiteTarget, private val info:
 
     private fun missing() = HookReporter.noteMiss(HookStatus.METADATA_INCOMPLETE, feature)
 
+    private fun installSettings(host: HostApi, title: Method) {
+        if (target.id != liteSettingsTarget.id || Modifier.isStatic(title.modifiers)) return missing()
+        val spec = info.featureMethods[liteSettingsRow.id]
+        val row = spec?.takeIf(liteSettingsRow::accepts)?.let {
+            host.featureMethod(liteSettingsRow.id, info.featureMethods)
+        }
+        if (row == null || row.declaringClass.name != liteSettingsRow.owner ||
+            row.returnType != Void.TYPE || !Modifier.isStatic(row.modifiers) ||
+            row.parameterTypes[4] != title.parameterTypes[1] || !row.parameterTypes[3].isInterface) {
+            return HookReporter.noteMiss(HookStatus.METADATA_INCOMPLETE, liteSettingsRow.method)
+        }
+        // Kotlin 来自宿主类加载器。回调只读取当前 Activity 的弱引用，不跨页面持有窗口。
+        val callback = row.parameterTypes[3]
+        val unit = host.clazz(ClassLocator("kotlin.Unit"))?.getField("INSTANCE")?.get(null) ?: return missing()
+        val click = Proxy.newProxyInstance(callback.classLoader, arrayOf(callback)) { proxy, method, args ->
+            when (method.name) {
+                "invoke" -> {
+                    HookEnv.currentActivity?.let(MiMusicHost::openSettings)
+                    unit
+                }
+                "equals" -> proxy === args?.firstOrNull()
+                "hashCode" -> System.identityHashCode(proxy)
+                "toString" -> "QMHelper.LiteSettings"
+                else -> null
+            }
+        }
+        if (!host.hookAfter(title) { call ->
+                if (!isLiteSettingsPageCall(call.args[2]) || !MiMusicHost.active()) return@hookAfter
+                val fragment = call.thisObject ?: return@hookAfter
+                val activity = fragment.javaClass.getMethod("getActivity").invoke(fragment) as? Activity
+                val label = MiMusicHost.settingsLabel(activity) ?: return@hookAfter
+                // 与宿主「音效设置」同一组件，默认图标参数的掩码为 4。
+                row.invoke(null, label, "", null, click, call.args[1], 0, 4)
+                ModuleDiagnostics.result("liteSettings", "INSERTED")
+            }) failed("无法挂接 ${target.method}")
+    }
+
     private val bound = java.util.WeakHashMap<View, Boolean>()
 
     private fun hideOnBind(view: View) {
@@ -94,3 +130,7 @@ internal class LiteFeatureHook(private val target: LiteTarget, private val info:
         if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.checkHidden(feature, view)
     }
 }
+
+// 4.51 页面根 Column 以 0 调用标题。标题独立重组会置位 1，预览则置位 6。
+// 在后两种情况下输出兄弟节点会破坏 Compose 的组结构。
+internal fun isLiteSettingsPageCall(changed: Any?) = changed == 0

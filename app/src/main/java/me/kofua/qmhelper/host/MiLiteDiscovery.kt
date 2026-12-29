@@ -31,6 +31,7 @@ internal data class LiteTarget(
 
     val feature = when (id) {
         LITE_SETTINGS -> "通用设置中的 Q 音助手入口"
+        LITE_SETTINGS_ROW -> "通用设置原生选项"
         LITE_PAUSE -> "离开歌单页恢复刷新率"
         else -> title
     }
@@ -38,17 +39,22 @@ internal data class LiteTarget(
     val key = "mi_" + id.name.lowercase()
     val returnType get() = when (action) {
         LiteAction.BOOLEAN -> "boolean"
-        LiteAction.SETTINGS -> "android.view.View"
         LiteAction.COLD -> LITE + "business.splashad.data.enums.Enable"
         else -> "void"
     }
 }
 
-// 通用设置由 Compose 绘制，宿主的「其他」「切换服务」由此方法返回的原生容器承载。
+// 仅挂通用设置的标题。带箭头的选项由宿主原方法绘制，不拦截其他页面的共用组件。
+private const val COMPOSER = "androidx.compose.runtime.Composer"
 internal val liteSettingsTarget = LiteTarget(
-    LITE_SETTINGS, "", "api.ManufacturerSpecImpl", "getMiSettingItemView", LiteAction.SETTINGS,
-    listOf("boolean", "android.content.Context", "androidx.fragment.app.FragmentManager"),
+    LITE_SETTINGS, "", "ui.settings.NormalSettingFragment", "SettingTitleBar", LiteAction.SETTINGS,
+    listOf("java.lang.String", COMPOSER, "int"),
 )
+internal val liteSettingsRow = LiteTarget(
+    LITE_SETTINGS_ROW, "", "ui.settings.SettingComposeBaseKt", "SettingItemWithTextArrow", LiteAction.SETTINGS,
+    listOf("java.lang.String", "java.lang.String", "java.lang.Integer", "kotlin.jvm.functions.Function0", COMPOSER, "int", "int"),
+)
+private val settingsMethods = listOf(liteSettingsTarget, liteSettingsRow)
 
 // 仅包含 QQMusicLite 自有的展示入口。奖励广告、登录、支付、播放资格和小米播放器不在此表。
 internal val liteTargets = listOf(
@@ -89,10 +95,11 @@ internal val liteTargets = listOf(
     LiteTarget(LITE_PAUSE, "", "fragment.detail.PlaylistDetailFragment", "onPause", LiteAction.PAUSE),
 )
 internal val litePreferenceKeys = liteTargets.filter { it.title.isNotEmpty() }.map { it.key }.toSet()
+internal val liteLocators = liteTargets + liteSettingsRow
 
 internal object MiLiteDiscovery {
     // 首次确认使用声明前只解析入口，不初始化其他功能或写入宿主缓存。
-    fun settingsEntry(loader: ClassLoader) = discover(loader, listOf(liteSettingsTarget))
+    fun settingsEntry(loader: ClassLoader) = discover(loader, settingsMethods)
 
     fun load(app: Context): HookInfo {
         val apk = app.applicationInfo
@@ -105,8 +112,8 @@ internal object MiLiteDiscovery {
             Log.i("QQMusicLite：定位缓存命中")
             return it
         }
-        val info = discover(app.classLoader, liteTargets)
-        if (key != null && info.featureMethods.size + info.liteViews.size == liteTargets.size) {
+        val info = discover(app.classLoader, liteLocators)
+        if (key != null && info.featureMethods.size + info.liteViews.size == liteLocators.size) {
             runCatching { cache.write(key, info) }.onFailure { Log.w("QQMusicLite：缓存保存失败") }
         }
         return info
