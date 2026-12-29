@@ -5,6 +5,7 @@ import me.kofua.qmhelper.data.FeatureMethod.*
 import me.kofua.qmhelper.data.HookInfo
 import me.kofua.qmhelper.data.LocatedHostMethod
 import me.kofua.qmhelper.hook.isLiteClient
+import me.kofua.qmhelper.hook.liteSettingsIndex
 import me.kofua.qmhelper.hook.playlistRate
 import me.kofua.qmhelper.host.*
 import me.kofua.qmhelper.setting.BackupPreferences
@@ -26,12 +27,35 @@ class MiLiteTest {
         assertEquals(expected.toSet(), liteTargets.map { it.id }.toSet())
         assertEquals(expected.size, liteTargets.size)
         assertTrue(liteTargets.all { it.owner.startsWith("com.tencent.qqmusiclite.") })
-        assertEquals(listOf(LITE_PAUSE), liteTargets.filter { it.title.isBlank() }.map { it.id })
+        assertEquals(listOf(LITE_SETTINGS, LITE_PAUSE), liteTargets.filter { it.title.isBlank() }.map { it.id })
         assertEquals(33, litePreferenceKeys.size)
         assertEquals(liteTargets.size, liteTargets.map { it.feature }.distinct().size)
         assertEquals(setOf(LITE_SPLASH, LITE_HOT_SPLASH, LITE_PRELOAD, LITE_BELT, LITE_FAVOR_AD, LITE_PLAYER_AD),
             liteTargets.filter { it.enabledByDefault }.map { it.id }.toSet())
         assertEquals(LITE_WIDGET, liteTargets.single { it.method.isEmpty() && it.action != LiteAction.VIEW }.id)
+    }
+
+    @Test fun generalSettingsEntryRequiresTheExactLiteBridge() {
+        val target = liteTargets.single { it.id == LITE_SETTINGS }
+        assertEquals(LiteAction.SETTINGS, target.action)
+        assertEquals("android.view.View", target.returnType)
+        val signature = listOf("boolean", "android.content.Context", "androidx.fragment.app.FragmentManager")
+        val owner = "com.tencent.qqmusiclite.api.ManufacturerSpecImpl"
+        assertTrue(target.accepts(LocatedHostMethod(owner, "getMiSettingItemView", signature)))
+        assertFalse(target.accepts(LocatedHostMethod(owner, "getMiSettingItemView", signature.drop(1))))
+        assertFalse(target.accepts(LocatedHostMethod(owner, "getBaseModeMiSettingItemsView", signature)))
+        assertFalse(target.accepts(LocatedHostMethod("com.miui.player.MusicContext", target.method, signature)))
+        assertFalse(BackupPreferences.accepts(target.key, true))
+    }
+
+    @Test fun requiresBothSettingsAnchorsOnceAndInOrder() {
+        assertEquals(1, liteSettingsIndex(listOf(null, "other_page", null, "switch_client")))
+        assertEquals(0, liteSettingsIndex(listOf("other_page", "switch_client")))
+        assertNull(liteSettingsIndex(listOf("switch_client", "other_page")))
+        assertNull(liteSettingsIndex(listOf("other_page")))
+        assertNull(liteSettingsIndex(listOf("switch_client")))
+        assertNull(liteSettingsIndex(listOf("other_page", "other_page", "switch_client")))
+        assertNull(liteSettingsIndex(listOf("other_page", "switch_client", "switch_client")))
     }
 
     @Test fun onlyKnownBooleanSwitchesCanBeRestored() {

@@ -31,6 +31,12 @@ internal class LiteFeatureHook(private val target: LiteTarget, private val info:
         val method = host.featureMethod(target.id, info.featureMethods) ?: return missing()
         if (method.declaringClass.name != target.owner || method.returnType.name != target.returnType) return missing()
         val ok = when (target.action) {
+            LiteAction.SETTINGS -> host.hookAfter(method) { call ->
+                // true 是基础模式的「更多」页，false 才是通用设置。
+                if (call.args.firstOrNull() == false && MiMusicHost.active()) {
+                    MiMusicHost.bindGeneralSettings(call.result as? View)
+                }
+            }
             LiteAction.PAUSE -> host.hookBefore(method) { LitePlaylist.release(it.thisObject) }
             LiteAction.RESUME -> host.hookAfter(method) { call ->
                 if (!MiMusicHost.active() || HotfixGate.blocked || !MiMusicHost.canRestorePlaylist()) return@hookAfter

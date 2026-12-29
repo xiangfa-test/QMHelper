@@ -12,7 +12,7 @@ import me.kofua.qmhelper.utils.lookupExactMethod
 import java.io.File
 
 internal const val LITE = "com.tencent.qqmusiclite."
-internal enum class LiteAction { VIEW, VOID, BOOLEAN, COLD, RESUME, PAUSE }
+internal enum class LiteAction { VIEW, VOID, BOOLEAN, COLD, RESUME, PAUSE, SETTINGS }
 
 internal data class LiteTarget(
     val id: FeatureMethod,
@@ -29,18 +29,30 @@ internal data class LiteTarget(
         action != LiteAction.VIEW && spec.owner == owner && spec.parameters == parameters &&
             spec.name.isNotEmpty() && (id == LITE_WIDGET || spec.name == method)
 
-    val feature = title.ifEmpty { "离开歌单页恢复刷新率" }
+    val feature = when (id) {
+        LITE_SETTINGS -> "通用设置中的 Q 音助手入口"
+        LITE_PAUSE -> "离开歌单页恢复刷新率"
+        else -> title
+    }
     val owner get() = LITE + relativeClass
     val key = "mi_" + id.name.lowercase()
     val returnType get() = when (action) {
         LiteAction.BOOLEAN -> "boolean"
+        LiteAction.SETTINGS -> "android.view.View"
         LiteAction.COLD -> LITE + "business.splashad.data.enums.Enable"
         else -> "void"
     }
 }
 
+// 通用设置由 Compose 绘制，宿主的「其他」「切换服务」由此方法返回的原生容器承载。
+internal val liteSettingsTarget = LiteTarget(
+    LITE_SETTINGS, "", "api.ManufacturerSpecImpl", "getMiSettingItemView", LiteAction.SETTINGS,
+    listOf("boolean", "android.content.Context", "androidx.fragment.app.FragmentManager"),
+)
+
 // 仅包含 QQMusicLite 自有的展示入口。奖励广告、登录、支付、播放资格和小米播放器不在此表。
 internal val liteTargets = listOf(
+    liteSettingsTarget,
     LiteTarget(LITE_SPLASH, "隐藏开屏推广", "business.splashad.ams.AmsGlobal", "isNeedSplashAd", LiteAction.COLD, listOf("android.content.Intent")),
     LiteTarget(LITE_HOT_SPLASH, "隐藏热启动推广", "business.splashad.ams.AmsGlobal", "checkHotSplash", LiteAction.VOID, listOf("android.app.Activity")),
     LiteTarget(LITE_PRELOAD, "跳过开屏广告预加载", "business.splashad.ams.AmsDelegate", "preloadAd", LiteAction.VOID),
@@ -79,6 +91,9 @@ internal val liteTargets = listOf(
 internal val litePreferenceKeys = liteTargets.filter { it.title.isNotEmpty() }.map { it.key }.toSet()
 
 internal object MiLiteDiscovery {
+    // 首次确认使用声明前只解析入口，不初始化其他功能或写入宿主缓存。
+    fun settingsEntry(loader: ClassLoader) = discover(loader, listOf(liteSettingsTarget))
+
     fun load(app: Context): HookInfo {
         val apk = app.applicationInfo
         val cache = HookInfoCache(File(app.noBackupFilesDir, "qmhelper_lite.dat"))
@@ -90,10 +105,18 @@ internal object MiLiteDiscovery {
             Log.i("QQMusicLite：定位缓存命中")
             return it
         }
+        val info = discover(app.classLoader, liteTargets)
+        if (key != null && info.featureMethods.size + info.liteViews.size == liteTargets.size) {
+            runCatching { cache.write(key, info) }.onFailure { Log.w("QQMusicLite：缓存保存失败") }
+        }
+        return info
+    }
+
+    private fun discover(loader: ClassLoader, targets: List<LiteTarget>): HookInfo {
         val info = HookInfo()
-        for (target in liteTargets) {
+        for (target in targets) {
             runCatching {
-                val owner = Class.forName(target.owner, false, app.classLoader)
+                val owner = Class.forName(target.owner, false, loader)
                 if (target.action == LiteAction.VIEW) {
                     if (View::class.java.isAssignableFrom(owner)) info.liteViews[target.id] = owner.name
                 } else {
@@ -109,9 +132,6 @@ internal object MiLiteDiscovery {
                     info.featureMethods[target.id] = LocatedHostMethod(owner.name, match.name, target.parameters)
                 }
             }.onFailure { Log.w("QQMusicLite：${target.id} 定位失败 ${it.javaClass.simpleName}") }
-        }
-        if (key != null && info.featureMethods.size + info.liteViews.size == liteTargets.size) {
-            runCatching { cache.write(key, info) }.onFailure { Log.w("QQMusicLite：缓存保存失败") }
         }
         return info
     }

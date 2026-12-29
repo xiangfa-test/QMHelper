@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -31,6 +32,7 @@ internal object MiMusicHost {
     fun active(): Boolean = isLiteClient(runCatching(current).getOrNull()?.javaClass?.name)
 
     private var observesSwitches = false
+    private lateinit var settingsEntry: HookResult
 
     fun canRestorePlaylist() = observesSwitches && HookReporter.lastResults.any {
         it.feature == LITE_PAUSE.name && it.installed > 0
@@ -58,42 +60,75 @@ internal object MiMusicHost {
             val activity = it.thisObject as? Activity ?: return@hookBefore
             if (active()) initialize(activity)
         }
+        val settingsInfo = MiLiteDiscovery.settingsEntry(host.classLoader ?: return unavailable("ClassLoader"))
+        settingsEntry = LiteFeatureHook(liteSettingsTarget, settingsInfo).hook()
+        if (settingsEntry.installed == 0) unavailable(liteSettingsTarget.method)
+        // 保留旧版独立设置页。4.51 的日常入口在 NormalSettingFragment 的原生设置行。
         val panel = host.hookAfter(MethodLocator(SETTINGS, "onCreateView", listOf(
             "android.view.LayoutInflater", "android.view.ViewGroup", "android.os.Bundle",
         ))) { call ->
             if (!active()) return@hookAfter
             val root = call.result as? ScrollView ?: return@hookAfter
             val body = root.getChildAt(0) as? LinearLayout ?: return@hookAfter
-            val activity = root.context.activity() ?: return@hookAfter
-            if (body.findViewWithTag<TextView>("qmhelper.lite") != null) return@hookAfter
-            initialize(activity)
-            if (HookEnv.moduleResources == null) return@hookAfter
-            val row = TextView(activity).apply {
-                tag = "qmhelper.lite"
-                text = string(R.string.lite_settings_title)
-                textSize = 16f
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(24.dp, 0, 24.dp, 0)
-                setOnClickListener {
-                    if (!active() || activity.isFinishing || activity.isDestroyed) return@setOnClickListener
-                    when {
-                        HotfixGate.blocked -> HotfixGate.show(activity)
-                        !started.get() -> ModuleConsent.showRequired(activity) {
-                            if (active()) {
-                                initialize(activity)
-                                if (started.get()) settings(activity)
-                            }
-                        }
-                        else -> settings(activity)
-                    }
-                }
-            }
-            body.addView(row, minOf(1, body.childCount), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 56.dp))
-            ModuleDiagnostics.result("liteSettings", "INSERTED")
+            insertSettings(body, minOf(1, body.childCount))
         }
         if (!entry) unavailable("MainActivity.onCreate")
         if (!panel) unavailable("QQMusicSettingsFragmentDelegate.onCreateView")
         if (!observesSwitches) unavailable("setCurrentClientInternal")
+    }
+
+    fun bindGeneralSettings(view: View?) {
+        val body = view as? LinearLayout
+        if (body == null || body.orientation != LinearLayout.VERTICAL) {
+            ModuleDiagnostics.result("liteSettings", "UNEXPECTED_CONTAINER", true)
+            return
+        }
+        val rows = List(body.childCount) { index ->
+            val child = body.getChildAt(index)
+            if (child.javaClass.name != "com.miui.player.client.ui.QQSettingsItemLayout" || child.id == View.NO_ID) null
+            else runCatching { child.resources.getResourceEntryName(child.id) }.getOrNull()
+        }
+        val index = liteSettingsIndex(rows)
+        if (index == null) {
+            ModuleDiagnostics.result("liteSettings", "MISSING_ROWS", true)
+            return
+        }
+        insertSettings(body, index)
+    }
+
+    private fun insertSettings(body: LinearLayout, index: Int) {
+        if (body.findViewWithTag<View>("qmhelper.lite") != null) return
+        val activity = body.context.activity() ?: run {
+            ModuleDiagnostics.result("liteSettings", "NO_ACTIVITY", true)
+            return
+        }
+        initialize(activity)
+        if (HookEnv.moduleResources == null) {
+            ModuleDiagnostics.result("liteSettings", "NO_RESOURCES", true)
+            return
+        }
+        val row = TextView(activity).apply {
+            tag = "qmhelper.lite"
+            text = string(R.string.lite_settings_title)
+            textSize = 16f
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(18.dp, 0, 18.dp, 0)
+            setOnClickListener {
+                if (!active() || activity.isFinishing || activity.isDestroyed) return@setOnClickListener
+                when {
+                    HotfixGate.blocked -> HotfixGate.show(activity)
+                    !started.get() -> ModuleConsent.showRequired(activity) {
+                        if (active()) {
+                            initialize(activity)
+                            if (started.get()) settings(activity)
+                        }
+                    }
+                    else -> settings(activity)
+                }
+            }
+        }
+        body.addView(row, index, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 50.dp))
+        ModuleDiagnostics.result("liteSettings", "INSERTED")
     }
 
     private fun Context.activity(): Activity? {
@@ -125,7 +160,9 @@ internal object MiMusicHost {
         HostProfile.targetVersionCode = 4510001
         val info = MiLiteDiscovery.load(app)
         if (!active() || !started.compareAndSet(false, true)) return
-        val results = liteTargets.map { LiteFeatureHook(it, info).hook() }
+        val results = liteTargets.map {
+            if (it.id == LITE_SETTINGS) settingsEntry else LiteFeatureHook(it, info).hook()
+        }
         HookReporter.remember(results)
         if (ModuleDiagnostics.isRecording()) {
             results.forEach { ModuleDiagnostics.event("hookPlan", it.toLogLine(pkg.versionCode, HostProfile.targetVersionCode)) }
@@ -161,3 +198,9 @@ internal object MiMusicHost {
 }
 
 internal fun isLiteClient(className: String?): Boolean = className == LITE + "api.QQMusicClient"
+
+internal fun liteSettingsIndex(rows: List<String?>): Int? {
+    val other = rows.indices.singleOrNull { rows[it] == "other_page" } ?: return null
+    val switch = rows.indices.singleOrNull { rows[it] == "switch_client" } ?: return null
+    return other.takeIf { it < switch }
+}
