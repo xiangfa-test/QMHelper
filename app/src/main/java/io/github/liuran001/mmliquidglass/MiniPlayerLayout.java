@@ -105,6 +105,14 @@ final class MiniPlayerLayout {
         }
         return null;
     }
+
+    private static boolean containsMiniPlayer(ViewGroup dock) {
+        for (int i = 0; i < dock.getChildCount(); i++) {
+            View child = dock.getChildAt(i);
+            if (child instanceof ViewGroup && child.getClass().getName().endsWith(".MinibarRootLayout")) return true;
+        }
+        return false;
+    }
     // 只有收起态能压缩到设置页的小条高度，展开态保留宿主的整张卡片。
     static int settingsHeightCap(int height, int bottom, int pageHeight, float density) {
         if (height <= bottom || height - bottom > MAX_COMPACT_HEIGHT_DP * density) return 0;
@@ -192,7 +200,8 @@ final class MiniPlayerLayout {
     }
 
     void update(ViewGroup dock, ViewGroup page, FrameLayout outerDock) {
-        if (!dock.getClass().getName().endsWith(".ClipBottomConstraintLayout")) {
+        boolean nativeDock = dock.getClass().getName().endsWith(".ClipBottomConstraintLayout");
+        if (!nativeDock && !containsMiniPlayer(dock)) {
             if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.changed("playerLayout", "NO_DOCK " + dock.getClass().getName());
             return;
         }
