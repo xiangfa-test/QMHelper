@@ -5,13 +5,12 @@ import android.view.View
 import me.kofua.qmhelper.data.HookInfo
 import me.kofua.qmhelper.host.*
 import me.kofua.qmhelper.setting.HotfixGate
+import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.ModuleDiagnostics
-import me.kofua.qmhelper.utils.HookEnv
 import me.kofua.qmhelper.utils.hookAfterAllConstructors
 import me.kofua.qmhelper.utils.sPrefs
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
-import java.lang.reflect.Proxy
 
 internal class LiteFeatureHook(private val target: LiteTarget, private val info: HookInfo) :
     BaseHook(target.id.name) {
@@ -81,26 +80,20 @@ internal class LiteFeatureHook(private val target: LiteTarget, private val info:
             row.parameterTypes[4] != title.parameterTypes[1] || !row.parameterTypes[3].isInterface) {
             return HookReporter.noteMiss(HookStatus.METADATA_INCOMPLETE, liteSettingsRow.method)
         }
-        // Kotlin 来自宿主类加载器。回调只读取当前 Activity 的弱引用，不跨页面持有窗口。
-        val callback = row.parameterTypes[3]
         val unit = host.clazz(ClassLocator("kotlin.Unit"))?.getField("INSTANCE")?.get(null) ?: return missing()
-        val click = Proxy.newProxyInstance(callback.classLoader, arrayOf(callback)) { proxy, method, args ->
-            when (method.name) {
-                "invoke" -> {
-                    HookEnv.currentActivity?.let(MiMusicHost::openSettings)
-                    unit
-                }
-                "equals" -> proxy === args?.firstOrNull()
-                "hashCode" -> System.identityHashCode(proxy)
-                "toString" -> "QMHelper.LiteSettings"
-                else -> null
-            }
+        runCatching { LiteSettingsPage.install(host, info, title, row, unit) }.onFailure {
+            HookReporter.noteException(it)
+            Log.e(it)
         }
         if (!host.hookAfter(title) { call ->
                 if (!isLiteSettingsPageCall(call.args[2]) || !MiMusicHost.active()) return@hookAfter
                 val fragment = call.thisObject ?: return@hookAfter
                 val activity = fragment.javaClass.getMethod("getActivity").invoke(fragment) as? Activity
+                if (LiteSettingsPage.isModulePage(fragment)) return@hookAfter
                 val label = MiMusicHost.settingsLabel(activity) ?: return@hookAfter
+                val click = liteCallback(row.parameterTypes[3], unit) {
+                    if (activity != null) MiMusicHost.openSettings(activity, fragment)
+                }
                 // 与宿主「音效设置」同一组件，默认图标参数的掩码为 4。
                 row.invoke(null, label, "", null, click, call.args[1], 0, 4)
                 ModuleDiagnostics.result("liteSettings", "INSERTED")

@@ -37,14 +37,14 @@ internal data class LiteTarget(
     }
     val owner get() = LITE + relativeClass
     val key = "mi_" + id.name.lowercase()
-    val returnType get() = when (action) {
+    val returnType get() = if (id == LITE_SETTINGS_VIEW) "android.view.View" else when (action) {
         LiteAction.BOOLEAN -> "boolean"
         LiteAction.COLD -> LITE + "business.splashad.data.enums.Enable"
         else -> "void"
     }
 }
 
-// 仅挂通用设置的标题。带箭头的选项由宿主原方法绘制，不拦截其他页面的共用组件。
+// 只挂通用设置 Fragment。选项直接调用宿主 Compose 组件，不拦截其他页面的共用组件。
 private const val COMPOSER = "androidx.compose.runtime.Composer"
 internal val liteSettingsTarget = LiteTarget(
     LITE_SETTINGS, "", "ui.settings.NormalSettingFragment", "SettingTitleBar", LiteAction.SETTINGS,
@@ -54,7 +54,21 @@ internal val liteSettingsRow = LiteTarget(
     LITE_SETTINGS_ROW, "", "ui.settings.SettingComposeBaseKt", "SettingItemWithTextArrow", LiteAction.SETTINGS,
     listOf("java.lang.String", "java.lang.String", "java.lang.Integer", "kotlin.jvm.functions.Function0", COMPOSER, "int", "int"),
 )
-private val settingsMethods = listOf(liteSettingsTarget, liteSettingsRow)
+internal val litePageMethods = listOf(
+    LiteTarget(LITE_SETTINGS_VIEW, "", liteSettingsTarget.relativeClass, "onCreateView", LiteAction.SETTINGS,
+        listOf("android.view.LayoutInflater", "android.view.ViewGroup", "android.os.Bundle")),
+    LiteTarget(LITE_SETTINGS_ONLINE, "", liteSettingsTarget.relativeClass, "onLineNormalSettingPage", LiteAction.SETTINGS,
+        listOf(COMPOSER, "int")),
+    LiteTarget(LITE_SETTINGS_OFFLINE, "", liteSettingsTarget.relativeClass, "offLineNormalSettingPage", LiteAction.SETTINGS,
+        listOf(COMPOSER, "int")),
+    LiteTarget(LITE_SETTINGS_SWITCH, "", liteSettingsRow.relativeClass, "SettingItemWithSwitch", LiteAction.SETTINGS,
+        listOf("java.lang.String", "boolean", "kotlin.jvm.functions.Function1", COMPOSER, "int")),
+    LiteTarget(LITE_SETTINGS_TIP, "", liteSettingsRow.relativeClass, "SettingTipTextTextWithSwitch", LiteAction.SETTINGS,
+        listOf("java.lang.String", "java.lang.String", "boolean", "kotlin.jvm.functions.Function1", COMPOSER, "int")),
+    LiteTarget(LITE_SETTINGS_SECTION, "", liteSettingsRow.relativeClass, "SettingDividerWithText", LiteAction.SETTINGS,
+        listOf("java.lang.String", COMPOSER, "int")),
+)
+private val settingsMethods = listOf(liteSettingsTarget, liteSettingsRow) + litePageMethods
 
 // 仅包含 QQMusicLite 自有的展示入口。奖励广告、登录、支付、播放资格和小米播放器不在此表。
 internal val liteTargets = listOf(
@@ -95,7 +109,7 @@ internal val liteTargets = listOf(
     LiteTarget(LITE_PAUSE, "", "fragment.detail.PlaylistDetailFragment", "onPause", LiteAction.PAUSE),
 )
 internal val litePreferenceKeys = liteTargets.filter { it.title.isNotEmpty() }.map { it.key }.toSet()
-internal val liteLocators = liteTargets + liteSettingsRow
+internal val liteLocators = liteTargets + liteSettingsRow + litePageMethods
 
 internal object MiLiteDiscovery {
     // 首次确认使用声明前只解析入口，不初始化其他功能或写入宿主缓存。

@@ -4,6 +4,8 @@ import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.data.FeatureMethod.*
 import me.kofua.qmhelper.data.HookInfo
 import me.kofua.qmhelper.data.LocatedHostMethod
+import me.kofua.qmhelper.hook.LiteSection
+import me.kofua.qmhelper.hook.liteCallback
 import me.kofua.qmhelper.hook.isLiteClient
 import me.kofua.qmhelper.hook.isLiteSettingsPageCall
 import me.kofua.qmhelper.hook.playlistRate
@@ -52,6 +54,41 @@ class MiLiteTest {
         assertFalse(liteSettingsRow.accepts(LocatedHostMethod(liteSettingsRow.owner, liteSettingsRow.method, rowSignature.dropLast(1))))
         assertFalse(BackupPreferences.accepts(target.key, true))
         assertFalse(BackupPreferences.accepts(liteSettingsRow.key, true))
+    }
+
+    @Test fun nativeSectionsCoverEveryExistingPreferenceExactlyOnce() {
+        val sections = LiteSection.entries
+        val keys = sections.flatMap { it.targets() }.map { it.key }
+        assertEquals(litePreferenceKeys, keys.toSet())
+        assertEquals(keys.size, keys.distinct().size)
+        assertTrue(LiteSection.ROOT.targets().isEmpty())
+        assertTrue(LiteSection.DIAGNOSTICS.targets().isEmpty())
+        assertEquals(listOf(LITE_PLAYLIST), LiteSection.EXPERIMENT.targets().map { it.id })
+    }
+
+    @Test fun pageMethodsAreValidatedSeparatelyFromTheEntry() {
+        assertEquals(6, litePageMethods.size)
+        assertEquals("android.view.View", litePageMethods.single { it.id == LITE_SETTINGS_VIEW }.returnType)
+        for (target in litePageMethods) {
+            assertFalse(target in liteTargets)
+            assertFalse(target.key in litePreferenceKeys)
+            assertTrue(target.accepts(LocatedHostMethod(target.owner, target.method, target.parameters)))
+            assertFalse(target.accepts(LocatedHostMethod(target.owner, target.method, target.parameters.dropLast(1))))
+        }
+    }
+
+    @Test fun composeCallbacksReturnTheHostsUnitAndForwardCheckedValues() {
+        val unit = Any()
+        val values = mutableListOf<Any?>()
+        val click = liteCallback(Function0::class.java, unit) { values.add(it) } as Function0<*>
+        @Suppress("UNCHECKED_CAST")
+        val toggle = liteCallback(Function1::class.java, unit) { values.add(it) } as (Boolean) -> Any
+        assertSame(unit, click.invoke())
+        assertSame(unit, toggle(true))
+        assertSame(unit, toggle(false))
+        assertEquals(listOf(null, true, false), values)
+        assertEquals(click, click)
+        assertNotEquals(click, toggle)
     }
 
     @Test fun skipsTitleOnlyRecompositionAndPreview() {

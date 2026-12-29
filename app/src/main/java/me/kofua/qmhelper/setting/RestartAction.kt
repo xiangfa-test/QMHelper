@@ -10,6 +10,7 @@ import android.widget.LinearLayout
 import android.widget.RelativeLayout
 import android.widget.TextView
 import me.kofua.qmhelper.R
+import me.kofua.qmhelper.hook.MiMusicHost
 import me.kofua.qmhelper.utils.*
 
 internal object RestartAction {
@@ -55,7 +56,7 @@ internal object RestartAction {
         addView(button(activity, color), 48.dp, 48.dp)
     }
 
-    private fun button(activity: Activity, color: Int) = ImageButton(activity).apply {
+    internal fun button(activity: Activity, color: Int) = ImageButton(activity).apply {
         tag = TAG
         contentDescription = string(R.string.reboot_host)
         val icon = checkNotNull(HookEnv.moduleResources).getDrawable(R.drawable.ic_restart_host, null).mutate()
@@ -66,12 +67,14 @@ internal object RestartAction {
         attrs.recycle()
         setPadding(12.dp, 12.dp, 12.dp, 12.dp)
         setOnClickListener {
+            val lite = activity.packageName == MiMusicHost.PACKAGE
+            if (lite && !MiMusicHost.canShowSettings()) return@setOnClickListener
             activity.showMessageDialog(
                 title = string(R.string.tips_title),
-                message = string(R.string.confirm_restart_host),
+                message = string(if (lite) R.string.confirm_restart_mi_music else R.string.confirm_restart_host),
                 posText = string(R.string.reboot_host),
                 negText = activity.getString(android.R.string.cancel),
-            ) { SettingPack.restartApplication(activity) }
+            ) { if (!lite || MiMusicHost.canShowSettings()) SettingPack.restartApplication(activity) }
         }
     }
 }

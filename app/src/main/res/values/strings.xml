@@ -3,6 +3,7 @@
     <!-- 模块描述：libxposed API 102 起，框架读 android:description 资源作为模块简介 -->
     <string name="xposed_description">还你一个干净的Q音 Android 客户端。</string>
     <string name="back">返回</string>
+    <string name="confirm_restart_mi_music">确定要重启小米音乐吗？当前播放将中断。</string>
     <string name="confirm_restart_host">确定要重启 QQ 音乐吗？当前播放将中断。</string>
     <string name="reboot_host">重启客户端</string>
     <string name="pls_reboot_host">导入成功，是否立即重启客户端使之生效？</string>

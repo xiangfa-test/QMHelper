@@ -90,17 +90,17 @@ internal object MiMusicHost {
         return string(R.string.app_name)
     }
 
-    fun openSettings(activity: Activity) {
+    fun openSettings(activity: Activity, fragment: Any? = null) {
         if (!active() || activity.isFinishing || activity.isDestroyed) return
         when {
             HotfixGate.blocked -> HotfixGate.show(activity)
             !started.get() -> ModuleConsent.showRequired(activity) {
                 if (active()) {
                     initialize(activity)
-                    if (started.get()) settings(activity)
+                    if (started.get()) settings(activity, fragment)
                 }
             }
-            else -> settings(activity)
+            else -> settings(activity, fragment)
         }
     }
 
@@ -159,29 +159,38 @@ internal object MiMusicHost {
         Log.i("QQMusicLite：" + HookReporter.counts())
     }
 
-    private fun settings(activity: Activity) {
-        val installed = HookReporter.lastResults.filter { it.installed > 0 }.map { it.feature }.toSet()
+    fun canShowSettings() = started.get() && !HotfixGate.blocked && active()
+
+    private fun settings(activity: Activity, fragment: Any?) {
+        if (fragment != null && LiteSettingsPage.open(fragment, LiteSection.ROOT)) return
+        showFallback(activity)
+    }
+
+    fun showFallback(activity: Activity) {
+        if (!canShowSettings() || activity.isFinishing || activity.isDestroyed) return
         ModuleSettingsDialog.showSubpage(activity, string(R.string.lite_settings_title)) {
             buildList {
-                add(Setting.category("仅影响 QQ 音乐服务，修改后重新进入对应页面"))
-                for (target in liteTargets) {
-                    if (target.title.isEmpty()) continue
-                    when (target.id) {
-                        LITE_SPLASH -> add(Setting.category("启动与首页"))
-                        LITE_MINE_BANNER -> add(Setting.category("我的与收藏"))
-                        LITE_HOT_WORDS -> add(Setting.category("搜索"))
-                        LITE_PLAYER_AD -> add(Setting.category("播放与引导"))
-                        LITE_PLAYLIST -> add(Setting.category("歌单"))
-                        else -> Unit
-                    }
-                    val playlist = target.id == LITE_PLAYLIST
-                    val supported = target.id.name in installed && (!playlist || canRestorePlaylist())
-                    val summary = if (playlist) "仅在歌单详情页请求同分辨率高刷，实际刷新率由系统决定，可能增加耗电。" else null
-                    add(Setting.switch(target.key, target.title, summary, target.enabledByDefault).requiresHost(supported))
+                add(Setting.category(LITE_NOTICE))
+                for (section in LiteSection.entries.drop(1)) {
+                    add(Setting.category(section.label))
+                    addAll(sectionRows(activity, section))
                 }
-                addAll(SettingsDiagnostics { activity }.liteSettings(liteTargets.associate { it.id.name to it.feature }))
-                add(Setting.button("使用声明") { ModuleConsent.showAbout(activity) })
             }
+        }
+    }
+
+    fun sectionRows(activity: Activity, section: LiteSection): List<Setting> {
+        if (section == LiteSection.DIAGNOSTICS) {
+            return SettingsDiagnostics { activity }.liteSettings(liteTargets.associate { it.id.name to it.feature })
+                .dropWhile { it.type == Setting.Type.CATEGORY } +
+                Setting.button("使用声明") { ModuleConsent.showAbout(activity) }
+        }
+        val installed = HookReporter.lastResults.filter { it.installed > 0 }.map { it.feature }.toSet()
+        return section.targets().map { target ->
+            val playlist = target.id == LITE_PLAYLIST
+            val supported = target.id.name in installed && (!playlist || canRestorePlaylist())
+            val summary = if (playlist) "仅在歌单详情页请求同分辨率高刷，实际刷新率由系统决定，可能增加耗电。" else null
+            Setting.switch(target.key, target.title, summary, target.enabledByDefault).requiresHost(supported)
         }
     }
 }
