@@ -193,6 +193,13 @@ android {
     }
 }
 
+// Gradle user properties can override the project setting on individual machines.
+tasks.matching { it.name == "minifyReleaseWithR8" }.configureEach {
+    check(providers.gradleProperty("android.enableR8.fullMode").get().toBoolean()) {
+        "Release requires R8 full mode. Check Gradle user properties or use -Pandroid.enableR8.fullMode=true."
+    }
+}
+
 afterEvaluate {
     android.applicationVariants.forEach { variant ->
         if (variant.name != "release") return@forEach
