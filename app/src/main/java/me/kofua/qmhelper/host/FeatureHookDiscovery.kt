@@ -72,6 +72,7 @@ internal class FeatureHookDiscovery(internal val dex: DexHelper) {
         locateHookGroup("音乐宠物") { info.resolvePet() }
         locateHookGroup("云端运营弹窗") { resolveServerPopups(info) }
         locateHookGroup("广告推广") { resolveAds(info) }
+        locateHookGroup("我的页铭牌") { resolveMineBadges(info) }
         locateHookGroup("首页赚钱入口") { resolveHomeEarning(info) }
         locateHookGroup("免费听歌入口") { resolveDesktopFreeEntry(info) }
         locateHookGroup("底部导航") {

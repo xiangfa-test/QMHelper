@@ -64,6 +64,8 @@ internal object BackupPreferences {
         "hide_mine_profile_cash",
         "hide_mine_profile_coin",
         "hide_mine_profile_streak",
+        MineBadges.VIP,
+        MineBadges.MEDAL,
         "hide_mine_profile_vip",
         "hide_song_list_guide",
         "hide_vip_bubble",

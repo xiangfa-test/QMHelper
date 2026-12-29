@@ -16,6 +16,7 @@ import me.kofua.qmhelper.hook.HomeFortuneCard
 import me.kofua.qmhelper.hook.HomeFeedRefreshHook
 import me.kofua.qmhelper.hook.HomePageHook
 import me.kofua.qmhelper.hook.LiquidGlassHook
+import me.kofua.qmhelper.hook.MineBadges
 import me.kofua.qmhelper.hook.MiscHook
 import me.kofua.qmhelper.hook.PlayerTopEntrancesHook
 import me.kofua.qmhelper.hook.PushNotificationHook
@@ -143,6 +144,8 @@ class SettingPack private constructor(host: Activity) {
             R.string.prefs_mine_reopen_required,
             defValue = true,
         ))
+        add(nextBindSwitch(MineBadges.VIP, R.string.prefs_hide_mine_vip_badge_title))
+        add(nextBindSwitch(MineBadges.MEDAL, R.string.prefs_hide_mine_medal_badge_title))
         add(nextBindSwitch("hide_mine_profile_vip", R.string.prefs_hide_mine_profile_vip_title))
         add(nextBindSwitch("hide_mine_profile_cash", R.string.prefs_hide_mine_profile_cash_title))
         add(nextBindSwitch("hide_mine_profile_coin", R.string.prefs_hide_mine_profile_coin_title))

@@ -22,10 +22,11 @@ class MusicEasterEggTest {
         assertTrue(runCatching { MusicEasterEgg("A", "1", 123L, "abc") }.isFailure)
     }
 
-    @Test fun currentEntryUsesVerifiedDetailAndSingleToast() {
+    @Test fun currentEntryUsesNativePlaybackAndSingleToast() {
         val egg = MusicEasterEgg.current
         assertEquals("003f74h73jn7jh", egg.songMid)
-        assertEquals("https://y.qq.com/n/ryqq_v2/songDetail/003f74h73jn7jh", egg.detailUrl)
+        assertEquals(null, egg.detailUrl)
+        assertEquals(false, egg.detailOnly)
         assertEquals(listOf("人生几十年~ 总会有风雨来陪~"), egg.toastMessages)
         assertEquals("哦~~~~", egg.notificationText)
         assertTrue(egg.needsReminder(MusicEasterEgg.history[1].unlockToken))

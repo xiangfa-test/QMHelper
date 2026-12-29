@@ -117,6 +117,8 @@ object HomePageHook : BaseHook("HomePageHook") {
             hookSearchBarEntrances(host) + hookDesktopFreeEntry(host) + HomeFortuneCard.install(host)
         } + section("我的资料与下拉") {
             MineProfileCard.install(host) + hookMinePull(host) + hookVipBubble(host)
+        } + section("我的页铭牌") {
+            MineBadges.install(host)
         } + section("直播、分享与滑动") {
             hookLiveGuide(host) + hookShareGuide(host) + hookSlide(host)
         } + section("推广与底部提示") {

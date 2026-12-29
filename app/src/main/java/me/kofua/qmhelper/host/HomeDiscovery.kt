@@ -20,8 +20,39 @@ private const val TAB_MODEL = "TabSettingItem(content="
 
 internal val homeAnchors = listOf(
     FREE_MODE_HEADER, HOME_REFRESH_AD, HOME_REFRESH_ON_SHOW, HOME_REFRESH_EVENT, CARD_LIST_MARKER,
-    TAB_MODEL,
+    TAB_MODEL, "lm",
 )
+
+internal fun FeatureHookDiscovery.resolveMineBadges(info: HookInfo) {
+    val holders = QQ + "modular.module.musichall.views.viewholders."
+    val classic = dex.classData(holders + "v13.MyMusicUserInfoViewHolder20th")
+    val modern = dex.classData(holders + "v21.MyMusicUserInfoViewHolder21st")
+    fun MethodData.isMeasure() = name == "measureIconListViewHeight" &&
+        signature("kotlin.Triple", "int", LIST) && "SCENE_TYPE_MY_MUSIC_TAB" in usingStrings
+
+    // 21stV2 继承 20th 的测量方法。仅使用“我的”页专用入口。
+    info.record(MINE_ICONS_MEASURE_20, classic?.methods?.unique { isMeasure() })
+    info.record(MINE_ICONS_MEASURE_21, modern?.methods?.unique { isMeasure() })
+
+    // 点击分流与曝光统计都区分勋章，会员判断另有绿钻标识 lm。不要按列表顺序推断。
+    val click = classic?.methods?.unique {
+        name == "report21stV2IdentityIconClick" && paramTypeNames.size == 2 &&
+            paramTypeNames.first() == VIEW && paramTypeNames.last().startsWith(QQ + "ui.commercial.")
+    } ?: return
+    val model = click.paramTypeNames.last()
+    val checks = click.invokes.filter { it.declaredClassName == model && it.signature("boolean") }
+        .distinctBy { it.descriptor }
+    if (checks.size != 2) return
+    val vipDescriptor = anchor("lm") {
+        declaredClassName == model && signature("boolean")
+    }?.descriptor ?: return
+    val vip = checks.unique { descriptor == vipDescriptor } ?: return
+    info.record(MINE_ICON_VIP, vip)
+    val bind = classic.methods.unique { name == "setIconListData" && signature("void", LIST, LIST, "boolean") }
+    info.record(MINE_ICON_MEDAL, checks.unique {
+        descriptor != vip.descriptor && bind?.invokes?.any { it.descriptor == descriptor } == true
+    })
+}
 
 internal fun FeatureHookDiscovery.resolveHomeEarning(info: HookInfo) {
     val header = dex.classData(DESKTOP_HEADER) ?: return

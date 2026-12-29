@@ -41,7 +41,6 @@ internal data class MusicEasterEgg(
                 songMid = "003f74h73jn7jh",
                 toastMessages = listOf("人生几十年~ 总会有风雨来陪~"),
                 notificationText = "哦~~~~",
-                detailOnly = true,
             ),
             MusicEasterEgg(
                 menuTitle = "雾中观察者，被黑夜侵蚀者",

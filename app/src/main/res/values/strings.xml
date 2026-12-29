@@ -91,6 +91,8 @@
     <string name="prefs_choice_unavailable">%1$s（暂不可用）</string>
     <string name="prefs_hook_unavailable">模块暂未接管对应功能，此项不可用。</string>
     <string name="prefs_hide_mine_pull_entrance_title">隐藏下拉活动入口</string>
+    <string name="prefs_hide_mine_vip_badge_title">隐藏会员铭牌</string>
+    <string name="prefs_hide_mine_medal_badge_title">隐藏勋章铭牌</string>
     <string name="prefs_hide_mine_profile_vip_title">隐藏会员中心及推广</string>
     <string name="prefs_hide_mine_profile_cash_title">隐藏领现金入口</string>
     <string name="prefs_hide_mine_profile_coin_title">隐藏金币余额</string>
