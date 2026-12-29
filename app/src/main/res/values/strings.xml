@@ -139,6 +139,8 @@
     <string name="prefs_glass_web_panel">网页底栏使用独立窗口</string>
     <string name="prefs_glass_web_panel_summary">需开启液态玻璃。可能增加耗电，不支持系统模糊时自动回退。</string>
     <string name="prefs_glass_swipe">原生横滑切换底栏标签</string>
+    <string name="prefs_glass_gravity">底栏重力高光</string>
+    <string name="prefs_glass_gesture_area">适配系统手势小白条</string>
     <string name="prefs_referenced_projects">引用项目</string>
     <string name="prefs_version_title">版本</string>
     <string name="prefs_check_update_title">检查更新</string>

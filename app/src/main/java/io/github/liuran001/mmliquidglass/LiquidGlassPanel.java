@@ -127,12 +127,24 @@ final class LiquidGlassPanel extends View {
     private final Paint mWashPlus = new Paint(Paint.ANTI_ALIAS_FLAG);
     private float mInteraction;
     private float mInteractionX;
+    private float mGravityX;
+    private float mGravityY;
+    private boolean mGravityHighlight;
 
     /** Press progress and droplet centre, in this view's coordinates. */
     void setInteraction(float progress, float centreX) {
         if (mInteraction != progress || mInteractionX != centreX) {
             mInteraction = progress;
             mInteractionX = centreX;
+            invalidate();
+        }
+    }
+
+    void setGravityHighlight(float x, float y, boolean enabled) {
+        if (mGravityX != x || mGravityY != y || mGravityHighlight != enabled) {
+            mGravityX = x;
+            mGravityY = y;
+            mGravityHighlight = enabled;
             invalidate();
         }
     }
@@ -341,24 +353,27 @@ final class LiquidGlassPanel extends View {
     /** KernelSU's InteractiveHighlight, drawn over the pill while dragging. */
     private void drawInteractiveHighlight(Canvas canvas, int w, int h, float radius) {
         float p = mInteraction;
-        if (p <= 0.01f) {
+        if (p <= 0.01f && !mGravityHighlight) {
             return;
         }
         int save = canvas.save();
         canvas.clipPath(mClip);
         // Paint colours are premultiplied by Skia, so this lands at the 6% KernelSU asks for.
         mWashPlus.setColor(0xFFFFFFFF);
-        mWashPlus.setAlpha(Math.round(0x0F * p));
+        float gravityAlpha = mGravityHighlight ? 0.42f : 0f;
+        mWashPlus.setAlpha(Math.round(0x0F * Math.max(p, gravityAlpha)));
         mWashPlus.setBlendMode(android.graphics.BlendMode.PLUS);
         canvas.drawRect(0, 0, w, h, mWashPlus);
 
         // KernelSU: White 0.12 * progress, radius = minDimension * 1.2; bloom is AGSL.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && mHighlightShader != null) {
             mHighlightShader.setFloatUniform("size", w, h);
-            mHighlightShader.setFloatUniform("alpha", 0.12f * p);
+            mHighlightShader.setFloatUniform("alpha", 0.12f * Math.max(p, gravityAlpha));
             mHighlightShader.setFloatUniform("radius", Math.min(w, h) * 1.2f);
-            mHighlightShader.setFloatUniform("position",
-                    Math.max(0f, Math.min(mInteractionX, w)), h * 0.5f);
+            float positionX = mGravityHighlight ? w * (0.5f + mGravityX * 0.5f) : mInteractionX;
+            float positionY = mGravityHighlight ? h * (0.5f - mGravityY * 0.5f) : h * 0.5f;
+            mHighlightShader.setFloatUniform("position", Math.max(0f, Math.min(positionX, w)),
+                    Math.max(0f, Math.min(positionY, h)));
             mBloom.setShader(mHighlightShader);
             mBloom.setBlendMode(android.graphics.BlendMode.PLUS);
             canvas.drawRect(0, 0, w, h, mBloom);

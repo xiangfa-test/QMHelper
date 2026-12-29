@@ -8,6 +8,7 @@ import android.graphics.Color;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.widget.FrameLayout;
+import java.util.WeakHashMap;
 import me.kofua.qmhelper.utils.ModuleDiagnostics;
 
 /** 按原始布局基准计算底栏和系统手势区域的间距。 */
@@ -18,6 +19,8 @@ final class NavigationClearance {
     }
 
     private static final float SYSTEM_NAVIGATION_GAP_DP = 8f;
+    private static boolean gestureAreaEnabled;
+    private static final WeakHashMap<Window, Integer> originalNavigationColors = new WeakHashMap<>();
     private final float density;
     private final FrameLayout dockSlot;
     private final int nativeSlotHeight;
@@ -48,13 +51,30 @@ final class NavigationClearance {
         baseNavigationMargin = ((FrameLayout.LayoutParams) container.getLayoutParams()).bottomMargin;
     }
 
+    static void setGestureAreaEnabled(boolean enabled) {
+        gestureAreaEnabled = enabled;
+    }
+
     static void blendGestureArea(Window window, WindowInsets insets) {
-        if (window == null || insets == null || insets.isVisible(WindowInsets.Type.ime())) return;
+        if (window == null) return;
+        if (!gestureAreaEnabled) {
+            Integer original = originalNavigationColors.remove(window);
+            if (original != null) window.setNavigationBarColor(original);
+            return;
+        }
+        if (insets == null || insets.isVisible(WindowInsets.Type.ime())) return;
         boolean gestureBar = insets.getInsets(WindowInsets.Type.navigationBars()).bottom > 0
                 && insets.getInsets(WindowInsets.Type.tappableElement()).bottom == 0;
         // Show the page stack through the gesture bar; keep the host's status bar and button navigation.
-        if (gestureBar && window.getNavigationBarColor() != Color.TRANSPARENT) {
-            window.setNavigationBarColor(Color.TRANSPARENT);
+        if (gestureBar) {
+            if (!originalNavigationColors.containsKey(window)) {
+                originalNavigationColors.put(window, window.getNavigationBarColor());
+            }
+            if (window.getNavigationBarColor() != Color.TRANSPARENT) window.setNavigationBarColor(Color.TRANSPARENT);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                window.setNavigationBarContrastEnforced(false);
+                window.setNavigationBarDividerColor(Color.TRANSPARENT);
+            }
         }
     }
 
