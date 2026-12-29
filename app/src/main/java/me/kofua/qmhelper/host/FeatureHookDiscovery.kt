@@ -108,7 +108,7 @@ internal class FeatureHookDiscovery(internal val dex: DexHelper) {
         locateHookGroup("下载文件名") { info.resolveDownloadFilename() }
         Log.i("DexKit 功能定位：${info.featureMethods.size} 个方法已确认")
         if (Log.level >= Log.LEVEL_FULL) {
-            Log.step("DexKit 未命中：${FeatureMethod.entries.filterNot(info.featureMethods::containsKey).joinToString()}")
+            Log.step("DexKit 未命中：${FeatureMethod.entries.filterNot { it.name.startsWith("LITE_") || it in info.featureMethods }.joinToString()}")
         }
     }
 

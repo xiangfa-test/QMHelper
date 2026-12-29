@@ -207,6 +207,16 @@ class BannerManager(var requestAd: Method = defMethod) : ClassInfo()
 class VipWeakReminder(var showDialog: Method = defMethod) : ClassInfo()
 
 enum class FeatureMethod {
+    LITE_SPLASH, LITE_HOT_SPLASH, LITE_PRELOAD, LITE_HOME_VIP,
+    LITE_HOME_FLOAT, LITE_FREE_TAB, LITE_BELT, LITE_QUICK,
+    LITE_VIP_CARD, LITE_VIP_EXPIRE, LITE_AUDIO_VIP, LITE_MINE_BANNER,
+    LITE_COIN, LITE_DUNNING, LITE_REWARD_FLOAT, LITE_FAVOR_AD,
+    LITE_FAVOR_GUIDE, LITE_HOT_WORDS, LITE_SEARCH_TOOLS, LITE_SEARCH_FREE,
+    LITE_PLAYER_AD, LITE_PLAYER_VIP, LITE_FAVOR_ANIM, LITE_PLAYER_TIP,
+    LITE_AUTO_TIP, LITE_BUBBLE, LITE_MINI_GUIDE, LITE_QUALITY,
+    LITE_RETAIN, LITE_DOT, LITE_ACCOMPANY_DOT, LITE_WIDGET,
+    LITE_PLAYLIST, LITE_PAUSE,
+
     PET_ENABLED, PET_STYLE, PET_SCENE,
     AD_BANNER_REQUEST, AD_BANNER_READY, AD_MASK_SHOW, AD_TOP_INSERT, AD_FOCUS_INSERT,
     AD_PLAYER_COMMERCIAL, AD_PLAYER_UNION, AD_LONG_PROMPT,
@@ -244,6 +254,7 @@ enum class FeatureMethod {
 class LocatedHostMethod(val owner: String, val name: String, val parameters: List<String>) : Serializable
 
 class HookInfo : Serializable {
+    val liteViews = HashMap<FeatureMethod, String>()
     val featureMethods = HashMap<FeatureMethod, LocatedHostMethod>()
     val settingsBadgeFields = HashMap<FeatureMethod, List<String>>()
     var networkReminderPrefs: String = ""

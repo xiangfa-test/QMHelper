@@ -42,7 +42,11 @@ fun Activity.showMessageDialog(
 ): Dialog? {
     if (isDestroyed || isFinishing) return null
     // 同意前尚未初始化宿主定位，沿用强制更新弹窗的稳定入口。
-    val method = if (Log.consentEntryOnly) "showMessageDialog" else hookInfo.appStarterActivity.showMessageDialog.name
+    val method = when {
+        packageName != me.kofua.qmhelper.TARGET_PACKAGE -> ""
+        Log.consentEntryOnly -> "showMessageDialog"
+        else -> hookInfo.appStarterActivity.showMessageDialog.name
+    }
     return method.ifNotEmpty { showMethod ->
         showHostMessageDialog(showMethod, title, message, posText, negText, posClick, negClick)
     } ?: MusicDialog(this, title).apply {

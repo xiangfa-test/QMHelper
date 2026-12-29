@@ -86,7 +86,7 @@ object HookReporter {
         return "成功 $success / 部分成功 $partial / 失败 $failed / 跳过 $skipped"
     }
 
-    fun summary(): String = buildString {
+    fun summary(names: Map<String, String> = emptyMap()): String = buildString {
         val results = lastResults
         appendLine("宿主：${HostProfile.describe()}")
         if (results.isEmpty()) {
@@ -95,7 +95,7 @@ object HookReporter {
         }
         appendLine(counts(results))
         for (r in results) {
-            append("${r.feature}：${r.status.name}（installed=${r.installed}）")
+            append("${names[r.feature] ?: r.feature}：${r.status.name}（installed=${r.installed}）")
             if (r.locator.isNotEmpty()) append(" ${r.locator}")
             if (r.detail.isNotEmpty()) append(" ${r.detail}")
             appendLine()

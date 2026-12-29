@@ -26,6 +26,31 @@ import java.io.File
 internal class SettingsDiagnostics(private val currentActivity: () -> Activity?) {
     private val activity get() = currentActivity()
 
+    fun liteSettings(names: Map<String, String>) = listOf(
+        Setting.category(R.string.prefs_section_diagnostics),
+        Setting.button(string(R.string.prefs_hook_status_title), HookReporter.counts()) { showHookStatus(names) },
+        Setting.switch(ModuleDiagnostics.KEY, R.string.prefs_module_diagnostics_title,
+            R.string.prefs_module_diagnostics_summary) { ModuleDiagnostics.setEnabled(currentContext, it) },
+        Setting.button("查看模块详细日志") { showLiteDiagnostics() },
+    )
+
+    // 小米音乐不使用独立 QQ 音乐的 FileProvider。仅在本地展示可选取的日志。
+    private fun showLiteDiagnostics() {
+        val host = activity ?: return
+        mainScope.launch {
+            val text = runCatching {
+                val file = ModuleDiagnostics.fileForSharing(host)
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { file?.readText()?.takeLast(60_000) }
+            }.getOrNull()
+            if (host.isDestroyed || host.isFinishing || !me.kofua.qmhelper.hook.MiMusicHost.active()) return@launch
+            MusicDialog(host, "模块详细日志（最近 6 万字）").apply {
+                message(text ?: string(R.string.module_diagnostics_not_found), selectable = true)
+                action(host.getText(android.R.string.ok), primary = true)
+                show()
+            }
+        }
+    }
+
     fun settings() = buildList {
         val status = if (HookReporter.lastResults.isEmpty()) null else HookReporter.counts()
         add(Setting.button(string(R.string.prefs_hook_status_title), status) { showHookStatus() })
@@ -90,10 +115,10 @@ internal class SettingsDiagnostics(private val currentActivity: () -> Activity?)
         else shareDiagnosticFile(host, file, name, "text/plain", title, failure)
     }
 
-    private fun showHookStatus() {
+    private fun showHookStatus(names: Map<String, String> = emptyMap()) {
         val host = activity ?: return
         MusicDialog(host, string(R.string.prefs_hook_status_title)).apply {
-            message(HookReporter.summary())
+            message(HookReporter.summary(names))
             action(host.getText(android.R.string.ok), primary = true)
             show()
         }

@@ -93,7 +93,7 @@ internal object BackupPreferences {
     )
 
     fun accepts(key: String, value: Any): Boolean = when (value) {
-        is Boolean -> key in booleanKeys
+        is Boolean -> key in booleanKeys || key in me.kofua.qmhelper.host.litePreferenceKeys
         is Int -> key == "log_level" && value in Log.LEVEL_WARN..Log.LEVEL_FULL
         is Set<*> -> key in stringSetKeys
         is String -> key == GlassSelectionColorPreference.KEY && (value.isEmpty() || GlassSelectionColorPreference.normalize(value) != null)

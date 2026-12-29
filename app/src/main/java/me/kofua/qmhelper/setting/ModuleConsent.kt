@@ -52,12 +52,16 @@ internal object ModuleConsent {
         }
     }
 
-    fun showRequired(activity: Activity) {
+    fun showRequired(activity: Activity, onAccepted: (() -> Unit)? = null) {
         if (activity.isFinishing || activity.isDestroyed) return
         val dataDir = activity.applicationInfo.dataDir
         val accepted = isAccepted(dataDir)
         val cancelText = if (accepted) activity.getString(android.R.string.cancel) else string(R.string.consent_decline)
-        val confirmText = string(if (accepted) R.string.reboot_host else R.string.consent_agree)
+        val confirmText = string(when {
+            onAccepted != null -> R.string.lite_consent_agree
+            accepted -> R.string.reboot_host
+            else -> R.string.consent_agree
+        })
         activity.showMessageDialog(
             string(R.string.consent_title),
             if (accepted) string(R.string.consent_restart_pending) else disclaimerText(),
@@ -66,8 +70,10 @@ internal object ModuleConsent {
         ) {
             runCatching {
                 accept(dataDir)
-                stopHostChildProcesses(activity)
-                SettingPack.restartApplication(activity)
+                if (onAccepted != null) onAccepted() else {
+                    stopHostChildProcesses(activity)
+                    SettingPack.restartApplication(activity)
+                }
             }.onFailure {
                 Toast.makeText(activity, string(R.string.consent_save_failed), Toast.LENGTH_SHORT).show()
             }

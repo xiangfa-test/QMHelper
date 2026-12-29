@@ -47,6 +47,14 @@ class XposedInit : XposedModule() {
     }
 
     override fun onPackageReady(param: PackageReadyParam) {
+        if (param.packageName == MiMusicHost.PACKAGE) {
+            if (HookEnv.processName == MiMusicHost.PACKAGE) {
+                HookEnv.classLoader = param.classLoader
+                runCatching { MiMusicHost.attach(HostApi(param.classLoader)) }
+                    .onFailure { Log.w("小米音乐：设置入口不可用 ${it.javaClass.simpleName}") }
+            }
+            return
+        }
         if (param.packageName != TARGET_PACKAGE) return
         packageReadyAt = SystemClock.elapsedRealtime()
         HookEnv.classLoader = param.classLoader
