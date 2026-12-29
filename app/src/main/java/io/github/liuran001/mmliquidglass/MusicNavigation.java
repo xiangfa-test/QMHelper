@@ -69,6 +69,7 @@ public final class MusicNavigation {
     }
     public static void configureGravityHighlight(boolean enabled) {
         gravityHighlight = enabled;
+        if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.event("gravity", "enabled=" + enabled);
         for (java.lang.ref.WeakReference<Binding> ref : bindings.values()) {
             Binding binding = ref.get();
             if (binding != null) binding.gravity.setEnabled(enabled);
@@ -76,6 +77,7 @@ public final class MusicNavigation {
     }
     public static void configureGestureArea(boolean enabled) {
         NavigationClearance.setGestureAreaEnabled(enabled);
+        if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.event("navigationGesture", "gestureArea=" + enabled);
         for (java.lang.ref.WeakReference<Binding> ref : bindings.values()) {
             Binding binding = ref.get();
             if (binding != null) binding.applyGestureArea();
@@ -290,7 +292,7 @@ public final class MusicNavigation {
                 if(frame.getTag(R.id.qm_glass_dock_inset)==null && frame.getLayoutParams() instanceof ViewGroup.MarginLayoutParams){
                     // The outer frame owns the clearance above the floating navigation.
                     outerDock = (FrameLayout) frame;
-                    MiniPlayerLayout.clearDockFill(outerDock);
+                    PlayerSurfaceSanitizer.clearBackground(outerDock);
                     original.height = nativeSlotHeight;
                     slot.setLayoutParams(original);
                     // Draw the pill in the outer frame: the host dock clips at its own measured height.

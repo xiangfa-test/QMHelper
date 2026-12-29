@@ -30,7 +30,12 @@ final class GlassGravityController implements SensorEventListener {
         if (enabled == value) return;
         enabled = value;
         if (enabled && gravity != null && sensors != null) {
-            registered = sensors.registerListener(this, gravity, SensorManager.SENSOR_DELAY_UI);
+            try {
+                registered = sensors.registerListener(this, gravity, SensorManager.SENSOR_DELAY_UI);
+            } catch (RuntimeException error) {
+                registered = false;
+                LiquidGlassModule.logErr("gravity sensor unavailable", error);
+            }
             if (!registered) listener.onGravity(0f, 0f, false);
         } else {
             unregister();
@@ -59,7 +64,12 @@ final class GlassGravityController implements SensorEventListener {
         float y = Math.max(-1f, Math.min(1f, event.values[1] / 9.81f));
         filteredX += (x - filteredX) * 0.18f;
         filteredY += (y - filteredY) * 0.18f;
-        listener.onGravity(filteredX, filteredY, true);
+        try {
+            listener.onGravity(filteredX, filteredY, true);
+        } catch (RuntimeException error) {
+            LiquidGlassModule.logErr("gravity highlight callback", error);
+            setEnabled(false);
+        }
     }
 
     @Override public void onAccuracyChanged(Sensor sensor, int accuracy) { }

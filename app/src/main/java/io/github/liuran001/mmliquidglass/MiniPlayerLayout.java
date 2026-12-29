@@ -3,10 +3,7 @@ package io.github.liuran001.mmliquidglass;
 import android.os.Build;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.ViewParent;
 import androidx.annotation.RequiresApi;
-import android.graphics.PixelFormat;
-import android.graphics.drawable.Drawable;
 import android.view.Gravity;
 import android.view.ViewOutlineProvider;
 import android.widget.FrameLayout;
@@ -53,35 +50,7 @@ final class MiniPlayerLayout {
     private FrameLayout activeContainer;
     private int activeSide, activeBottom;
     private View paddedList;
-    static void clearDockFill(View dock) {
-        if (dock == null) return;
-        Drawable background = dock.getBackground();
-        if (background == null) return;
-        // QQ Music uses both a solid ColorDrawable and a GradientDrawable on the
-        // collection/more pages. Both are backing fills, not interactive content.
-        boolean opaque = background.getOpacity() == PixelFormat.OPAQUE;
-        boolean knownFill = background instanceof android.graphics.drawable.ColorDrawable
-                || background instanceof android.graphics.drawable.GradientDrawable;
-        if (opaque || knownFill) {
-            dock.setBackground(null);
-            if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.changed("playerLayout",
-                    "clearBackground=" + dock.getClass().getName() + ":" + background.getClass().getName());
-        }
-    }
-
-    private static void clearDockAncestorFills(View dock, FrameLayout outerDock) {
-        if (dock == null || outerDock == null) return;
-        for (View current = dock; current != null && current != outerDock; ) {
-            ViewParent parent = current.getParent();
-            if (!(parent instanceof View)) break;
-            View ancestor = (View) parent;
-            if (!ancestor.isClickable() && ancestor.getWidth() >= dock.getWidth() * .85f) {
-                clearDockFill(ancestor);
-                if (ancestor.getForeground() != null) ancestor.setForeground(null);
-            }
-            current = ancestor;
-        }
-    }
+    static void clearDockFill(View dock) { PlayerSurfaceSanitizer.clearBackground(dock); }
     private int addedPadding;
     private final int[] listPos = new int[2], miniPos = new int[2];
 
@@ -200,6 +169,10 @@ final class MiniPlayerLayout {
     }
 
     void update(ViewGroup dock, ViewGroup page, FrameLayout outerDock) {
+        if (dock == null || page == null || !dock.isAttachedToWindow()) {
+            if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.changed("playerLayout", "WAITING_FOR_DOCK");
+            return;
+        }
         boolean nativeDock = dock.getClass().getName().endsWith(".ClipBottomConstraintLayout");
         if (!nativeDock && !containsMiniPlayer(dock)) {
             if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.changed("playerLayout", "NO_DOCK " + dock.getClass().getName());
@@ -246,7 +219,7 @@ final class MiniPlayerLayout {
         playerTips.clear();
         if(mini==null)return;
         clearDockFill(outerDock);
-        clearDockAncestorFills(dock, outerDock);
+        PlayerSurfaceSanitizer.clearAncestorFills(dock, outerDock);
         if(decoration!=null && decoration.getAlpha()!=0f)decoration.setAlpha(0f);
         for (int index = 0; index < container.getChildCount(); index++) {
             View child = container.getChildAt(index);

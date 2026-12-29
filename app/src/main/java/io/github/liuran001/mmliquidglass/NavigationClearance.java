@@ -79,7 +79,8 @@ final class NavigationClearance {
     }
 
     void updateSystemBottomClearance(boolean navigationVisible, WindowInsets insets) {
-        if (!navigationVisible || outerDock == null || insets == null || outerDock.getHeight() <= 0) {
+        if (!navigationVisible || outerDock == null || !outerDock.isAttachedToWindow()
+                || insets == null || outerDock.getHeight() <= 0) {
             return;
         }
         int bottomInset = insets.getInsets(
