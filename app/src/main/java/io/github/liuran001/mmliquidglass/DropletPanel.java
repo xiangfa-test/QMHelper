@@ -27,10 +27,10 @@ final class DropletPanel extends View {
 
     /** KernelSU: refractionHeight = 10.dp * progress, on a 56dp-tall droplet. */
     private static final float REFRACTION_DP = 10f;
-    /** KernelSU: refractionAmount = 14.dp * progress, on a 56dp-tall droplet. */
-    private static final float AMOUNT_DP = 14f;
-    /** KernelSU: chromaticAberration = 0.5f. */
-    private static final float ABERRATION = 0.5f;
+    /** A restrained rim keeps the moving selection from wobbling the page text. */
+    private static final float AMOUNT_DP = 10f;
+    /** Lower dispersion avoids the coloured shake seen during a fast drag. */
+    private static final float ABERRATION = 0.28f;
     /** Slightly wider than the previous ~15% rim, without reaching the centre. */
     private static final float REFRACTION_FRACTION = 0.18f;
     /** Keep the pressed backdrop on the same material as the resting pill. */

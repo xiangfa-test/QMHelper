@@ -340,6 +340,12 @@ final class DropletDragController implements LiquidGlassHostLayout.DragHandler {
             float grow = 1f + (PILL_GROWTH_DP * mDensity / pill.getWidth()) * p;
             View host = mHostRef.get();
             View grown = host != null ? host : pill;
+            // Reveal uses a bottom pivot. Reset it before the press scale so the
+            // bar grows around its visual centre instead of drifting down/right.
+            if (grown.getWidth() > 0 && grown.getHeight() > 0) {
+                grown.setPivotX(grown.getWidth() * 0.5f);
+                grown.setPivotY(grown.getHeight() * 0.5f);
+            }
             grown.setScaleX(grow);
             grown.setScaleY(grow);
             if (grown != pill && pill.getScaleX() != 1f) {

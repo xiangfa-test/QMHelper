@@ -859,7 +859,9 @@ public final class MusicNavigation {
             ModuleDiagnostics.changed("selectionReady", "ready");
 
             ViewGroup.LayoutParams params = drop.getLayoutParams();
-            int inset = Math.round(4 * density);
+            // Give the selected droplet a little more room while dragging. The
+            // extra 2dp stays inside the host so it cannot steal edge gestures.
+            int inset = Math.round(2 * density);
             int selectionWidth = Math.max(1, tab.getWidth() - 2 * inset);
             int selectionHeight = Math.max(1, host.getHeight() - 2 * inset);
             boolean resized = params.width != selectionWidth || params.height != selectionHeight;
