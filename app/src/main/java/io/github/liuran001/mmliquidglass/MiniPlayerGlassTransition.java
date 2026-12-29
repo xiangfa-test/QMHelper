@@ -57,7 +57,9 @@ final class MiniPlayerGlassTransition extends FrameLayout {
         this.onResize = onResize;
         this.plate = plate;
         shadow.setColor(android.graphics.Color.BLACK);
-        shadow.setShadowLayer(8f * density, 0f, 1.5f * density, 0x16000000);
+        // Keep the light-theme separation subtle. A wide shadow here is drawn on
+        // the page root and looks like a grey strip on collection/more pages.
+        shadow.setShadowLayer(5f * density, 0f, 1f * density, 0x0C000000);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         plate.setVisibility(INVISIBLE);
         addView(plate, new LayoutParams(0, 0));
@@ -179,6 +181,8 @@ final class MiniPlayerGlassTransition extends FrameLayout {
             shadowCutout.rewind();
             shadowCutout.addRoundRect(left, top, right, bottom, radius, radius, android.graphics.Path.Direction.CW);
             int save = canvas.save();
+            float pad = 7f * getResources().getDisplayMetrics().density;
+            canvas.clipRect(left - pad, top - pad, right + pad, bottom + pad);
             canvas.clipOutPath(shadowCutout);
             shadow.setAlpha(Math.round(255 * plate.getAlpha()));
             canvas.drawRoundRect(left, top, right, bottom, radius, radius, shadow);
