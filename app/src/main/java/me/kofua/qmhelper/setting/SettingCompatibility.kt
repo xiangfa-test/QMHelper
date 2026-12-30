@@ -10,34 +10,26 @@ import me.kofua.qmhelper.hook.*
 import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.host.HostApi
 import me.kofua.qmhelper.utils.AdCgiDump
-import me.kofua.qmhelper.utils.ModuleDiagnostics
 
 /** Checks known targets when a settings page opens, including features that are switched off. */
 internal object SettingCompatibility {
     private val host by lazy { HostApi(classLoader) }
+    private val capability by lazy { SettingCapability(host) }
 
-    private inline fun checkTarget(target: String, check: () -> Boolean): Boolean =
-        runCatching(check).getOrElse { error ->
-            if (ModuleDiagnostics.isRecording()) {
-                ModuleDiagnostics.changed("settingCompatibility:$target",
-                    "${error.javaClass.simpleName}: ${error.message.orEmpty().take(240)}")
-            }
-            false
-        }
+    private fun checkTarget(target: String, check: () -> Boolean) = capability.check(target, check)
 
-    private fun ClassInfo.has(method: Method) =
-        method.name.isNotEmpty() && checkTarget(method.name) { host.methodOf(clazz.from(classLoader), method) != null }
+    private fun ClassInfo.has(method: Method) = capability.has(this, method)
 
-    private fun has(method: FeatureMethod) = checkTarget(method.name) { host.featureMethod(method) != null }
+    private fun has(method: FeatureMethod) = capability.has(method)
 
-    private fun any(vararg methods: FeatureMethod) = methods.any(::has)
+    private fun any(vararg methods: FeatureMethod) = capability.any(*methods)
 
-    private fun all(vararg methods: FeatureMethod) = methods.all(::has)
+    private fun all(vararg methods: FeatureMethod) = capability.all(*methods)
 
     // 只有共用同一个安装入口的功能才能复用整组结果。
-    private fun <T : BaseHook> T.supported(probe: T.() -> Boolean) = FeatureAvailability.supports(feature) { probe() }
+    private fun <T : BaseHook> T.supported(probe: T.() -> Boolean) = capability.supported(this, probe)
 
-    private fun cgi() = CgiHook.supported { hookInfo.jsonRespParser.run { has(parseModuleItem) } }
+    private fun cgi() = capability.cgi()
 
     fun switch(key: String): Boolean = checkTarget(key) { checkSwitch(key) }
 
