@@ -101,10 +101,10 @@ class DiagnosticResultsTest {
         val incidents = DiagnosticIncidents()
         val error = IllegalArgumentException("private-contents")
         incidents.note(1, "READ")
-        incidents.capture(2, "import", "FIRST", "Settings", error, true)
+        incidents.capture(2, "import", "FIRST", "Settings", error)
         repeat(100) { incidents.note(3, "AFTER$it") }
-        incidents.capture(4, "import", "SECOND", null, error, false)
-        incidents.capture(5, "import", "LAST", null, error, false)
+        incidents.capture(4, "import", "SECOND", null, error)
+        incidents.capture(5, "import", "LAST", null, error)
         val log = buildString { incidents.writeTo(this) }
         assertTrue(log.contains("before +1ms READ"))
         assertTrue(log.contains("after +3ms AFTER2"))
@@ -113,13 +113,6 @@ class DiagnosticResultsTest {
         assertFalse(log.contains("private-contents"))
         assertFalse(log.contains("SECOND"))
         assertFalse(log.contains("after +3ms AFTER3"))
-    }
-
-    @Test fun deepModeOverridesSamplingOnlyWhileEnabled() {
-        val calls = DiagnosticCalls()
-        repeat(4) { calls.record("hot", "OK", false, 1, 1) }
-        assertTrue(calls.record("hot", "OK", false, 1, 2, deep = true))
-        assertFalse(calls.record("hot", "OK", false, 1, 3))
     }
 
     @Test fun refusesMissingOrPreviousRecording() {

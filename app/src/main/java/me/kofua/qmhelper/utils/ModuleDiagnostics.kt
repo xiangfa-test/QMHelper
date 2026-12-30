@@ -65,7 +65,6 @@ object ModuleDiagnostics {
     @Synchronized
     fun setEnabled(context: Context, enabled: Boolean) {
         if (!enabled) {
-            active?.deepUntil = 0L
             event("recording", "stop")
             active = null
             return
@@ -147,20 +146,11 @@ object ModuleDiagnostics {
         }, 48L)
     }
 
-    internal fun toggleDeep(): Boolean {
-        val session = active ?: return false
-        val now = SystemClock.elapsedRealtime()
-        val enable = !session.deep(now)
-        session.deepUntil = if (enable) now + 60_000L else 0L
-        event("deepTrace", if (enable) "START durationMs=60000" else "STOP")
-        return enable
-    }
-
     internal fun incident(target: String, code: String, error: Throwable? = null) {
         val session = active ?: return
         val at = SystemClock.elapsedRealtime()
         session.incidents.capture(at - session.started, target, code,
-            HookEnv.currentActivity?.javaClass?.name, error, session.deep(at))
+            HookEnv.currentActivity?.javaClass?.name, error)
         pending.trySend(Unit)
     }
 
@@ -258,10 +248,7 @@ object ModuleDiagnostics {
         synchronized(session) {
             val now = SystemClock.elapsedRealtime()
             val at = now - session.started
-            val deep = session.deep(now)
-            if (session.calls.record(key, outcome, failed, durationUs, at, replaced, edited, deep)) {
-                if (deep) session.incidents.note(at, "$key $outcome")
-
+            if (session.calls.record(key, outcome, failed, durationUs, at, replaced, edited)) {
                 session.append(stage, "$key $outcome durationUs=$durationUs".take(MAX_DETAIL_LENGTH), false)
             }
         }
@@ -295,8 +282,6 @@ object ModuleDiagnostics {
         val pendingViews = java.util.WeakHashMap<android.view.View, Boolean>()
         val calls = DiagnosticCalls()
         val incidents = DiagnosticIncidents()
-        @Volatile var deepUntil = 0L
-        fun deep(now: Long) = now < deepUntil
         val operations = DiagnosticOperations()
         private val results = DiagnosticResults()
         private val logs = DiagnosticResults()
@@ -359,7 +344,6 @@ object ModuleDiagnostics {
             }
             appendLine(header)
             appendLine("olderEventsDiscarded=$discarded")
-            appendLine("deepTraceRemainingMs=${(deepUntil - SystemClock.elapsedRealtime()).coerceAtLeast(0L)}")
             incidents.writeTo(this)
             operations.writeTo(this)
             callStats.writeFeatures(this, me.kofua.qmhelper.hook.HookReporter.lastResults.associate { it.feature to it.status.name })

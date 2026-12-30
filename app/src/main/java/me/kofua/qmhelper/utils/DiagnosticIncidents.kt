@@ -19,7 +19,7 @@ internal class DiagnosticIncidents {
         for (item in latest.values) if (item.after.size < 3) item.after.add(line)
     }
 
-    @Synchronized fun capture(at: Long, target: String, code: String, activity: String?, error: Throwable?, deep: Boolean) {
+    @Synchronized fun capture(at: Long, target: String, code: String, activity: String?, error: Throwable?) {
         if (target !in first && first.size >= 24) {
             overflow++
             return
@@ -28,7 +28,8 @@ internal class DiagnosticIncidents {
             append("+${at}ms target=${target.take(240)} reason=${code.take(100)} activity=${activity ?: "unknown"}")
             if (error != null) {
                 append(" exception=${error.javaClass.name}")
-                if (deep) error.stackTrace.take(8).forEach {
+                // 保留有限的调用位置，避免再依赖一个额外的“深度诊断”开关。
+                error.stackTrace.take(6).forEach {
                     append("\n    at ${it.className}#${it.methodName}:${it.lineNumber}")
                 }
             }

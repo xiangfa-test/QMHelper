@@ -61,10 +61,6 @@ internal class SettingsDiagnostics(private val currentActivity: () -> Activity?)
         add(Setting.switch(ModuleDiagnostics.KEY, R.string.prefs_module_diagnostics_title,
             R.string.prefs_module_diagnostics_summary) { ModuleDiagnostics.setEnabled(currentContext, it) })
         add(Setting.button(R.string.prefs_share_module_diagnostics_title) { shareModuleDiagnostics() })
-        add(Setting.button("深度诊断（60 秒）", "需开启详细日志，再次点击可提前结束。") {
-            if (!ModuleDiagnostics.isRecording()) BannerTips.error("请先开启记录模块详细日志")
-            else BannerTips.success(if (ModuleDiagnostics.toggleDeep()) "深度诊断已开启，60 秒后自动结束" else "已结束深度诊断")
-        })
         add(Setting.category(R.string.prefs_section_logging))
         add(Setting.button(string(R.string.prefs_log_level_title),
             rightDesc = Log.levelName()) { showLogLevel() })
