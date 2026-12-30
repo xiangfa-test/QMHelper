@@ -36,11 +36,11 @@ internal data class MusicEasterEgg(
         // 新彩蛋放在最前面，保留旧条目。解锁标记仍使用原来的歌曲和标题。
         val history = listOf(
             MusicEasterEgg(
-                menuTitle = "朋友的酒",
-                introducedIn = "测试版（377）",
-                songMid = "003f74h73jn7jh",
-                toastMessages = listOf("人生几十年~ 总会有风雨来陪~"),
-                notificationText = "哦~~~~",
+                menuTitle = "致2026年的我们",
+                introducedIn = "1.6.0",
+                songMid = "003vrBXk0MCZeJ",
+                toastMessages = listOf("致青年", "致新年", "致拓金日"),
+                notificationText = "新艾利都 永不落幕！",
             ),
             MusicEasterEgg(
                 menuTitle = "雾中观察者，被黑夜侵蚀者",

@@ -24,11 +24,11 @@ class MusicEasterEggTest {
 
     @Test fun currentEntryUsesNativePlaybackAndSingleToast() {
         val egg = MusicEasterEgg.current
-        assertEquals("003f74h73jn7jh", egg.songMid)
+        assertEquals("003vrBXk0MCZeJ", egg.songMid)
         assertEquals(null, egg.detailUrl)
         assertEquals(false, egg.detailOnly)
-        assertEquals(listOf("人生几十年~ 总会有风雨来陪~"), egg.toastMessages)
-        assertEquals("哦~~~~", egg.notificationText)
+        assertEquals(listOf("致青年", "致新年", "致拓金日"), egg.toastMessages)
+        assertEquals("新艾利都 永不落幕！", egg.notificationText)
         assertTrue(egg.needsReminder(MusicEasterEgg.history[1].unlockToken))
     }
 
