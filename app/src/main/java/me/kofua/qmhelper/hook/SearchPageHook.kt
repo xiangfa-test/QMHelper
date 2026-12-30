@@ -13,8 +13,11 @@ import android.view.View
 import android.widget.EditText
 import me.kofua.qmhelper.R
 import me.kofua.qmhelper.data.FeatureMethod
+import me.kofua.qmhelper.data.Class as HostClassInfo
+import me.kofua.qmhelper.data.Method as HostMethod
 import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.host.HostApi
+import me.kofua.qmhelper.host.MethodLocator
 import me.kofua.qmhelper.utils.getObjectFieldOrNull
 import me.kofua.qmhelper.utils.sPrefs
 import me.kofua.qmhelper.utils.string
@@ -25,6 +28,25 @@ internal fun matchesSettingsShortcut(query: CharSequence?) =
     query?.length == 4 && query.regionMatches(0, "Q音助手", 0, 4, ignoreCase = true)
 
 object SearchPageHook : BaseHook("SearchPageHook") {
+    private fun located(host: HostApi, owner: HostClassInfo, target: HostMethod, fallback: MethodLocator): java.lang.reflect.Method? {
+        if (owner.name.isNotEmpty() && target.name.isNotEmpty()) {
+            return host.method(MethodLocator(owner.name, target.name, target.paramTypes.toList()))
+        }
+        return host.method(fallback)
+    }
+
+    internal fun hasAnimatedHint(host: HostApi) = located(
+        host, hookInfo.searchPage.inputView, hookInfo.searchPage.animatedHint, QmLocators.searchAnimatedHint,
+    ) != null
+
+    internal fun hasInitialData(host: HostApi) = located(
+        host, hookInfo.searchPage.fragment, hookInfo.searchPage.initialData, QmLocators.searchInitialData,
+    ) != null
+
+    internal fun hasShortcuts(host: HostApi) = located(
+        host, hookInfo.searchPage.shortcutsView, hookInfo.searchPage.shortcuts, QmLocators.searchShortcuts,
+    ) != null
+
     override fun install(host: HostApi) {
         val prefs = sPrefs
         fun enabled(option: String) = option in prefs.getStringSet("purify_search", null).orEmpty()
@@ -48,7 +70,7 @@ object SearchPageHook : BaseHook("SearchPageHook") {
         bindSearchInput(host) { enabled("blank_hint") }
         val desktopHint by lazy { string(R.string.search_input_default_hint) }
         val searchPageHint by lazy { string(R.string.search_page_default_hint) }
-        host.hookBefore(QmLocators.searchAnimatedHint) { param ->
+        host.hookBefore(located(host, hookInfo.searchPage.inputView, hookInfo.searchPage.animatedHint, QmLocators.searchAnimatedHint)) { param ->
             val blank = enabled("blank_hint")
             if (!blank && !enabled("scroll")) return@hookBefore
             // Empty string is display-only: it suppresses the placeholder; initData strips the suggested query.
@@ -56,7 +78,7 @@ object SearchPageHook : BaseHook("SearchPageHook") {
             param.args[1] = null
             param.args[2] = false
         }
-        host.hookBefore(QmLocators.searchInitialData) { param ->
+        host.hookBefore(located(host, hookInfo.searchPage.fragment, hookInfo.searchPage.initialData, QmLocators.searchInitialData)) { param ->
             if (!enabled("scroll") && !enabled("blank_hint")) return@hookBefore
             val args = param.args[0] as? Bundle ?: return@hookBefore
             // 防止入口传入的推荐词成为空输入时提交的查询。
@@ -69,7 +91,7 @@ object SearchPageHook : BaseHook("SearchPageHook") {
             if (enabled("blank_hint")) param.result = SpannableString("")
             else if (enabled("scroll")) param.result = SpannableString(searchPageHint)
         }
-        host.hookBefore(QmLocators.searchShortcuts) { param ->
+        host.hookBefore(located(host, hookInfo.searchPage.shortcutsView, hookInfo.searchPage.shortcuts, QmLocators.searchShortcuts)) { param ->
             val shortcuts = param.thisObject as? View ?: return@hookBefore
             if (hideIfEnabled(shortcuts, "shortcuts")) param.result = null
         }
@@ -83,14 +105,16 @@ object SearchPageHook : BaseHook("SearchPageHook") {
     }
 
     internal fun hasSearchInput(host: HostApi): Boolean =
-        host.method(QmLocators.searchInitView)?.declaringClass?.let(::searchInputField) != null
+        located(host, hookInfo.searchPage.fragment, hookInfo.searchPage.initView, QmLocators.searchInitView)
+            ?.declaringClass?.let(::searchInputField) != null
 
     private fun searchInputField(owner: Class<*>) = owner.declaredFields.singleOrNull {
         EditText::class.java.isAssignableFrom(it.type) && !Modifier.isStatic(it.modifiers)
     }
 
     private fun bindSearchInput(host: HostApi, enabled: () -> Boolean) {
-        val initView = host.method(QmLocators.searchInitView) ?: return
+        val initView = located(host, hookInfo.searchPage.fragment, hookInfo.searchPage.initView, QmLocators.searchInitView)
+            ?: return
         val inputField = searchInputField(initView.declaringClass)?.apply { isAccessible = true } ?: return
         val boundInputs = WeakHashMap<EditText, Unit>()
 
@@ -138,7 +162,7 @@ object SearchPageHook : BaseHook("SearchPageHook") {
             }
         }
         if (!initHook) return
-        host.hookAfter(QmLocators.searchFitSkin) { call ->
+        host.hookAfter(located(host, hookInfo.searchPage.fragment, hookInfo.searchPage.fitSkin, QmLocators.searchFitSkin)) { call ->
             (inputField.get(call.thisObject) as? EditText)?.let(::clearHint)
         }
     }

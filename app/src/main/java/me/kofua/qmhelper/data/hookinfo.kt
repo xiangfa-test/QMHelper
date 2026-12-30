@@ -23,6 +23,19 @@ class BaseFragment(var resume: Method = defMethod) : ClassInfo()
 
 class MinePullEntrance(var canPull: Method = defMethod) : ClassInfo()
 
+/** Search page host classes and methods. Owners are discovered independently because the
+ * search input and shortcut row live outside the fragment class. */
+class SearchPage : ClassInfo() {
+    var fragment: Class = defClazz
+    var inputView: Class = defClazz
+    var shortcutsView: Class = defClazz
+    var animatedHint: Method = defMethod
+    var initialData: Method = defMethod
+    var initView: Method = defMethod
+    var fitSkin: Method = defMethod
+    var shortcuts: Method = defMethod
+}
+
 /** 首页顶部 tab（21.x）：HomePageFragment#h5(x0) 是 tab 加入前的闸门，x0.h()=tabId，x0.f()=nativeLoadId。 */
 class HomeTopTab : ClassInfo() {
     /** timeline HomePageFragment#h5(x0):Boolean —— 单个 tab 加入前的闸门。 */
@@ -293,6 +306,7 @@ class HookInfo : Serializable {
     var searchYuanbaoView: String = ""
     var homeRadioRefreshPending: String = ""
     var baseFragment: BaseFragment = BaseFragment()
+    var searchPage: SearchPage = SearchPage()
     var splashAdapter: Class = defClazz
     var minePullEntrance: MinePullEntrance = MinePullEntrance()
     var mineHeader: Class = defClazz
