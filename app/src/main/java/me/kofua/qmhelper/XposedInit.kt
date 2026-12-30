@@ -25,8 +25,14 @@ val classLoader get() = XposedInit.classLoader
 class XposedInit : XposedModule() {
 
     private var tinkerApplicationClass: Class<*>? = null
-    private val initialized = AtomicBoolean()
-    private var consentAtLoad: Boolean? = null
+    private val consentGate = ConsentGate()
+    private val startupLifecycle by lazy {
+        StartupLifecycleCoordinator(
+            { moduleLoadedAt }, { packageLoadedAt }, { packageLoadedDuration },
+            { packageReadyAt }, { packageReadyDuration },
+        )
+    }
+    private val activityTracker = HostActivityTracker()
     private var moduleLoadedAt = 0L
     private var packageLoadedAt = 0L
     private var packageLoadedDuration = 0L
@@ -42,7 +48,7 @@ class XposedInit : XposedModule() {
     override fun onPackageLoaded(param: PackageLoadedParam) {
         if (param.packageName != TARGET_PACKAGE) return
         packageLoadedAt = SystemClock.elapsedRealtime()
-        if (featuresEnabled(param.applicationInfo.dataDir)) disableTinker(param.defaultClassLoader)
+        if (consentGate.featuresEnabled(param.applicationInfo.dataDir)) disableTinker(param.defaultClassLoader)
         packageLoadedDuration = SystemClock.elapsedRealtime() - packageLoadedAt
     }
 
@@ -58,11 +64,11 @@ class XposedInit : XposedModule() {
         if (param.packageName != TARGET_PACKAGE) return
         packageReadyAt = SystemClock.elapsedRealtime()
         HookEnv.classLoader = param.classLoader
-        val enabled = featuresEnabled(param.applicationInfo.dataDir)
+        val enabled = consentGate.featuresEnabled(param.applicationInfo.dataDir)
         val mainProcess = !HookEnv.processName.contains(":")
         if (HotfixGate.blocked) {
             if (mainProcess) {
-                installActivityTracker()
+                activityTracker.install()
             }
             return
         }
@@ -70,62 +76,10 @@ class XposedInit : XposedModule() {
             Log.done("模块已加载：process=${HookEnv.processName} api=$apiVersion framework=$frameworkName $frameworkVersion")
             Log.step("模块路径：${HookEnv.moduleApkPath}")
             disableTinker(param.classLoader)
-            if (mainProcess) installActivityTracker()
+            if (mainProcess) activityTracker.install()
         }
-        if (enabled || mainProcess) installApplicationHook(param.packageName, enabled)
+        if (enabled || mainProcess) consentGate.installApplicationHook(param.packageName, enabled, ::initializeApplication)
         packageReadyDuration = SystemClock.elapsedRealtime() - packageReadyAt
-    }
-
-    private fun featuresEnabled(dataDir: String?): Boolean =
-        consentAtLoad ?: (ModuleConsent.isAccepted(dataDir) && !HotfixGate.load(dataDir)).also { enabled ->
-            Log.consentEntryOnly = !enabled
-            consentAtLoad = enabled
-        }
-
-    /** 在宿主 Application.onCreate 前获取 Context 并安装对应进程的 Hook。 */
-    private fun installApplicationHook(packageName: String, enabled: Boolean) = try {
-        Instrumentation::class.java.getDeclaredMethod("callApplicationOnCreate", Application::class.java)
-            .hookAround { chain ->
-                val application = chain.args.getOrNull(0) as? Application
-                if (application?.packageName != packageName || !initialized.compareAndSet(false, true)) {
-                    return@hookAround chain.proceed()
-                }
-                if (enabled) {
-                    initializeApplication(application, packageName)
-                    StartupDiagnostics.measure("调用宿主", "Application.onCreate", logcat = true) { chain.proceed() }
-                } else {
-                    initializeConsentEntry(application)
-                    chain.proceed()
-                }
-            }
-        Log.step("已挂 Instrumentation#callApplicationOnCreate")
-    } catch (t: Throwable) {
-        Log.e("挂 callApplicationOnCreate 失败")
-        Log.e(t)
-    }
-
-    private fun initializeConsentEntry(application: Application) {
-        HookEnv.appContext = application
-        HookEnv.moduleResources = HookEnv.loadModuleResources(application) ?: return
-        if (ModuleConsent.needsRenewal(application.applicationInfo.dataDir)) {
-            var prompted = false
-            android.app.Activity::class.java.getDeclaredMethod("onResume").hookAfter { call ->
-                val activity = call.thisObject as? android.app.Activity ?: return@hookAfter
-                if (prompted || activity.packageName != TARGET_PACKAGE || activity.isFinishing) return@hookAfter
-                activity.window.decorView.post {
-                    if (!prompted && !activity.isFinishing && !activity.isDestroyed) {
-                        runCatching { ModuleConsent.showRequired(activity) }
-                            .onSuccess { prompted = true }
-                            .onFailure { Log.w("提示协议变更失败：" + it.message) }
-                    }
-                }
-            }
-        }
-        runCatching {
-            val loader = application.classLoader
-            val installed = SettingsHook.installConsentEntry(HostApi(loader), locateSettingsEntry(loader))
-            Log.i("Q 音助手：等待使用确认，更多入口已安装 $installed 处")
-        }.onFailure { Log.w("Q 音助手：设置入口安装失败（${it.javaClass.simpleName}）") }
     }
 
     private fun initializeApplication(application: Application, packageName: String) {
@@ -139,7 +93,7 @@ class XposedInit : XposedModule() {
                 "packageLoadedMs=$packageLoadedDuration packageReadyMs=$packageReadyDuration")
         }
         if (isMainProcess) {
-            startDiagnostics(application, moduleStart)
+            startupLifecycle.start(application, moduleStart)
             if (FileLog.isEnabled) FileLog.setEnabled(true)
         }
         StartupDiagnostics.measure("读取", "模块日志设置") { Log.refresh() }
@@ -196,42 +150,6 @@ class XposedInit : XposedModule() {
             }
         }
     }
-
-    private fun startDiagnostics(application: Application, preferencesStarted: Long) {
-        if (!sPrefs.getBoolean(StartupDiagnostics.KEY, false)) return
-        val preferencesDuration = SystemClock.elapsedRealtime() - preferencesStarted
-        StartupDiagnostics.start(application)
-        StartupDiagnostics.event("生命周期", "LSPosed 加载模块", moduleLoadedAt)
-        if (packageLoadedAt != 0L) {
-            StartupDiagnostics.event("初始化", "LSPosed onPackageLoaded", packageLoadedAt, packageLoadedDuration)
-        }
-        StartupDiagnostics.event("初始化", "LSPosed onPackageReady", packageReadyAt, packageReadyDuration)
-        StartupDiagnostics.event("读取", "QMHelper 启动偏好", preferencesStarted, preferencesDuration)
-    }
-
-    /** 记录宿主前台 Activity：设置面板是宿主窗口上的 Dialog，挂 Activity#onResume 最省。 */
-    private fun installActivityTracker() = runCatching {
-        android.app.Activity::class.java
-            .getDeclaredMethod("onResume")
-            .apply { isAccessible = true }
-            .hookUpdateEntry { param ->
-                val activity = param.thisObject as? android.app.Activity ?: return@hookUpdateEntry
-                if (activity.packageName != TARGET_PACKAGE) return@hookUpdateEntry
-                if (HotfixGate.blocked) {
-                    // Activity.onResume 的基类回调早于宿主页面完成初始化。
-                    activity.window.decorView.postDelayed({ HotfixGate.show(activity) }, 800L)
-                    return@hookUpdateEntry
-                }
-                HookEnv.recordActivity(activity)
-                StartupDiagnostics.activityResumed(activity)
-                if (HookEnv.appContext != null) {
-                    PlayerOverlayTrace.onResume(activity)
-                    CoverSweeper.onHostResumed()
-                    DailySignIn.schedule()
-                }
-            }
-        Log.step("已挂 Activity#onResume（用于定位模块设置面板的宿主窗口）")
-    }.onFailure { Log.w("挂 Activity#onResume 失败：${it.message}") }
 
     /** Installs the ordered Hook plan and reports every feature. */
     private fun installHooks() = HookInstallCoordinator().installAll()
