@@ -1,6 +1,7 @@
 package me.kofua.qmhelper.setting
 
 import android.app.Activity
+import android.os.SystemClock
 import me.kofua.qmhelper.ui.MusicDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -42,6 +43,7 @@ class SettingPack private constructor(host: Activity) {
     private val fileActions = SettingsFileActions({ activity }, ::restartApplication)
     private val optionDialogs = SettingsOptionDialogs { activity }
     private var clickCounter = 0
+    private val hiddenEggClickCounter = HiddenEggClickCounter()
 
     companion object {
         // Host callbacks and both settings UIs must share the pending actions of this window.
@@ -459,7 +461,10 @@ class SettingPack private constructor(host: Activity) {
             }
         })
         if (sPrefs.getString(unlockKey, null) == egg.unlockToken) {
-            add(Setting.button(egg.menuTitle) { playEasterEgg(egg) })
+            add(Setting.button(egg.menuTitle) {
+                playEasterEgg(egg)
+                if (hiddenEggClickCounter.click(SystemClock.uptimeMillis())) showHiddenEggDialog()
+            })
             add(pageEntry(R.string.prefs_egg_history) {
                 MusicEasterEgg.history.map { item ->
                     Setting.button(
@@ -517,6 +522,24 @@ class SettingPack private constructor(host: Activity) {
             BannerTips.error(R.string.jump_failed)
         } catch (_: SecurityException) {
             BannerTips.error(R.string.jump_failed)
+        }
+    }
+
+    private fun showHiddenEggDialog() {
+        val host = activity ?: return
+        MusicDialog(host, "隐藏彩蛋").apply {
+            message(HiddenEasterEgg.ENCODED_MESSAGE, selectable = true)
+            action("关闭")
+            action("解密", primary = true) { showDecodedHiddenEgg(host) }
+            show()
+        }
+    }
+
+    private fun showDecodedHiddenEgg(host: Activity) {
+        MusicDialog(host, "隐藏彩蛋").apply {
+            message(HiddenEasterEgg.decodeMessage(), selectable = true)
+            action("关闭", primary = true)
+            show()
         }
     }
 
