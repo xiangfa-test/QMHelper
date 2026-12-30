@@ -82,7 +82,7 @@ public final class MusicNavigation {
     }
     public static boolean allowPagerGesture(View pager) {
         if (!halfSwipe) return false;
-        java.lang.ref.WeakReference<Binding> ref = bindings.get(activityWindow(pager.getContext()));
+        java.lang.ref.WeakReference<Binding> ref = bindings.get(NavigationViewFinder.activityWindow(pager.getContext()));
         Binding b = ref == null ? null : ref.get();
         if (b == null || !b.gesture.tracking() || !b.isDesktopOnTop()) return false;
         for (View v = pager; v != null; v = v.getParent() instanceof View ? (View)v.getParent() : null)
@@ -103,16 +103,6 @@ public final class MusicNavigation {
         if (webPanelEnabled && b.blur != null && e.getRawY() >= b.host.getRootView().getHeight() * 0.86f)
             b.blur.interact();
         return (compactMode == CompactMode.IDLE || halfSwipe || scrollHide) && b.touch(e);
-    }
-
-    private static Window activityWindow(Context context) {
-        while (context instanceof ContextWrapper) {
-            if (context instanceof Activity) return ((Activity) context).getWindow();
-            Context base = ((ContextWrapper) context).getBaseContext();
-            if (base == context) break;
-            context = base;
-        }
-        return null;
     }
 
     private static Integer selectionContentColor;
@@ -195,9 +185,9 @@ public final class MusicNavigation {
         Binding(ViewGroup bar,ViewGroup dock,ViewGroup page) {
             row=bar; density=bar.getResources().getDisplayMetrics().density;
             pageStack=page;
-            window = activityWindow(bar.getContext());
-            topPage=findStackTop(page);
-            desktopPage=topPage == null ? null : findDesktopPage(page);
+            window = NavigationViewFinder.activityWindow(bar.getContext());
+            topPage=NavigationViewFinder.findStackTop(page);
+            desktopPage=topPage == null ? null : NavigationViewFinder.findDesktopPage(page);
             host=new LiquidGlassHostLayout(bar.getContext(),page,bar);
             gesture = new NavigationGesture(density);
             playerLayout = new MiniPlayerLayout(host, density, this::applyPlayerTravel, this::visibleMorePage);
@@ -545,18 +535,6 @@ public final class MusicNavigation {
             nextWebScan = 0;
             updateWebBackdrop();
         };
-        private static View findVisibleWebView(View view) {
-            if (view.getVisibility() != View.VISIBLE || view.getAlpha() == 0f) return null;
-            if (view instanceof android.webkit.WebView || WebSurface.matches(view.getClass())) return view;
-            if (view instanceof ViewGroup) {
-                ViewGroup group = (ViewGroup)view;
-                for (int i = group.getChildCount()-1; i >= 0; i--) {
-                    View child = findVisibleWebView(group.getChildAt(i));
-                    if (child != null) return child;
-                }
-            }
-            return null;
-        }
         private void updateWebBackdrop() {
             View front = null;
             if (topPage != null) try {
@@ -568,7 +546,7 @@ public final class MusicNavigation {
                 scannedPage = webContent = null;
                 webMissDelay = 0;
                 content = null;
-            } else if (content == null || !content.isShown() || !within(content, front)) {
+            } else if (content == null || !content.isShown() || !NavigationViewFinder.within(content, front)) {
                 long now = android.os.SystemClock.uptimeMillis();
                 // 同页未命中时合并连续重排，末次仍要检查异步插入的 WebView。
                 if (content == null && scannedPage != null && scannedPage.get() == front && now < nextWebScan) {
@@ -583,7 +561,7 @@ public final class MusicNavigation {
                     scannedPage = new java.lang.ref.WeakReference<>(front);
                     webMissDelay = 0;
                 }
-                content = findVisibleWebView(front);
+                content = NavigationViewFinder.findVisibleWebView(front);
                 webMissDelay = content == null ? WebSurface.nextDelay(webMissDelay) : 0;
                 nextWebScan = now + webMissDelay;
                 webContent = content == null ? null : new java.lang.ref.WeakReference<>(content);
@@ -646,40 +624,6 @@ public final class MusicNavigation {
             drop.setWebBackdrop(skip);
             if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.changed("webBackdrop", skip ? "guard type=" + web.getClass().getName() : "sampled");
         }
-        private static boolean within(View child, View parent) {
-            for (View v=child; v!=null; v=v.getParent() instanceof View ? (View)v.getParent() : null)
-                if (v==parent) return true;
-            return false;
-        }
-        private static Method findStackTop(ViewGroup page) {
-            if (!page.getClass().getName().endsWith(".StackLayout")) return null;
-            try {
-                Method method = page.getClass().getMethod("top");
-                return View.class.isAssignableFrom(method.getReturnType()) ? method : null;
-            } catch (NoSuchMethodException ignored) {
-                return null;
-            }
-        }
-
-        private static View findDesktopPage(ViewGroup stack) {
-            for (int i = 0; i < stack.getChildCount(); i++) {
-                View page = stack.getChildAt(i);
-                if (containsDesktopPager(page)) return page;
-            }
-            return null;
-        }
-
-        private static boolean containsDesktopPager(View view) {
-            if (view.getClass().getName().endsWith(".MainDeskViewPager")) return true;
-            if (view instanceof ViewGroup) {
-                ViewGroup group = (ViewGroup) view;
-                for (int i = 0; i < group.getChildCount(); i++) {
-                    if (containsDesktopPager(group.getChildAt(i))) return true;
-                }
-            }
-            return false;
-        }
-
         private boolean isDesktopOnTop() {
             if (desktopPage == null || desktopPage.getParent() != pageStack) return true;
             try {
@@ -898,52 +842,6 @@ public final class MusicNavigation {
             lastSelectedLeft = tab.getLeft();
             index = selected;
         }
-    }
-}
-final class TabBarBridge {
-    static int tabCount(ViewGroup row){int n=0;for(int i=0;i<row.getChildCount();i++)if(row.getChildAt(i).getVisibility()==View.VISIBLE)n++;return n;}
-    static View tabAt(ViewGroup row,int slot){for(int i=0;i<row.getChildCount();i++){View v=row.getChildAt(i);if(v.getVisibility()==View.VISIBLE && slot--==0)return v;}return null;}
-    // Resolve the selected model to a visible child, not its sparse host ID.
-    private static final java.util.Map<Class<?>,java.util.function.Function<ViewGroup,View>> readers=new java.util.WeakHashMap<>();
-    private static java.util.function.Function<ViewGroup,View> reader(Class<?> type){
-        try {
-            java.lang.reflect.Method get=type.getMethod("getSelectedItem");
-            Class<?> model=get.getReturnType();
-            for(java.lang.reflect.Field holder:model.getDeclaredFields()){
-                if(holder.getType().getDeclaringClass()!=model || java.lang.reflect.Modifier.isStatic(holder.getModifiers()))continue;
-                for(java.lang.reflect.Field root:holder.getType().getDeclaredFields())if(root.getType()==View.class && !java.lang.reflect.Modifier.isStatic(root.getModifiers())){
-                    get.setAccessible(true);holder.setAccessible(true);root.setAccessible(true);
-                    return bar->{try {Object item=get.invoke(bar);Object h=item==null?null:holder.get(item);return h==null?null:(View)root.get(h);}catch(ReflectiveOperationException e){return null;}};
-                }
-            }
-        }catch(ReflectiveOperationException | SecurityException ignored){}
-        return bar->null;
-    }
-    static int selectedIndex(ViewGroup row) {
-        View active = readers.computeIfAbsent(row.getClass(), TabBarBridge::reader).apply(row);
-        while (active != null && active.getParent() != row) {
-            active = active.getParent() instanceof View ? (View) active.getParent() : null;
-        }
-        int count = tabCount(row);
-        if (active != null) {
-            for (int i = 0; i < count; i++) if (tabAt(row, i) == active) return traceSelection("hostModel", i);
-        }
-        for (int i = 0; i < count; i++) {
-            if (tabAt(row, i).isSelected()) return traceSelection("viewSelected", i);
-        }
-        for (int i = 0; i < count; i++) {
-            AccessibilityNodeInfo node = tabAt(row, i).createAccessibilityNodeInfo();
-            if (node == null) continue;
-            boolean selected = node.isSelected();
-            node.recycle();
-            if (selected) return traceSelection("accessibility", i);
-        }
-        return traceSelection("unresolved", -1);
-    }
-
-    private static int traceSelection(String source, int index) {
-        ModuleDiagnostics.changed("selectionSource", source);
-        return index;
     }
 }
 enum HostApp { QQ; final boolean preferTextColorProbe=true; boolean isTabIconClass(String n){return n.endsWith("ImageView");} }
