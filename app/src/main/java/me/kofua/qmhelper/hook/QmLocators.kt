@@ -13,6 +13,16 @@ object QmLocators {
         note = "QQ 音乐统一弹窗 Builder 的稳定回退",
     )
 
+    val settingEvent = ClassLocator(
+        anchor = "com.tencent.qqmusic.fragment.morefeatures.settings.base.SettingEvent",
+        note = "原生设置页事件接口的稳定回退",
+    )
+
+    val settingProvider = ClassLocator(
+        anchor = "com.tencent.qqmusic.fragment.morefeatures.settings.base.SettingProvider",
+        note = "原生设置页 Provider 的稳定回退",
+    )
+
     // ------------------------------------------------------------------ 锁屏开关
 
     const val PREF_LOCK_SCREEN_ENABLE = "enableLockScreen"

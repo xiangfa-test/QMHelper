@@ -12,6 +12,7 @@ import java.lang.ref.WeakReference
 import android.widget.ImageView
 import me.kofua.qmhelper.classLoader
 import me.kofua.qmhelper.from
+import me.kofua.qmhelper.hook.QmLocators
 import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.qmPackage
 import me.kofua.qmhelper.utils.*
@@ -31,8 +32,6 @@ internal fun openLocalSettingsPage(host: Any, method: String?, page: Class<*>) {
 object NativeSettingsPage {
 
     private const val PAGE_TITLE = "Q音助手"
-    private const val EVENT_CLASS = "com.tencent.qqmusic.fragment.morefeatures.settings.base.SettingEvent"
-    private const val PROVIDER_CLASS = "com.tencent.qqmusic.fragment.morefeatures.settings.base.SettingProvider"
 
     private data class Proxies(
         val fragmentClass: Class<*>,
@@ -206,8 +205,10 @@ object NativeSettingsPage {
         val nativeUi = hookInfo.setting.nativeUi
         val baseFrag = nativeUi.fragmentClass.from(classLoader) ?: return@synchronized null
         val basePack = nativeUi.packageClass.from(classLoader) ?: return@synchronized null
-        val eventClass = checkNotNull(EVENT_CLASS.from(classLoader))
-        val providerClass = checkNotNull(PROVIDER_CLASS.from(classLoader)).proxy("create")
+        val eventClassName = nativeUi.eventClass.ifEmpty { QmLocators.settingEvent.anchor }
+        val providerClassName = nativeUi.providerClass.ifEmpty { QmLocators.settingProvider.anchor }
+        val eventClass = checkNotNull(eventClassName.from(classLoader))
+        val providerClass = checkNotNull(providerClassName.from(classLoader)).proxy("create")
         val packClass = basePack.proxy(nativeUi.createSettingProviderMethod)
         val fragClass = baseFrag.proxy(nativeUi.titleMethod, nativeUi.settingPackageMethod)
         val providerConstructor = providerClass.getDeclaredConstructor(Context::class.java, eventClass)

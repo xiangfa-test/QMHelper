@@ -82,6 +82,9 @@ class NativeSettingUi : ClassInfo() {
     var titleMethod: String = "title"
     var packageClass: String = ""
     var createSettingProviderMethod: String = "createSettingProvider"
+    /** Runtime names discovered from the native settings package constructor contract. */
+    var eventClass: String = ""
+    var providerClass: String = ""
 }
 class BaseSettingPack : ClassInfo() {
     var createSettingProvider: Method = defMethod

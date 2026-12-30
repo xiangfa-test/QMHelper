@@ -1,5 +1,6 @@
 package me.kofua.qmhelper.host
 
+import android.content.Context
 import android.widget.ImageView
 import android.widget.TextView
 import me.kofua.qmhelper.data.*
@@ -86,6 +87,19 @@ internal class NativeSettingsDiscovery(
                     createSettingProviderMethod = baseSettingPackageClass.methods
                         .firstOrNull { m -> CopyOnWriteArrayList::class.java.isAssignableFrom(m.returnType) }
                         ?.name ?: "createSettingProvider"
+                    val nativeTypes = discoverNativeTypes(baseSettingPackageClass)
+                    eventClass = nativeTypes?.first?.name.orEmpty()
+                    providerClass = nativeTypes?.second?.name.orEmpty()
+                    ModuleDiagnostics.event(
+                        "dexkitDiscovery",
+                        "role=nativeSettingsTypes source=structure " +
+                            "event=${eventClass.ifEmpty { "MISS" }} provider=${providerClass.ifEmpty { "MISS" }}",
+                    )
+                    if (eventClass.isEmpty() || providerClass.isEmpty()) {
+                        Log.w("原生设置页：Event/Provider 结构定位不完整，将使用稳定回退")
+                    } else {
+                        Log.d("原生设置页：Event=$eventClass Provider=$providerClass")
+                    }
                 }
                 Log.d("原生设置页：BaseRecyclerSettingFragment / BaseSettingPackage 就绪")
             } else {
@@ -141,5 +155,40 @@ internal class NativeSettingsDiscovery(
             settingList = field { name = settingListField.name }
         }
         dexBuilderClass?.declaringClass
+    }
+
+    /**
+     * The provider is a concrete class with (Context, Event) and a create/getSetting method.
+     * Deriving the event type from that constructor avoids depending on SettingEvent's name.
+     */
+    private fun discoverNativeTypes(basePackage: JavaClass<*>): Pair<JavaClass<*>, JavaClass<*>>? {
+        val packageName = basePackage.`package`?.name?.takeIf { it.isNotEmpty() }
+            ?: return null
+        val candidates = dexHelper.classesInPackage(packageName).mapNotNull { data ->
+            val type = runCatching { data.getInstance(classLoader) }.getOrNull() ?: return@mapNotNull null
+            if (type.isInterface) return@mapNotNull null
+            val constructor = type.declaredConstructors.firstOrNull { candidate ->
+                val params = candidate.parameterTypes
+                params.size == 2 && Context::class.java.isAssignableFrom(params[0]) && params[1].isInterface
+            } ?: return@mapNotNull null
+            val methods = type.declaredMethods
+            val score = (if (type.simpleName.contains("Provider", ignoreCase = true)) 3 else 0) +
+                (if (methods.any { it.name == "create" }) 2 else 0) +
+                (if (methods.any { it.name == "getSetting" }) 2 else 0)
+            if (score < 3) return@mapNotNull null
+            Triple(type, constructor.parameterTypes[1], score)
+        }
+        val selected = candidates.maxWithOrNull(
+            compareBy<Triple<JavaClass<*>, JavaClass<*>, Int>> { it.third }
+                .thenBy { it.first.simpleName.contains("Provider", ignoreCase = true) },
+        ) ?: return null
+        if (candidates.size > 1) {
+            Log.w("原生设置页 Provider 候选 ${candidates.size} 个，取 ${selected.first.name}")
+            ModuleDiagnostics.event(
+                "dexkitDiscovery",
+                "role=nativeSettingsTypes candidates=${candidates.size} selected=${selected.first.name}",
+            )
+        }
+        return selected.second to selected.first
     }
 }
