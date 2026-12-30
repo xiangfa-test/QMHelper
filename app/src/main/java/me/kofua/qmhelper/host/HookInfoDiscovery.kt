@@ -63,22 +63,34 @@ internal class HookInfoDiscovery(
     }
 
     private fun HookInfo.resolveMinePullEntrance() {
-        val controller = dexHelper.findMethodUsingString(
-            "resendEvent CanPullToEntranceEvent when login",
-            findFirst = false,
-        ).map { it.declaringClass }.distinct().singleOrNull {
-            it.name.startsWith("com.tencent.qqmusic.fragment.mymusic.")
-        } ?: "com.tencent.qqmusic.fragment.mymusic.my.mytabpull.l".from(classLoader) ?: return
+        // 21.1.0.3 moved the second-floor pull controller out of mytabpull.l.
+        // The new listener checks j.q() before handling every gesture. Keep this
+        // direct anchor ahead of the old string-derived path so a stale event
+        // class cannot be mistaken for the actual availability gate.
+        val newController = "com.tencent.qqmusic.business.ad.mytabsecondfloor.j".from(classLoader)
+        val canPull = newController?.let {
+            findMethodExactOrNull(it, "q")
+                ?.takeIf { method ->
+                    method.returnType == Boolean::class.javaPrimitiveType && method.parameterTypes.isEmpty()
+                }
+        } ?: run {
+            val controller = dexHelper.findMethodUsingString(
+                "resendEvent CanPullToEntranceEvent when login",
+                findFirst = false,
+            ).map { it.declaringClass }.distinct().singleOrNull {
+                it.name.startsWith("com.tencent.qqmusic.fragment.mymusic.")
+            } ?: "com.tencent.qqmusic.fragment.mymusic.my.mytabpull.l".from(classLoader) ?: return
 
-        val onTouch = findMethodExactOrNull(controller, "onTouch", View::class.java, MotionEvent::class.java)
-            ?: return
-        val canPull = dexHelper.findMethodInvoked(
-            onTouch,
-            returnType = Boolean::class.javaPrimitiveType,
-            parameterCount = 0,
-            declaringClass = controller,
-            findFirst = false,
-        ).distinct().singleOrNull() ?: return
+            val onTouch = findMethodExactOrNull(controller, "onTouch", View::class.java, MotionEvent::class.java)
+                ?: return
+            dexHelper.findMethodInvoked(
+                onTouch,
+                returnType = Boolean::class.javaPrimitiveType,
+                parameterCount = 0,
+                declaringClass = controller,
+                findFirst = false,
+            ).distinct().singleOrNull() ?: return
+        }
         minePullEntrance = MinePullEntrance().apply {
             clazz = clazz { name = canPull.declaringClass.name }
             this.canPull = method {
