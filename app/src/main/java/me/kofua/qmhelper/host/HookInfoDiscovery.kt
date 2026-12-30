@@ -147,6 +147,44 @@ internal class HookInfoDiscovery(
         find("com.tencent.qqmusic.modular.module.musichall.views.widget", "mainArtView") { data ->
             !data.name.contains("$") && data.simpleName.contains("BgMainImageView", ignoreCase = true)
         }
+        resolveDialogBuilder()
+    }
+
+    /** Locate the host's QQMusicDialog builder by its public method contract. */
+    private fun HookInfo.resolveDialogBuilder() {
+        val candidates = dexHelper.classesInPackage("com.tencent.qqmusic.ui")
+            .mapNotNull { data ->
+                val methods = data.methods
+                val score = listOf(
+                    methods.any { it.paramTypeNames == listOf("java.lang.String") },
+                    methods.any { it.paramTypeNames == listOf("android.view.View") },
+                    methods.any { it.paramTypeNames == listOf("boolean") },
+                    methods.any { it.paramCount == 0 && it.returnTypeName == "android.app.Dialog" },
+                    methods.any {
+                        it.paramTypeNames == listOf("java.lang.String", "android.view.View\$OnClickListener")
+                    },
+                ).count { it }
+                if (score < 4) null else data to score
+            }
+        val selected = candidates.maxWithOrNull(
+            compareBy<Pair<org.luckypray.dexkit.result.ClassData, Int>> { it.second }
+                .thenBy { it.first.simpleName.contains("QQMusicDialogBuilder", ignoreCase = true) },
+        )?.first
+        if (selected == null) {
+            ModuleDiagnostics.event("dexkitDiscovery", "role=qqMusicDialogBuilder source=dexkit candidates=0 result=MISS")
+            Log.w("DexKit QQ 音乐弹窗 Builder 未命中")
+            return
+        }
+        hostClasses["qqMusicDialogBuilder"] = selected.name
+        ModuleDiagnostics.event(
+            "dexkitDiscovery",
+            "role=qqMusicDialogBuilder source=dexkit candidates=${candidates.size} selected=${selected.name}",
+        )
+        if (candidates.size > 1) {
+            Log.w("DexKit QQ 音乐弹窗 Builder 有 ${candidates.size} 个候选，取 ${selected.name}")
+        } else {
+            Log.d("DexKit QQ 音乐弹窗 Builder -> ${selected.name}")
+        }
     }
 
     private fun HookInfo.resolveHomeAndSplash() {

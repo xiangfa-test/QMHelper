@@ -12,7 +12,10 @@ import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import me.kofua.qmhelper.hook.QmLocators
+import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.utils.dp
+import me.kofua.qmhelper.utils.from
 
 /** 宿主消息框不支持自定义内容时使用。长正文单独滚动，标题和操作区保持可见。 */
 internal class MusicDialog(
@@ -40,7 +43,10 @@ internal class MusicDialog(
 
     // 7858 的 QQMusicDialogBuilder.h 替换正文，保留宿主标题和操作栏。
     private fun nativeDialog(): Dialog {
-        val type = context.classLoader.loadClass("com.tencent.qqmusic.ui.QQMusicDialog\$QQMusicDialogBuilder")
+        val type = hookInfo.hostClasses["qqMusicDialogBuilder"]
+            ?.from(context.classLoader)
+            ?: QmLocators.qqMusicDialogBuilder.anchor.from(context.classLoader)
+            ?: error("QQ 音乐弹窗 Builder 未定位")
         val api = cachedApi?.takeIf { it.type === type } ?: BuilderApi(type).also { cachedApi = it }
         val builder = api.constructor.newInstance(context)
         api.title.invoke(builder, if (header == null) title.toString() else "")

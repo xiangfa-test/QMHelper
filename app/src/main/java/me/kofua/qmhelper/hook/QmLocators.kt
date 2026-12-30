@@ -7,6 +7,12 @@ import me.kofua.qmhelper.host.MethodLocator
 /** 宿主定位锚点配置表：稳定接口与已核对的旧宿主兼容入口。 */
 object QmLocators {
 
+    /** 已核对的旧版回退。正常路径优先使用 HookInfo.hostClasses 的 DexKit 结果。 */
+    val qqMusicDialogBuilder = ClassLocator(
+        anchor = "com.tencent.qqmusic.ui.QQMusicDialog\$QQMusicDialogBuilder",
+        note = "QQ 音乐统一弹窗 Builder 的稳定回退",
+    )
+
     // ------------------------------------------------------------------ 锁屏开关
 
     const val PREF_LOCK_SCREEN_ENABLE = "enableLockScreen"
