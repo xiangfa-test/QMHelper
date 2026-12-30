@@ -55,6 +55,7 @@ internal data class MusicEasterEgg(
 
         const val UNLOCK_KEY = "unlocked_music_easter_egg"
         private const val REMINDER_KEY = "music_egg_reminded"
+        private const val SECONDARY_REMINDER_KEY = "music_egg_secondary_reminded"
 
         fun remindOnSettingsOpen(host: Context) {
             runCatching {
@@ -64,6 +65,23 @@ internal data class MusicEasterEgg(
                 prefs.edit { putString(REMINDER_KEY, current.unlockToken) }
             }.onFailure { Log.w("更新提示读取失败：${it.javaClass.simpleName}") }
         }
+
+        fun remindSecondaryOnSettingsOpen(host: Context) {
+            runCatching {
+                val prefs = sPrefs
+                val unlockedToken = prefs.getString(UNLOCK_KEY, null)
+                val remindedToken = prefs.getString(SECONDARY_REMINDER_KEY, null)
+                if (!shouldRemindSecondary(unlockedToken, remindedToken)) return
+                Toast.makeText(host.applicationContext, "星语者告诉你：另一段话还在等你发现", Toast.LENGTH_SHORT).show()
+                prefs.edit { putString(SECONDARY_REMINDER_KEY, current.unlockToken) }
+            }.onFailure { Log.w("二级彩蛋提醒读取失败：${it.javaClass.simpleName}") }
+        }
+
+        internal fun shouldRemindSecondary(
+            unlockedToken: String?,
+            remindedToken: String?,
+            currentToken: String = current.unlockToken,
+        ) = unlockedToken == currentToken && remindedToken != currentToken
 
         private const val CHANNEL = "qmhelper.music_easter_egg"
     }

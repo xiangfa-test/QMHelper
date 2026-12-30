@@ -166,6 +166,7 @@ object SettingsHook : BaseHook("SettingsHook") {
             ModuleSettingsDialog.show(activity)
         ) {
             MusicEasterEgg.remindOnSettingsOpen(activity)
+            MusicEasterEgg.remindSecondaryOnSettingsOpen(activity)
             return true
         }
         BannerTips.error(R.string.jump_failed)

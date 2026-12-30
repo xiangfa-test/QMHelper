@@ -2,6 +2,7 @@ package me.kofua.qmhelper
 
 import me.kofua.qmhelper.setting.MusicEasterEgg
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -45,5 +46,20 @@ class MusicEasterEggTest {
         assertTrue(history.any { it.unlockToken == "001bJ9vS49MmOi:赞美挽昼女士！" })
         assertEquals(history.size, history.distinctBy { it.unlockToken }.size)
         assertTrue(history.all { it.menuTitle.isNotBlank() && ((it.songId ?: 0L) > 0 || !it.songMid.isNullOrBlank()) && it.introducedIn.isNotBlank() })
+    }
+
+    @Test fun secondaryReminderDoesNotShowBeforeMainEggUnlock() {
+        assertFalse(MusicEasterEgg.shouldRemindSecondary(null, null, "current"))
+        assertFalse(MusicEasterEgg.shouldRemindSecondary("old", null, "current"))
+    }
+
+    @Test fun secondaryReminderShowsOnlyOnceForTheCurrentToken() {
+        assertTrue(MusicEasterEgg.shouldRemindSecondary("current", null, "current"))
+        assertFalse(MusicEasterEgg.shouldRemindSecondary("current", "current", "current"))
+    }
+
+    @Test fun secondaryReminderShowsAgainWhenTheUnlockTokenChanges() {
+        assertTrue(MusicEasterEgg.shouldRemindSecondary("new", "old", "new"))
+        assertFalse(MusicEasterEgg.shouldRemindSecondary("old", "old", "new"))
     }
 }
