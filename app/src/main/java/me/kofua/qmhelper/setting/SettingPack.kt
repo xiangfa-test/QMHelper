@@ -199,8 +199,6 @@ class SettingPack private constructor(host: Activity) {
         }
         add(motionSwitch(LiquidGlassHook.PREF_SWIPE, R.string.prefs_glass_swipe)
             .forceOnWhen(hidden))
-        add(motionSwitch(LiquidGlassHook.PREF_GRAVITY, R.string.prefs_glass_gravity)
-            .requiresHost(LiquidGlassHook.isDeviceSupported()))
         add(motionSwitch(LiquidGlassHook.PREF_GESTURE_AREA, R.string.prefs_glass_gesture_area)
             .requiresHost(LiquidGlassHook.isDeviceSupported()))
         add(hidden)

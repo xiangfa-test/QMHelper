@@ -38,7 +38,6 @@ internal object BackupPreferences {
         LiquidGlassHook.PREF_CLASSIC,
         LiquidGlassHook.PREF_SWIPE,
         LiquidGlassHook.PREF_WEB_PANEL,
-        LiquidGlassHook.PREF_GRAVITY,
         LiquidGlassHook.PREF_GESTURE_AREA,
         MiscHook.PREF_FIX_FILENAME,
         MusicPetHook.PREF_HIDE_MUSIC_PET,

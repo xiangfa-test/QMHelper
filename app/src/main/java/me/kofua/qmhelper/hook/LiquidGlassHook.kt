@@ -26,7 +26,6 @@ object LiquidGlassHook : BaseHook("LiquidGlassHook") {
     const val PREF_SCROLL = "glass_scroll_hide"
     const val PREF_WEB_PANEL = "glass_web_panel"
     const val PREF_SWIPE = "glass_half_swipe"
-    const val PREF_GRAVITY = "glass_gravity_highlight"
     const val PREF_GESTURE_AREA = "glass_gesture_area"
 
     fun isSupported(host: HostApi): Boolean =
@@ -51,7 +50,6 @@ object LiquidGlassHook : BaseHook("LiquidGlassHook") {
         }
         updateSelectionContentColor(sPrefs.getString(GlassSelectionColorPreference.KEY, "").orEmpty())
         MusicNavigation.setWebPanelEnabled(sPrefs.getBoolean(PREF_WEB_PANEL, false))
-        MusicNavigation.configureGravityHighlight(sPrefs.getBoolean(PREF_GRAVITY, false))
         MusicNavigation.configureGestureArea(sPrefs.getBoolean(PREF_GESTURE_AREA, false))
         refreshMotion()
         // StackLayout draws a full-width gradient above the page, independently of the dock.
@@ -109,10 +107,7 @@ object LiquidGlassHook : BaseHook("LiquidGlassHook") {
         if (isDeviceSupported()) MusicNavigation.configureMotion(sPrefs.getBoolean(PREF_IDLE, false),
             sPrefs.getBoolean(PREF_SWIPE, false), sPrefs.getBoolean(PREF_SCROLL, false), sPrefs.getBoolean(PREF_CLASSIC, false),
             sPrefs.getBoolean(PREF_PINNED, false), sPrefs.getBoolean(PREF_HIDDEN, false))
-        if (isDeviceSupported()) {
-            MusicNavigation.configureGravityHighlight(sPrefs.getBoolean(PREF_GRAVITY, false))
-            MusicNavigation.configureGestureArea(sPrefs.getBoolean(PREF_GESTURE_AREA, false))
-        }
+        if (isDeviceSupported()) MusicNavigation.configureGestureArea(sPrefs.getBoolean(PREF_GESTURE_AREA, false))
     }
 
     @RequiresApi(Build.VERSION_CODES.S)

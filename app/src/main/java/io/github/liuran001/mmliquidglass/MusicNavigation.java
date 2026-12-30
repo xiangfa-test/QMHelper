@@ -35,7 +35,6 @@ public final class MusicNavigation {
 
     private static CompactMode compactMode = CompactMode.OFF;
     private static boolean halfSwipe, scrollHide, classic, alwaysHidden;
-    private static boolean gravityHighlight;
     private static final java.util.WeakHashMap<Window, java.lang.ref.WeakReference<Binding>> bindings = new java.util.WeakHashMap<>();
     private static final java.util.WeakHashMap<View, Boolean> compactPages = new java.util.WeakHashMap<>();
     public static void configureMotion(boolean idle, boolean swipe, boolean scroll, boolean legacy, boolean pinned, boolean hidden) {
@@ -65,14 +64,6 @@ public final class MusicNavigation {
         for (java.lang.ref.WeakReference<Binding> ref : bindings.values()) {
             Binding binding = ref.get();
             if (binding != null) binding.applyIdleFrame();
-        }
-    }
-    public static void configureGravityHighlight(boolean enabled) {
-        gravityHighlight = enabled;
-        if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.event("gravity", "enabled=" + enabled);
-        for (java.lang.ref.WeakReference<Binding> ref : bindings.values()) {
-            Binding binding = ref.get();
-            if (binding != null) binding.gravity.setEnabled(enabled);
         }
     }
     public static void configureGestureArea(boolean enabled) {
@@ -221,13 +212,6 @@ public final class MusicNavigation {
             navigationGlass = new LiquidGlassPanel(bar.getContext(), page, density, dark);
             drop=new DropletPanel(bar.getContext(),page,bar,density,dark);
             drag=new DropletDragController(drop,bar,density,dark); drag.setPill(navigationGlass); drag.setHost(host); drop.setPill(navigationGlass);
-            gravity = new GlassGravityController(bar.getContext(), (x, y, available) -> {
-                if (!host.isShown()) return;
-                navigationGlass.setGravityHighlight(x, y, available);
-                LiquidGlassPanel player = playerLayout.webPlate();
-                if (player != null) player.setGravityHighlight(x, y, available);
-            });
-            gravity.setEnabled(gravityHighlight);
             host.setDragHandler(drag); host.setClipChildren(false); host.setClipToPadding(false);
             host.setGlassTuner(new LiquidGlassHostLayout.GlassTuner() {
                 @Override public void onSize(int w, int h, float radius) {
@@ -361,7 +345,6 @@ public final class MusicNavigation {
                 public void onViewAttachedToWindow(View v) {
                     host.getViewTreeObserver().addOnGlobalLayoutListener(layout);
                     host.getViewTreeObserver().addOnPreDrawListener(guard);
-                    gravity.setEnabled(gravityHighlight);
                     applyCompactMode();
                 }
                 public void onViewDetachedFromWindow(View v) {
@@ -383,7 +366,6 @@ public final class MusicNavigation {
                     scrollFraction = 0;
                     scrollHidden = fingerDown = false;
                     gesture.reset();
-                    gravity.close();
                     applyPlayerTravel(playerLayout.container());
                 }
             });
@@ -422,7 +404,6 @@ public final class MusicNavigation {
         private final MiniPlayerLayout playerLayout;
         private final NavigationGesture gesture;
         private final NavigationClearance clearance;
-        final GlassGravityController gravity;
 
         private View visibleMorePage() {
             if (topPage == null || compactPages.isEmpty()) return null;
