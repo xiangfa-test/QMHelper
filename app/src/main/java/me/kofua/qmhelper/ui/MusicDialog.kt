@@ -43,7 +43,11 @@ internal class MusicDialog(
 
     // 7858 的 QQMusicDialogBuilder.h 替换正文，保留宿主标题和操作栏。
     private fun nativeDialog(): Dialog {
-        val type = hookInfo.hostClasses["qqMusicDialogBuilder"]
+        // 同意门槛阶段尚未建立 QMPackage，不能为了弹窗触发完整 DexKit 启动定位。
+        val discovered = if (Log.consentEntryOnly) null else runCatching {
+            hookInfo.hostClasses["qqMusicDialogBuilder"]
+        }.getOrNull()
+        val type = discovered
             ?.from(context.classLoader)
             ?: QmLocators.qqMusicDialogBuilder.anchor.from(context.classLoader)
             ?: error("QQ 音乐弹窗 Builder 未定位")
