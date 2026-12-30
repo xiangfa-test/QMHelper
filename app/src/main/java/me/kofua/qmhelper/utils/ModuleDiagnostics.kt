@@ -264,7 +264,6 @@ object ModuleDiagnostics {
         if (value is Throwable) incident("log:${origin?.className}#${origin?.methodName}", "THROWN", value)
         val error = (value as? Throwable)?.javaClass?.simpleName
         val detail = "priority=$priority " + if (error != null) "error=$error" else safeLogSummary(value)
-        session.log(origin?.toString() ?: "unknown", detail, priority >= android.util.Log.WARN || error != null)
         session.append("moduleLog", "$detail at=$origin", true)
         pending.trySend(Unit)
     }
@@ -284,11 +283,6 @@ object ModuleDiagnostics {
         val incidents = DiagnosticIncidents()
         val operations = DiagnosticOperations()
         private val results = DiagnosticResults()
-        private val logs = DiagnosticResults()
-
-        @Synchronized fun log(source: String, detail: String, failed: Boolean) {
-            logs.add(source, detail, failed, SystemClock.elapsedRealtime() - started)
-        }
 
         @Synchronized fun result(target: String, reason: String, failed: Boolean) {
             results.add(target, reason, failed, SystemClock.elapsedRealtime() - started)
@@ -326,7 +320,6 @@ object ModuleDiagnostics {
         fun snapshot(): String = buildString {
             val callStats: DiagnosticCalls
             val business: DiagnosticResults
-            val logStats: DiagnosticResults
             val targets: List<String>
             val nav: List<String>
             val recent: List<String>
@@ -335,7 +328,6 @@ object ModuleDiagnostics {
             synchronized(this@Session) {
                 callStats = calls.snapshot()
                 business = results.snapshot()
-                logStats = logs.snapshot()
                 targets = pinned.values.toList()
                 nav = navigation.values.toList()
                 recent = overlays.toList()
@@ -349,7 +341,6 @@ object ModuleDiagnostics {
             callStats.writeFeatures(this, me.kofua.qmhelper.hook.HookReporter.lastResults.associate { it.feature to it.status.name })
             callStats.writeTo(this)
             business.writeTo(this)
-            logStats.writeTo(this, "Module log summary")
             appendLine("Initial targets and layout")
             targets.forEach { appendLine(it) }
             if (nav.isNotEmpty()) {

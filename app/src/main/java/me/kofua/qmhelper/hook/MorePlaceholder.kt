@@ -32,6 +32,7 @@ internal object MorePlaceholder {
     }
 
     internal fun adapterName(version: Int): String? = when (version) {
+        7858 -> "com.tencent.qqmusic.fragment.morefeatures.n0"
         7903 -> "com.tencent.qqmusic.fragment.morefeatures.l0"
         else -> null
     }

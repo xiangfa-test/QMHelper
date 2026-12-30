@@ -592,8 +592,9 @@ internal fun windowCallback(owner: Class<*>, name: String, types: Array<Class<*>
         }
     }
 
-// 消息信封是独立入口，不能替代设置行。
-internal fun isSettingSpacer(type: Int?) = type == Setting.Type.DIVIDER.key
+// 消息信封是独立入口，不能替代设置行和 7858 测试宿主的旧分隔行。
+internal fun isSettingSpacer(type: Int?, version: Int = HostProfile.hostVersionCode) =
+    type == Setting.Type.DIVIDER.key || (version == 7858 && (type == 8 || type == 9))
 
 internal fun reportSettingsBadgeCoverage(installed: Int) {
     if (installed == 0) {

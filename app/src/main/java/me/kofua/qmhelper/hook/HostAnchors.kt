@@ -8,6 +8,7 @@ object HostAnchors {
 
     /** versionCode → 版本名；只读表，新增适配在这里加一行。 */
     val verified: Map<Int, String> = linkedMapOf(
+        7858 to "21.0.7.8",
         7903 to "21.1.0.3",
     )
 
