@@ -4,9 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.os.SystemClock
 import android.util.AtomicFile
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -19,40 +17,11 @@ object ModuleDiagnostics {
     const val KEY = "record_module_diagnostics"
     const val FILE_NAME = "qmhelper_module_debug.txt"
     private const val PROCESS_FILE_PREFIX = "qmhelper_module_debug_"
-    private const val MAX_EVENTS = 2400
-    private const val MAX_TRACE_CHARS = 192_000
-    private const val MAX_PINNED_CHARS = 80_000
     private const val MAX_DETAIL_LENGTH = 6000
 
-    private val INITIAL_STAGES = setOf("recording", "binding", "hookPlan", "hookMiss", "startup")
-    private val NAVIGATION_STAGES = setOf(
-        "playerBinding", "playerPlate", "playerLayout", "playerTip", "playerCover", "navigationGesture", "webBackdrop",
-        "layout", "width", "insets", "selection", "selectionSource", "theme",
-        "settingsRoute", "settingsConstructor", "settingsPackage",
-        "importStart", "importResult", "importPreview", "importEnd",
-    )
-    @Volatile private var active: Session? = null
-    @Volatile private var latest: Session? = null
-    private val pending = Channel<Unit>(Channel.CONFLATED)
-    private val writer by lazy {
-        mainScope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
-            for (signal in pending) {
-                delay(1_500)
-                val session = latest ?: continue
-                val file = AtomicFile(session.file)
-                runCatching {
-                    val stream = file.startWrite()
-                    try {
-                        stream.write(session.snapshot().toByteArray(Charsets.UTF_8))
-                        file.finishWrite(stream)
-                    } catch (error: Exception) {
-                        file.failWrite(stream)
-                        throw error
-                    }
-                }.onFailure { android.util.Log.w("QMHelperGlass", "写入模块详细日志失败", it) }
-            }
-        }
-    }
+    @Volatile private var active: DiagnosticSession? = null
+    @Volatile private var latest: DiagnosticSession? = null
+    private val fileWriter = DiagnosticFileWriter { latest }
 
     @JvmStatic fun isRecording() = active != null
     @JvmStatic fun sessionId() = active?.started ?: 0L
@@ -95,12 +64,12 @@ object ModuleDiagnostics {
                 }.onFailure { android.util.Log.w("QMHelperGlass", "录制批次写入失败", it) }
             }
         } else readBatch(context)
-        val session = Session(File(context.cacheDir, filename), "$header\nprocess=$process\n" +
+        val session = DiagnosticSession(File(context.cacheDir, filename), "$header\nprocess=$process\n" +
             "recordingId=${batch.orEmpty()} startedAtMs=${System.currentTimeMillis()} " +
             "processStartElapsedMs=${android.os.Process.getStartElapsedRealtime()}")
         latest = session
         active = session
-        writer.start()
+        fileWriter.start()
         event("recording", "start")
         if (batch == null) event("recording", "missing main marker")
         if (suffix.isNotEmpty()) mainScope.launch(Dispatchers.IO) {
@@ -151,7 +120,7 @@ object ModuleDiagnostics {
         val at = SystemClock.elapsedRealtime()
         session.incidents.capture(at - session.started, target, code,
             HookEnv.currentActivity?.javaClass?.name, error)
-        pending.trySend(Unit)
+        fileWriter.signal()
     }
 
     internal fun begin(name: String): Operation? {
@@ -159,7 +128,7 @@ object ModuleDiagnostics {
         val at = SystemClock.elapsedRealtime() - session.started
         val id = session.operations.start(name, at)
         session.incidents.note(at, "task#$id start $name")
-        pending.trySend(Unit)
+        fileWriter.signal()
         return Operation(session.operations, id)
     }
 
@@ -170,7 +139,7 @@ object ModuleDiagnostics {
             val at = SystemClock.elapsedRealtime() - session.started
             owner.step(id, stage, count, at)
             session.incidents.note(at, "task#$id $stage")
-            pending.trySend(Unit)
+            fileWriter.signal()
         }
 
         fun end(code: String) {
@@ -179,7 +148,7 @@ object ModuleDiagnostics {
             val at = SystemClock.elapsedRealtime() - session.started
             owner.end(id, code, at)
             session.incidents.note(at, "task#$id end")
-            pending.trySend(Unit)
+            fileWriter.signal()
         }
     }
 
@@ -190,12 +159,12 @@ object ModuleDiagnostics {
             incident(target, "BUSINESS_FAILURE")
         }
         session.result(target, reason, failed)
-        pending.trySend(Unit)
+        fileWriter.signal()
     }
 
     private fun append(stage: String, detail: String, deduplicate: Boolean) {
         val session = active ?: return
-        if (session.append(stage, detail.take(MAX_DETAIL_LENGTH), deduplicate)) pending.trySend(Unit)
+        if (session.append(stage, detail.take(MAX_DETAIL_LENGTH), deduplicate)) fileWriter.signal()
     }
 
     suspend fun fileForSharing(context: Context): File? = withContext(Dispatchers.IO) {
@@ -252,7 +221,7 @@ object ModuleDiagnostics {
                 session.append(stage, "$key $outcome durationUs=$durationUs".take(MAX_DETAIL_LENGTH), false)
             }
         }
-        pending.trySend(Unit)
+        fileWriter.signal()
     }
 
     internal fun moduleLog(priority: Int, value: Any?) {
@@ -265,94 +234,8 @@ object ModuleDiagnostics {
         val error = (value as? Throwable)?.javaClass?.simpleName
         val detail = "priority=$priority " + if (error != null) "error=$error" else safeLogSummary(value)
         session.append("moduleLog", "$detail at=$origin", true)
-        pending.trySend(Unit)
+        fileWriter.signal()
     }
 
-    private class Session(val file: File, val header: String) {
-        val started = SystemClock.elapsedRealtime()
-        private val lines = ArrayDeque<String>(MAX_EVENTS)
-        private val overlays = ArrayDeque<String>(8)
-        private val previous = mutableMapOf<String, String>()
-        private val pinned = LinkedHashMap<String, String>()
-        private val navigation = LinkedHashMap<String, String>()
-        private var pinnedChars = 0
-        private var traceChars = 0
-        private var evicted = 0
-        val pendingViews = java.util.WeakHashMap<android.view.View, Boolean>()
-        val calls = DiagnosticCalls()
-        val incidents = DiagnosticIncidents()
-        val operations = DiagnosticOperations()
-        private val results = DiagnosticResults()
 
-        @Synchronized fun result(target: String, reason: String, failed: Boolean) {
-            results.add(target, reason, failed, SystemClock.elapsedRealtime() - started)
-        }
-
-        @Synchronized
-        fun append(stage: String, detail: String, deduplicate: Boolean): Boolean {
-            if (deduplicate && previous.put(stage, detail) == detail) return false
-            val line = "+${SystemClock.elapsedRealtime() - started} ms · $stage · $detail"
-            if (stage == "playerOverlay") {
-                if (overlays.size == 8) overlays.removeFirst()
-                overlays.addLast(line)
-                return true
-            }
-            if (stage in NAVIGATION_STAGES || stage.startsWith("tabs[") || stage.startsWith("playerTip:") || stage == "moreClearance") navigation[stage] = line
-            if (stage.startsWith("nativeTabs") || stage in INITIAL_STAGES || stage == "hookInstall") {
-                val key = when (stage) {
-                    "hookInstall", "binding", "hookPlan", "hookMiss" -> stage + detail
-                    else -> stage
-                }
-                if (key !in pinned && pinnedChars + line.length <= MAX_PINNED_CHARS) {
-                    pinned[key] = line
-                    pinnedChars += line.length
-                }
-            }
-            while (lines.size == MAX_EVENTS || traceChars + line.length > MAX_TRACE_CHARS) {
-                traceChars -= lines.removeFirst().length
-                evicted++
-            }
-            lines.addLast(line)
-            traceChars += line.length
-            return true
-        }
-
-        fun snapshot(): String = buildString {
-            val callStats: DiagnosticCalls
-            val business: DiagnosticResults
-            val targets: List<String>
-            val nav: List<String>
-            val recent: List<String>
-            val events: List<String>
-            val discarded: Int
-            synchronized(this@Session) {
-                callStats = calls.snapshot()
-                business = results.snapshot()
-                targets = pinned.values.toList()
-                nav = navigation.values.toList()
-                recent = overlays.toList()
-                events = lines.toList()
-                discarded = evicted
-            }
-            appendLine(header)
-            appendLine("olderEventsDiscarded=$discarded")
-            incidents.writeTo(this)
-            operations.writeTo(this)
-            callStats.writeFeatures(this, me.kofua.qmhelper.hook.HookReporter.lastResults.associate { it.feature to it.status.name })
-            callStats.writeTo(this)
-            business.writeTo(this)
-            appendLine("Initial targets and layout")
-            targets.forEach { appendLine(it) }
-            if (nav.isNotEmpty()) {
-                appendLine("Latest bottom navigation")
-                nav.forEach { appendLine(it) }
-            }
-            if (recent.isNotEmpty()) {
-                appendLine("Recent player overlays")
-                recent.forEach { appendLine(it) }
-            }
-            appendLine("Recent events")
-            events.forEach { appendLine(it) }
-        }
-    }
 }
