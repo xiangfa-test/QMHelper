@@ -19,7 +19,8 @@ final class DropletDragController implements LiquidGlassHostLayout.DragHandler {
     private static final float PRESSED_SCALE = 78f / 56f;
     /** KernelSU: LocalFloatingBottomBarTabScale = lerp(1f, 1.2f, pressProgress). */
     private static final float FOCUS_SCALE = 1.2f;
-    private static final float STRETCH_LIMIT = 0.2f;
+    /** Keeps the velocity-driven drag wobble subtle while leaving resting dispersion unchanged. */
+    private static final float STRETCH_LIMIT = 0.1f;
     /** KernelSU: release() waits until within 2.5% of the range. */
     private static final float SETTLE_FRACTION = 0.025f;
 
@@ -323,8 +324,8 @@ final class DropletDragController implements LiquidGlassHostLayout.DragHandler {
         droplet.setTranslationX(rowOffset + centerAt(tabRow, mValue.value()) - dropletW * 0.5f);
 
         float v = mVelocity.value() / 10f;
-        float along = clamp(v * 0.75f, -STRETCH_LIMIT, STRETCH_LIMIT);
-        float across = clamp(v * 0.25f, -STRETCH_LIMIT, STRETCH_LIMIT);
+        float along = clamp(v * 0.45f, -STRETCH_LIMIT, STRETCH_LIMIT);
+        float across = clamp(v * 0.15f, -STRETCH_LIMIT, STRETCH_LIMIT);
         droplet.setScaleX(mScaleX.value() / (1f - along));
         droplet.setScaleY(mScaleY.value() * (1f - across));
 
