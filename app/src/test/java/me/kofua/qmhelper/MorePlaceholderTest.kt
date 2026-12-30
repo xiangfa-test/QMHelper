@@ -28,4 +28,10 @@ class MorePlaceholderTest {
         rows.add(1, "restored")
         assertEquals(emptyList<Int>(), positions(rows))
     }
+
+    @Test fun adapterNamesFollowHostVersions() {
+        assertEquals("com.tencent.qqmusic.fragment.morefeatures.n0", MorePlaceholder.adapterName(7858))
+        assertEquals("com.tencent.qqmusic.fragment.morefeatures.l0", MorePlaceholder.adapterName(7903))
+        assertEquals(null, MorePlaceholder.adapterName(7904))
+    }
 }

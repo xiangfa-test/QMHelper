@@ -7,7 +7,11 @@ import me.kofua.qmhelper.utils.ModuleDiagnostics
 import me.kofua.qmhelper.utils.hookAround
 import java.lang.reflect.Field
 
-/** 7858: the two fixed leading items and the logout footer are outside the settings list. */
+/**
+ * Keeps the host adapter's positions stable when a completely hidden settings group leaves
+ * only its header/footer spacer rows. The adapter was renamed from n0 to l0 in 7903, while
+ * its list and holder contract stayed the same.
+ */
 internal object MorePlaceholder {
     private const val EMPTY = 0x514D48
     private const val HEADER = "blank space header"
@@ -25,10 +29,19 @@ internal object MorePlaceholder {
         }
     }
 
+    internal fun adapterName(version: Int): String? = when (version) {
+        7858 -> "com.tencent.qqmusic.fragment.morefeatures.n0"
+        7903 -> "com.tencent.qqmusic.fragment.morefeatures.l0"
+        else -> null
+    }
+
     fun install(title: Field) {
-        if (HostProfile.hostVersionCode != 7858) return
+        val adapterName = adapterName(HostProfile.hostVersionCode) ?: run {
+            ModuleDiagnostics.event("morePlaceholder", "UNSUPPORTED_VERSION=${HostProfile.hostVersionCode}")
+            return
+        }
         runCatching {
-            val adapter = classLoader.loadClass("com.tencent.qqmusic.fragment.morefeatures.n0")
+            val adapter = classLoader.loadClass(adapterName)
             val spacer = classLoader.loadClass(adapter.name + "\$b")
                 .getDeclaredConstructor(View::class.java).apply { isAccessible = true }
             val data = adapter.getDeclaredField("s").apply { isAccessible = true }
@@ -69,7 +82,9 @@ internal object MorePlaceholder {
                     val rows = data.get(chain.thisObject) as? List<*> ?: return@hookAround original
                     val position = chain.getArg(0) as Int
                     if (!matches(position, rows.size) { i -> rows[i]?.let { title.get(it) } }) return@hookAround original
-                    if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.changed("morePlaceholder", "position=$position size=${rows.size}")
+                    if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.changed(
+                        "morePlaceholder", "adapter=$adapterName position=$position size=${rows.size}"
+                    )
                     EMPTY
                 }.getOrElse {
                     ModuleDiagnostics.incident("morePlaceholder", "LOOKUP_FAILED", it)
