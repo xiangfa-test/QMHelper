@@ -24,12 +24,6 @@ internal object MineProfileCard {
     private const val STREAK = "hide_mine_profile_streak"
     private const val ART = "hide_mine_card_art"
 
-    private const val LISTEN_DAYS = "com.tencent.qqmusic.fragment.mymusic.userinfo.MyMusicV20ListenDaysView"
-    private const val IDENTITY_TEXT = "com.tencent.qqmusic.ui.commercial.LightTextView"
-    private const val ART_PACKAGE = "com.tencent.qqmusic.modular.module.musichall.views.widget."
-    private const val CORNER_ART = ART_PACKAGE + "MyMusicUserInfoBgCornerImageView"
-    private const val MAIN_ART = ART_PACKAGE + "MyMusicUserInfoBgMainImageView"
-
     private val constructor by lazy {
         val owner = hookInfo.mineProfileCard.from(classLoader) ?: return@lazy null
         val booleanType = Boolean::class.javaPrimitiveType
@@ -50,8 +44,12 @@ internal object MineProfileCard {
     }
 
     private val controller by lazy { constructor?.declaringClass?.let(::Controller) }
-    private val hasListenDays by lazy { LISTEN_DAYS.from(classLoader) != null }
-    private val hasArt by lazy { CORNER_ART.from(classLoader) != null }
+    private val listenDaysName get() = hookInfo.hostClasses["listenDaysView"]
+    private val identityTextName get() = hookInfo.hostClasses["identityTextView"]
+    private val cornerArtName get() = hookInfo.hostClasses["cornerArtView"]
+    private val mainArtName get() = hookInfo.hostClasses["mainArtView"]
+    private val hasListenDays get() = !listenDaysName.isNullOrEmpty()
+    private val hasArt get() = !cornerArtName.isNullOrEmpty()
     private var bindingInstalled: Boolean? = null
 
     fun supports(key: String): Boolean {
@@ -82,20 +80,20 @@ internal object MineProfileCard {
             val vip = parts.membership.view(instance)
             val cash = parts.cashGroup.view(instance) as? ViewGroup
             val card = sequenceOf(vip, cash).mapNotNull { it?.parent as? ViewGroup }.firstOrNull { candidate ->
-                candidate.children.any { it.javaClass.name == CORNER_ART } ||
+                candidate.children.any { it.javaClass.name == cornerArtName } ||
                     candidate.children.filterIsInstance<ViewGroup>().any { child ->
-                        child.children.any { it.javaClass.name == IDENTITY_TEXT }
+                        child.children.any { it.javaClass.name == identityTextName }
                     }
             } ?: return@hookAfterConstructor
 
             val identity = if (hideVip && hideStreak) card.children.filterIsInstance<ViewGroup>()
-                .singleOrNull { group -> group.children.any { it.javaClass.name == IDENTITY_TEXT } } else null
-            val streak = if (hideVip || hideStreak) card.descendants().singleOrNull { it.javaClass.name == LISTEN_DAYS }
+                .singleOrNull { group -> group.children.any { it.javaClass.name == identityTextName } } else null
+            val streak = if (hideVip || hideStreak) card.descendants().singleOrNull { it.javaClass.name == listenDaysName }
                 ?.directChildOf(card) else null
             val divider = if (hideVip && hideStreak) card.children.filterIsInstance<ImageView>()
                 .singleOrNull { it.layoutParams?.height == 2.dp } else null
-            val art = if (hideArt) card.descendants().filterIsInstance<ImageView>().filter {
-                it.javaClass.name == CORNER_ART || it.javaClass.name.startsWith(MAIN_ART)
+                val art = if (hideArt) card.descendants().filterIsInstance<ImageView>().filter {
+                it.javaClass.name == cornerArtName || (!mainArtName.isNullOrEmpty() && it.javaClass.name.startsWith(mainArtName!!))
             }.toList() else emptyList()
 
             fun apply() {

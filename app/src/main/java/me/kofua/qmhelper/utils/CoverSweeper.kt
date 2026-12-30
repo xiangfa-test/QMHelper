@@ -9,6 +9,8 @@ import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.AtomicFile
 import me.kofua.qmhelper.classLoader
+import me.kofua.qmhelper.from
+import me.kofua.qmhelper.hookInfo
 import java.io.File
 import java.io.FileNotFoundException
 import java.lang.reflect.Method
@@ -140,22 +142,26 @@ object CoverSweeper {
     }
 
     private fun installDownloadHooks(): Boolean {
-        val taskClass = "com.tencent.qqmusic.business.musicdownload.DownloadSongTask".from(classLoader)
-        val pathGetter = taskClass?.let { findMethodExactOrNull(it, "getFilePath") }
-            ?.takeIf { it.returnType == String::class.java }
+        val discovered = hookInfo.downloadHooks
+        val taskClass = discovered.task.from(classLoader)
+        val pathGetter = taskClass?.let {
+            findMethodExactOrNull(it, discovered.pathGetter.name,
+                *discovered.pathGetter.paramTypes.mapNotNull { type -> type.from(classLoader) }.toTypedArray())
+        }?.takeIf { it.returnType == String::class.java }
         var hooked = false
         runCatching {
-            val listener = "com.tencent.qqmusic.business.musicdownload.u".from(classLoader)
-            if (listener != null) {
-                hooked = listener.hookAfterMethod("onFinish", Any::class.java) { param ->
+            val listener = discovered.listener.from(classLoader)
+            if (listener != null && discovered.listenerFinish.name.isNotEmpty()) {
+                val parameterTypes = discovered.listenerFinish.paramTypes.mapNotNull { it.from(classLoader) }
+                hooked = listener.hookAfterMethod(discovered.listenerFinish.name, *parameterTypes.toTypedArray()) { param ->
                     onDownloadFinished(param.args.firstOrNull(), pathGetter)
                 } != null
             }
         }.onFailure { Log.w("补封面：挂 onFinish 失败 ${it.message}") }
         runCatching {
-            val manager = "com.tencent.qqmusic.business.musicdownload.t".from(classLoader)
-            if (manager != null && taskClass != null) {
-                val handle = manager.hookAfterMethod("M0", taskClass) { param ->
+            val manager = discovered.manager.from(classLoader)
+            if (manager != null && taskClass != null && discovered.managerHandle.name.isNotEmpty()) {
+                val handle = manager.hookAfterMethod(discovered.managerHandle.name, taskClass) { param ->
                     onDownloadFinished(param.args.firstOrNull(), pathGetter)
                 }
                 hooked = hooked || handle != null

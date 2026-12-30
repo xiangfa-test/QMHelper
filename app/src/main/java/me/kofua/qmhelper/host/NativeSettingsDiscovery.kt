@@ -19,9 +19,7 @@ internal class NativeSettingsDiscovery(
         ).firstOrNull()?.declaringClass
         setting = Setting().apply {
             // 21.0.5.3 设置框架（未混淆）：Setting 条目模型 / Setting$Builder / 抽屉包刷新 refreshSettingList: FORCE REFRESH；旧锚点已消失。
-            val settingBuilderClass = dexBuilderClass
-                ?: "com.tencent.qqmusic.fragment.morefeatures.settings.base.Setting\$Builder".from(classLoader)
-                ?: return@apply
+            val settingBuilderClass = dexBuilderClass ?: return@apply
             val settingClass = settingBuilderClass.declaringClass ?: return@apply
             val withMethod = settingClass.declaredMethods.find {
                 it.isStatic && it.returnType == settingBuilderClass
@@ -46,13 +44,16 @@ internal class NativeSettingsDiscovery(
             }
             // 宿主的开关回调接口（SettingView$d）：只有两个方法，名字未混淆
             switchListener = SwitchListener().apply {
-                clazz = clazz {
-                    name = "com.tencent.qqmusic.fragment.morefeatures.settings.view.SettingView\$d"
-                        .from(classLoader)?.name
-                        ?: "com.tencent.qqmusic.fragment.morefeatures.settings.view.SettingView\$d"
+                val listener = settingClass.declaredClasses.firstOrNull { candidate ->
+                    candidate.declaredMethods.any { it.name == "isSwitchOn" && it.parameterCount == 0 } &&
+                        candidate.declaredMethods.any { it.name == "onSwitchStatusChange" && it.parameterCount == 1 }
+                } ?: return@apply
+                clazz = clazz { name = listener.name }
+                isSwitchOn = method { name = listener.declaredMethods.first { it.name == "isSwitchOn" }.name }
+                onSwitchStatusChange = method {
+                    name = listener.declaredMethods.first { it.name == "onSwitchStatusChange" }.name
+                    paramTypes = listener.declaredMethods.first { it.name == "onSwitchStatusChange" }.paramTypes
                 }
-                isSwitchOn = method { name = "isSwitchOn" }
-                onSwitchStatusChange = method { name = "onSwitchStatusChange" }
             }
 
             // 抽屉设置包（我的 → 更多设置）：入口注入点在它的刷新方法上。
@@ -73,10 +74,8 @@ internal class NativeSettingsDiscovery(
                 }
             if (entryOnly) return@apply
             // 原生设置页：21.x 的 BaseRecyclerSettingFragment + BaseSettingPackage 未混淆，直接按名取。
-            val baseRecyclerFragmentClass =
-                "com.tencent.qqmusic.fragment.debug.BaseRecyclerSettingFragment".from(classLoader)
-            val baseSettingPackageClass =
-                "com.tencent.qqmusic.fragment.morefeatures.settings.base.BaseSettingPackage".from(classLoader)
+            val baseRecyclerFragmentClass = hostClasses["baseRecyclerSettingFragment"]?.from(classLoader)
+            val baseSettingPackageClass = hostClasses["baseSettingPackage"]?.from(classLoader)
             if (baseRecyclerFragmentClass != null && baseSettingPackageClass != null) {
                 nativeUi = NativeSettingUi().apply {
                     fragmentClass = baseRecyclerFragmentClass.name
@@ -95,8 +94,7 @@ internal class NativeSettingsDiscovery(
         }
         if (entryOnly) return setting.clazz.name.from(classLoader)
         personalEntryView = PersonalEntryView().apply {
-            val entryViewClass = "com.tencent.qqmusic.fragment.morefeatures.settings.view.PersonalCenterEntryView"
-                .probeClass(classLoader) ?: dexHelper.findMethodUsingString("PersonalCenterEntryView").firstOrNull()
+            val entryViewClass = dexHelper.findMethodUsingString("PersonalCenterEntryView").firstOrNull()
                 ?.let { dexHelper.decodeMethodIndex(it) }?.declaringClass ?: return@apply
             val updateMethod = entryViewClass.declaredMethods.find {
                 it.isSynthetic && it.parameterTypes.size == 1
@@ -126,9 +124,7 @@ internal class NativeSettingsDiscovery(
             showStyledToast = method { name = showStyledToastMethod.name }
         }
         settingFragment = SettingFragment().apply {
-            val settingFragmentClass =
-                "com.tencent.qqmusic.fragment.morefeatures.SettingFeaturesFragment"
-                    .probeClass(classLoader) ?: dexHelper.findMethodUsingString(
+            val settingFragmentClass = dexHelper.findMethodUsingString(
                     "KEY_SETTING_JUMP_ITEM_ENUM",
                     parameterCount = 1,
                 ).asSequence().firstNotNullOfOrNull {

@@ -5,10 +5,12 @@ import android.view.ViewGroup
 import android.app.Activity
 import android.view.MotionEvent
 import android.view.View
-import me.kofua.qmhelper.host.ClassLocator
 import androidx.annotation.RequiresApi
 import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.host.HostApi
+import me.kofua.qmhelper.from
+import me.kofua.qmhelper.hookInfo
+import me.kofua.qmhelper.utils.from as loadHostClass
 import io.github.liuran001.mmliquidglass.MusicNavigation
 import me.kofua.qmhelper.utils.GlassSelectionColorPreference
 import me.kofua.qmhelper.utils.ModuleDiagnostics
@@ -54,8 +56,8 @@ object LiquidGlassHook : BaseHook("LiquidGlassHook") {
         refreshMotion()
         // StackLayout draws a full-width gradient above the page, independently of the dock.
         val layer = runCatching {
-            Class.forName("com.tencent.qqmusic.activity.base.StackLayout", false, me.kofua.qmhelper.classLoader)
-                .getDeclaredMethod("drawMinibarTransitionLayer", android.graphics.Canvas::class.java)
+            hookInfo.hostClasses["stackLayout"]?.let { it loadHostClass me.kofua.qmhelper.classLoader }
+                ?.getDeclaredMethod("drawMinibarTransitionLayer", android.graphics.Canvas::class.java)
         }.getOrNull()
         if (layer != null) host.hookBefore(layer) { call ->
             val stack = call.thisObject as? View ?: return@hookBefore
@@ -84,16 +86,16 @@ object LiquidGlassHook : BaseHook("LiquidGlassHook") {
             if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL)
                 (call.thisObject as? Activity)?.let { MusicNavigation.finishPagerGesture(it.window) }
         }
-        val pager = host.clazz(ClassLocator("com.tencent.qqmusic.fragment.mainpage.MainDeskViewPager", "桌面分页"))
+        val pager = hookInfo.hostClasses["mainDeskViewPager"]?.let { it loadHostClass me.kofua.qmhelper.classLoader }
         val gate = pager?.methods?.singleOrNull { it.name == "isViewPagerScroll" && it.parameterCount == 0 && it.returnType == Boolean::class.javaPrimitiveType }
         if (gate != null) host.hookBefore(gate) { call ->
             val view = call.thisObject as? View ?: return@hookBefore
             if (view.javaClass == pager && MusicNavigation.allowPagerGesture(view)) call.result = true
         }
-        host.clazz(ClassLocator("com.tencent.qqmusic.fragment.morefeatures.MoreFeaturesFragment", "更多页"))
+        hookInfo.hostClasses["moreFeaturesFragment"]?.let { it loadHostClass me.kofua.qmhelper.classLoader }
             ?.declaredMethods?.firstOrNull { it.name == "onViewCreated" && it.parameterTypes.firstOrNull() == View::class.java }
             ?.let { method -> host.hookAfter(method) { call -> (call.args.firstOrNull() as? View)?.let(MusicNavigation::markMorePage) } }
-        host.clazz(ClassLocator("com.tencent.qqmusic.fragment.debug.BaseRecyclerSettingFragment", "原生设置页"))
+        hookInfo.hostClasses["baseRecyclerSettingFragment"]?.let { it loadHostClass me.kofua.qmhelper.classLoader }
             ?.methods?.firstOrNull { it.name == "onViewCreated" && it.parameterTypes.contentEquals(arrayOf(View::class.java, android.os.Bundle::class.java)) }
             ?.let { method -> host.hookAfter(method) { call ->
                 if (me.kofua.qmhelper.setting.NativeSettingsPage.isModulePage(call.thisObject)) {

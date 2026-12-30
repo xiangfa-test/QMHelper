@@ -117,9 +117,10 @@ class QMPackage private constructor() {
     }
 
     private fun hasNativeSettingsIfAvailable(info: HookInfo): Boolean {
-        val nativeSettingsClass = "com.tencent.qqmusic.fragment.debug.BaseRecyclerSettingFragment"
+        // Availability is reported by the DexKit-discovered semantic role. Do not probe a
+        // version-specific class name here because that would invalidate otherwise usable caches.
         return info.setting.nativeUi.fragmentClass.isNotEmpty() ||
-            nativeSettingsClass.probeClass(currentContext.classLoader) == null
+            info.hostClasses["baseRecyclerSettingFragment"].isNullOrEmpty()
     }
 
     private data class Discovery(val info: HookInfo, val cacheable: Boolean)

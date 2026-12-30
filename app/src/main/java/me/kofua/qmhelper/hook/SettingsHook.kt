@@ -41,7 +41,6 @@ object SettingsHook : BaseHook("SettingsHook") {
         "QQ音乐隐私保护指引摘要",
     )
 
-    private const val CLS_TOP_ENTRANCE = "com.tencent.qqmusic.fragment.morefeatures.ui.TopEntranceView"
 
     private val purifyRedDots get() = drawerPreferences.getBoolean("purify_red_dots", false)
     internal const val PREF_MORE_ITEMS = "purify_more_items"
@@ -218,7 +217,7 @@ object SettingsHook : BaseHook("SettingsHook") {
     private var moreRows: java.lang.ref.WeakReference<MoreRows>? = null
     private fun tuneMoreList(host: HostApi) {
         val type = hookInfo.settingView.clazz.from(classLoader) ?: return
-        val created = host.clazz(ClassLocator("com.tencent.qqmusic.fragment.morefeatures.MoreFeaturesFragment", "更多页"))
+        val created = hookInfo.hostClasses["moreFeaturesFragment"]?.from(classLoader)
             ?.declaredMethods?.firstOrNull { it.name == "onViewCreated" && it.parameterTypes.firstOrNull() == View::class.java }
             ?: return
         host.hookAfter(created) { call ->
@@ -344,7 +343,7 @@ object SettingsHook : BaseHook("SettingsHook") {
         val settingClass = model.clazz.from(classLoader) ?: return 0
         val titleName = model.title.name.ifEmpty { "titleText" }
         val titleField = settingClass.findFieldOrNull(titleName)
-        if (hidden != null && titleField != null) MorePlaceholder.install(titleField)
+        if (hidden != null && titleField != null) MorePlaceholder.install(titleField, hookInfo.moreSettingsAdapter)
         val entryTitle = string(R.string.app_name)
         val cache = MoreDrawerCache(entryTitle, { row ->
             if (row != null && titleField?.declaringClass?.isInstance(row) == true) {
@@ -404,7 +403,7 @@ object SettingsHook : BaseHook("SettingsHook") {
     }
 
     private fun drawerShortcutTarget(host: HostApi) =
-        host.clazz(ClassLocator(CLS_TOP_ENTRANCE, "「更多」顶部快捷入口"))
+        hookInfo.hostClasses["topEntranceView"]?.from(classLoader)
             ?.let { findMethodExactOrNull(it, "setData", List::class.java) }
 
     internal fun hasDrawerShortcutTarget(host: HostApi) = drawerShortcutTarget(host) != null
@@ -417,10 +416,11 @@ object SettingsHook : BaseHook("SettingsHook") {
             drawerListTarget(hookInfo.setting.baseSettingPack.clazz.name) != null
     }
 
-    private fun drawerListTarget(baseClassName: String) = baseClassName.ifEmpty {
-        "com.tencent.qqmusic.fragment.morefeatures.settings.base.BaseSettingPackage"
-    }.from(classLoader)?.declaredMethods?.filter {
-        it.parameterCount == 0 && List::class.java.isAssignableFrom(it.returnType)
+    private fun drawerListTarget(baseClassName: String) = (baseClassName.ifEmpty {
+        hookInfo.hostClasses["baseSettingPackage"].orEmpty()
+    }).from(classLoader)?.declaredMethods?.filter {
+        it.parameterCount == 0 && !java.lang.reflect.Modifier.isAbstract(it.modifiers) &&
+            List::class.java.isAssignableFrom(it.returnType)
     }?.let { getters -> getters.firstOrNull { it.name == "getSettings" } ?: getters.singleOrNull() }
 
     private fun hideDrawerShortcuts(host: HostApi): Int {

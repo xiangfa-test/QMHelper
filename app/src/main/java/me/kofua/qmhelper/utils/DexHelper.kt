@@ -83,11 +83,32 @@ class DexHelper(private val classLoader: ClassLoader) : AutoCloseable {
 
     internal fun classData(name: String) = runCatching { bridge?.getClassData(name) }.getOrNull()
 
+    /** Returns classes from a host package so callers can select by structure instead of a
+     *  version-specific, obfuscated class name. The result is empty when DexKit is unavailable. */
+    internal fun classesInPackage(packageName: String): List<ClassData> = runCatching {
+        bridge?.findClass(FindClass().searchPackages(packageName)).orEmpty()
+    }.onFailure { Log.w("DexKit 类包扫描失败 [$packageName]：${it.message}") }.getOrDefault(emptyList())
+
     internal fun implementations(type: String, packageName: String): List<ClassData> =
         bridge?.findClass(
             FindClass().searchPackages(packageName)
                 .matcher(ClassMatcher().interfaces(InterfacesMatcher().add(type))),
         ).orEmpty()
+
+    /** Finds host RecyclerView adapters by contract instead of an obfuscated class name. */
+    internal fun recyclerAdapters(packageName: String): List<ClassData> = runCatching {
+        bridge?.findClass(
+            FindClass().searchPackages(packageName).matcher(
+                ClassMatcher()
+                    .superClass("androidx.recyclerview.widget.RecyclerView\$Adapter")
+                    .addFieldForType("java.util.List")
+                    .addMethod(MethodMatcher().name("getItemCount").returnType("int"))
+                    .addMethod(MethodMatcher().name("getItemViewType").paramCount(1).returnType("int"))
+                    .addMethod(MethodMatcher().name("onCreateViewHolder").paramCount(2))
+                    .addMethod(MethodMatcher().name("onBindViewHolder").paramCount(2)),
+            ),
+        ).orEmpty()
+    }.onFailure { Log.w("DexKit RecyclerView adapter 定位失败：${it.message}") }.getOrDefault(emptyList())
 
     private fun queryUsingString(str: String, matchType: StringMatchType): List<MethodData> {
         val dexKit = bridge ?: return emptyList()

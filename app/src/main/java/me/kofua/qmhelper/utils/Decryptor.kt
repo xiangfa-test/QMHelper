@@ -3,6 +3,7 @@ package me.kofua.qmhelper.utils
 import android.media.MediaScannerConnection
 import android.os.Environment
 import me.kofua.qmhelper.classLoader
+import me.kofua.qmhelper.from
 import me.kofua.qmhelper.data.StorageVolume.Companion.toMockVolume
 import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.onDemandHookInfo
@@ -68,11 +69,6 @@ object Decryptor {
     private const val CHUNK = 0x2000
 
     private const val HEAD_SCAN = 2048
-
-    private const val CLS_DECRYPTOR =
-        "com.tencent.qqmusicplayerprocess.audio.playermanager.EKeyDecryptor"
-    private const val CLS_COMPANION =
-        "com.tencent.qqmusicplayerprocess.audio.playermanager.EKeyDecryptor\$a"
 
     // ------------------------------------------------------------------ 对外
 
@@ -167,15 +163,15 @@ object Decryptor {
     private fun decryptChunked(src: File, dest: File, eKey: String): Boolean = try {
         val clazz = decryptorClass() ?: return false
         val ctor = clazz.getDeclaredConstructor(String::class.java).apply { isAccessible = true }
-        val decrypt = clazz.getDeclaredMethod(
-            "d",
-            java.lang.Long.TYPE,
-            ByteArray::class.java,
-            Integer.TYPE,
-        ).apply { isAccessible = true }
-        val release = runCatching {
-            clazz.getDeclaredMethod("c").apply { isAccessible = true }
-        }.getOrNull()
+        val decrypt = clazz.declaredMethods.firstOrNull {
+            it.returnType == Boolean::class.javaPrimitiveType &&
+                it.parameterTypes.contentEquals(arrayOf(
+                    java.lang.Long.TYPE, ByteArray::class.java, Integer.TYPE,
+                ))
+        }?.apply { isAccessible = true } ?: return false
+        val release = clazz.declaredMethods.firstOrNull {
+            it.returnType == Void.TYPE && it.parameterTypes.isEmpty() && !Modifier.isStatic(it.modifiers)
+        }?.apply { isAccessible = true }
 
         var ok = true
         val unit = ctor.newInstance(eKey)
@@ -222,9 +218,11 @@ object Decryptor {
         }
 
         val fromTable = runCatching {
-            val table = CLS_TABLE.from(classLoader) ?: return@runCatching null
-            val instance = table.getStaticObjectFieldOrNull("INSTANCE") ?: table.getDeclaredConstructor().newInstance()
-            instance.callMethodAs<String?>("query", path)
+            val tableClass = onDemandHookInfo.eKeyTable.clazz.from(classLoader)
+                ?: return@runCatching null
+            val instance = tableClass.getStaticObjectFieldOrNull(onDemandHookInfo.eKeyTable.instance)
+                ?: tableClass.getDeclaredConstructor().newInstance()
+            instance.callMethodAs<String?>(onDemandHookInfo.eKeyTable.query, path)
         }.getOrNull()
         if (!fromTable.isNullOrEmpty()) {
             EKeyStore.record(path, fromTable)
@@ -235,18 +233,19 @@ object Decryptor {
         return EKeyStore.last()
     }
 
-    private const val CLS_TABLE =
-        "com.tencent.qqmusicplayerprocess.audio.playermanager.AudioStreamFileEKeyTable"
-
     private val decryptorClassCache by lazy {
-        CLS_DECRYPTOR.from(classLoader) ?: qmPackage.eKeyDecryptorClass
+        qmPackage.eKeyDecryptorClass
     }
 
     private fun decryptorClass(): Class<*>? = decryptorClassCache
 
     private fun decryptorCompanion(): Any? = runCatching {
         val clazz = decryptorClass() ?: return@runCatching null
-        val companionClass = CLS_COMPANION.from(classLoader)
+        val companionClass = clazz.declaredClasses.firstOrNull { nested ->
+            nested.declaredMethods.any { method ->
+                method.name == onDemandHookInfo.eKeyDecryptor.decryptFile.name
+            }
+        }
         clazz.declaredFields
             .firstOrNull { Modifier.isStatic(it.modifiers) && it.type == companionClass }
             ?.apply { isAccessible = true }

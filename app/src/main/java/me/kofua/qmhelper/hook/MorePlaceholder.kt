@@ -2,15 +2,17 @@ package me.kofua.qmhelper.hook
 
 import android.view.View
 import android.view.ViewGroup
+import me.kofua.qmhelper.data.MoreSettingsAdapter
 import me.kofua.qmhelper.classLoader
 import me.kofua.qmhelper.utils.ModuleDiagnostics
+import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.hookAround
 import java.lang.reflect.Field
 
 /**
  * Keeps the host adapter's positions stable when a completely hidden settings group leaves
- * only its header/footer spacer rows. The adapter was renamed from n0 to l0 in 7903, while
- * its list and holder contract stayed the same.
+ * only its header/footer spacer rows. DexKit supplies the adapter, list and holder names. The
+ * version table remains only as a migration fallback for an older locator cache.
  */
 internal object MorePlaceholder {
     private const val EMPTY = 0x514D48
@@ -35,16 +37,21 @@ internal object MorePlaceholder {
         else -> null
     }
 
-    fun install(title: Field) {
-        val adapterName = adapterName(HostProfile.hostVersionCode) ?: run {
-            ModuleDiagnostics.event("morePlaceholder", "UNSUPPORTED_VERSION=${HostProfile.hostVersionCode}")
+    fun install(title: Field, discovered: MoreSettingsAdapter) {
+        val discoveredName = discovered.clazz.name
+        val adapterName = discoveredName.ifEmpty { adapterName(HostProfile.hostVersionCode) } ?: run {
+            ModuleDiagnostics.event("morePlaceholder", "NO_ADAPTER_DISCOVERY")
             return
         }
+        val source = if (discoveredName.isNotEmpty()) "dexkit" else "legacy"
+        val listFieldName = discovered.list.name.ifEmpty { "s" }
+        val holderName = discovered.spacerHolder.name.ifEmpty { "$adapterName\$b" }
+        ModuleDiagnostics.event("morePlaceholder", "source=$source adapter=$adapterName list=$listFieldName holder=$holderName")
         runCatching {
             val adapter = classLoader.loadClass(adapterName)
-            val spacer = classLoader.loadClass(adapter.name + "\$b")
+            val spacer = classLoader.loadClass(holderName)
                 .getDeclaredConstructor(View::class.java).apply { isAccessible = true }
-            val data = adapter.getDeclaredField("s").apply { isAccessible = true }
+            val data = adapter.getDeclaredField(listFieldName).apply { isAccessible = true }
             if (!List::class.java.isAssignableFrom(data.type)) return
             val create = adapter.getDeclaredMethod("onCreateViewHolder", ViewGroup::class.java, Int::class.javaPrimitiveType)
             if (!create.returnType.isAssignableFrom(spacer.declaringClass)) return
@@ -83,7 +90,7 @@ internal object MorePlaceholder {
                     val position = chain.getArg(0) as Int
                     if (!matches(position, rows.size) { i -> rows[i]?.let { title.get(it) } }) return@hookAround original
                     if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.changed(
-                        "morePlaceholder", "adapter=$adapterName position=$position size=${rows.size}"
+                        "morePlaceholder", "adapter=$adapterName list=$listFieldName position=$position size=${rows.size}"
                     )
                     EMPTY
                 }.getOrElse {
@@ -91,6 +98,7 @@ internal object MorePlaceholder {
                     original
                 }
             }
+            Log.d("更多页轻量占位：已安装 source=$source adapter=$adapterName")
         }.onFailure { ModuleDiagnostics.incident("morePlaceholder", "UNSUPPORTED", it) }
     }
 }

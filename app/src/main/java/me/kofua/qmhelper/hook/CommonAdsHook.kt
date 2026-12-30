@@ -100,15 +100,14 @@ object CommonAdsHook : BaseHook("CommonAdsHook") {
         }
     }
 
-    private const val CHILD_BANNER = "com.tencent.qqmusic.fragment.folderalbum.vip.ChildPlaylistBannerView"
-    private const val VIP_BANNER = "com.tencent.qqmusic.fragment.folderalbum.vip.TopVipAdBar"
     private val addCarouselItem = MethodLocator(
         "android.widget.ViewAnimator", "addView",
         listOf(View::class.java, Int::class.javaPrimitiveType!!, android.view.ViewGroup.LayoutParams::class.java),
     )
 
     private fun hasPlaylistPromo(host: HostApi) =
-        CHILD_BANNER.probeClass(host.classLoader) != null || VIP_BANNER.probeClass(host.classLoader) != null
+        hookInfo.hostClasses["childPlaylistBanner"].orEmpty().isNotEmpty() ||
+            hookInfo.hostClasses["vipPlaylistBanner"].orEmpty().isNotEmpty()
 
     fun supportsPlaylistPromos(host: HostApi): Boolean =
         hasPlaylistPromo(host) && host.method(addCarouselItem) != null
@@ -120,9 +119,11 @@ object CommonAdsHook : BaseHook("CommonAdsHook") {
         // 仅拒绝两种推广子项，由宿主根据实际卡片数决定是否展示轮播。
         return host.hookBefore(addCarouselItem) { call ->
             if (call.thisObject !is ViewFlipper) return@hookBefore
+            val childName = hookInfo.hostClasses["childPlaylistBanner"]
+            val vipName = hookInfo.hostClasses["vipPlaylistBanner"]
             val reported = when (call.args.firstOrNull()?.javaClass?.name) {
-                CHILD_BANNER -> childReported
-                VIP_BANNER -> vipReported
+                childName -> childReported
+                vipName -> vipReported
                 else -> return@hookBefore
             }
             val hide = prefs.getBoolean(PREF_HIDE_PLAYLIST_PROMOS, true)

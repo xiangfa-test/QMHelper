@@ -40,14 +40,6 @@ object CopyHook : BaseHook("CopyHook") {
 
     internal const val PREF_ENABLED = "copy_enhance"
     private const val EXPANDABLE_TEXT = "com.tencent.expandabletextview.ExpandableTextView"
-    private const val ALBUM_INTRO_V2 =
-        "com.tencent.qqmusic.albumdetail.ui.viewholders.AlbumV2IntroduceViewHolder"
-    private const val ALBUM_DETAILS =
-        "com.tencent.qqmusic.albumdetail.ui.view.AlbumIntroduceActionSheet"
-
-    private const val ALBUM_DETAILS_FRAGMENT =
-        "com.tencent.qqmusic.albumdetail.ui.AlbumDetailMoreFragment"
-
     @Volatile
     private var originalExpandableText: Field? = null
 
@@ -62,7 +54,9 @@ object CopyHook : BaseHook("CopyHook") {
         return listOf(
             hookInfo.albumIntroViewHolder.clazz.name,
             hookInfo.albumTagViewHolder.clazz.name,
-            ALBUM_DETAILS_FRAGMENT, ALBUM_INTRO_V2, ALBUM_DETAILS,
+            hookInfo.hostClasses["albumDetailsFragment"].orEmpty(),
+            hookInfo.hostClasses["albumV2IntroHolder"].orEmpty(),
+            hookInfo.hostClasses["albumActionSheet"].orEmpty(),
         ).filter(String::isNotEmpty).any { it.loadHostClass(classLoader) != null }
     }
 
@@ -75,10 +69,13 @@ object CopyHook : BaseHook("CopyHook") {
             hookLegacyAlbumIntro(host),
             hookAlbumTags(host),
             hookAlbumDetailsFragment(host),
-            hookNamedAlbumText(host, ALBUM_INTRO_V2, "onHolderCreated", View::class.java, "tvAlbumDetail"),
-            hookNamedAlbumText(
-                host, ALBUM_DETAILS, "onCreate", Bundle::class.java, "introduceTextView", "recommendTextView",
-            ),
+            hookInfo.hostClasses["albumV2IntroHolder"]?.let {
+                hookNamedAlbumText(host, it, "onHolderCreated", View::class.java, "tvAlbumDetail")
+            } ?: false,
+            hookInfo.hostClasses["albumActionSheet"]?.let {
+                hookNamedAlbumText(host, it, "onCreate", Bundle::class.java,
+                    "introduceTextView", "recommendTextView")
+            } ?: false,
         ).count { it }
         if (installed == 0) return failed("长按自由复制未挂载")
         Log.done("长按复制：已接管 $installed 处")
@@ -152,7 +149,7 @@ object CopyHook : BaseHook("CopyHook") {
     }
 
     private fun hookAlbumDetailsFragment(host: HostApi): Boolean {
-        val owner = ALBUM_DETAILS_FRAGMENT.loadHostClass(classLoader) ?: return false
+        val owner = hookInfo.hostClasses["albumDetailsFragment"]?.loadHostClass(classLoader) ?: return false
         val method = findMethodExactOrNull(
             owner, "createView", LayoutInflater::class.java, ViewGroup::class.java, Bundle::class.java,
         )?.takeIf { it.declaringClass == owner } ?: return false

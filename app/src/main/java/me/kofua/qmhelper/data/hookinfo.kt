@@ -151,6 +151,22 @@ class EKeyDecryptor : ClassInfo() {
     var decryptFile: Method = defMethod
 }
 
+/** Classes used by the download completion callback. Names are discovered from DexKit. */
+class DownloadHooks : ClassInfo() {
+    var task: Class = defClazz
+    var pathGetter: Method = defMethod
+    var listener: Class = defClazz
+    var listenerFinish: Method = defMethod
+    var manager: Class = defClazz
+    var managerHandle: Method = defMethod
+}
+
+/** The host table that keeps the eKey for downloaded files. */
+class EKeyTable : ClassInfo() {
+    var instance: Field = defField
+    var query: Method = defMethod
+}
+
 class BottomTipController(var updateBottomTips: Method = defMethod) : ClassInfo()
 
 class VideoViewDelegate(var onResult: Method = defMethod) : ClassInfo()
@@ -178,6 +194,12 @@ class AlbumTagViewHolder(var onHolderCreated: Method = defMethod) : ClassInfo()
 class SettingView : ClassInfo() {
     var setSetting: Method = defMethod
     var setLastClickTime: Method = defMethod
+}
+
+/** RecyclerView adapter used by the host's MoreFeaturesFragment settings list. */
+class MoreSettingsAdapter : ClassInfo() {
+    var list: Field = defField
+    var spacerHolder: Class = defClazz
 }
 
 class StorageUtils(var getVolumes: Method = defMethod) : ClassInfo()
@@ -257,6 +279,8 @@ enum class FeatureMethod {
 class LocatedHostMethod(val owner: String, val name: String, val parameters: List<String>) : Serializable
 
 class HookInfo : Serializable {
+    /** Host class names discovered by DexKit. Keys are semantic roles, values are runtime names. */
+    val hostClasses = HashMap<String, String>()
     val liteViews = HashMap<FeatureMethod, String>()
     val featureMethods = HashMap<FeatureMethod, LocatedHostMethod>()
     val settingsBadgeFields = HashMap<FeatureMethod, List<String>>()
@@ -288,6 +312,8 @@ class HookInfo : Serializable {
     var favoriteTopPromo: FavoriteTopPromo = FavoriteTopPromo()
     var eKeyManager: AudioStreamEKeyManager = AudioStreamEKeyManager()
     var eKeyDecryptor: EKeyDecryptor = EKeyDecryptor()
+    var eKeyTable: EKeyTable = EKeyTable()
+    var downloadHooks: DownloadHooks = DownloadHooks()
     var bottomTipController: BottomTipController = BottomTipController()
     var videoViewDelegate: VideoViewDelegate = VideoViewDelegate()
     var genreViewDelegate: GenreViewDelegate = GenreViewDelegate()
@@ -297,6 +323,7 @@ class HookInfo : Serializable {
     var albumIntroViewHolder: AlbumIntroViewHolder = AlbumIntroViewHolder()
     var albumTagViewHolder: AlbumTagViewHolder = AlbumTagViewHolder()
     var settingView: SettingView = SettingView()
+    var moreSettingsAdapter: MoreSettingsAdapter = MoreSettingsAdapter()
     var storageVolume: Class = defClazz
     var storageUtils: StorageUtils = StorageUtils()
     var vipAdBarData: Class = defClazz
