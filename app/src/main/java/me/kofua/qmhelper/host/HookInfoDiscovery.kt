@@ -148,6 +148,7 @@ internal class HookInfoDiscovery(
             !data.name.contains("$") && data.simpleName.contains("BgMainImageView", ignoreCase = true)
         }
         resolveDialogBuilder()
+        resolveWebPageClients()
     }
 
     /** Locate the host's QQMusicDialog builder by its public method contract. */
@@ -184,6 +185,38 @@ internal class HookInfoDiscovery(
             Log.w("DexKit QQ 音乐弹窗 Builder 有 ${candidates.size} 个候选，取 ${selected.name}")
         } else {
             Log.d("DexKit QQ 音乐弹窗 Builder -> ${selected.name}")
+        }
+    }
+
+    /** Locate host WebView callback implementations by callback method signatures. */
+    private fun HookInfo.resolveWebPageClients() {
+        val packages = listOf(
+            "com.tencent.qqmusic.fragment.webview.callbacks",
+            "com.tencent.qqmusic.fragment.webview.refactory",
+            "com.tme.rif.service.webbridge",
+            "com.tme.lib_webcontain_webview.engine.webview.core",
+        )
+        val candidates = packages.flatMap { packageName ->
+            dexHelper.classesInPackage(packageName)
+        }.filter { data ->
+            data.methods.any { method ->
+                !Modifier.isAbstract(method.modifiers) && (
+                    (method.name == "onPageStarted" && method.paramCount >= 2) ||
+                        (method.name == "shouldInterceptRequest" && method.paramCount >= 2)
+                    )
+            }
+        }.distinctBy { it.name }
+        webPageClients.clear()
+        webPageClients.addAll(candidates.map { it.name })
+        ModuleDiagnostics.event(
+            "dexkitDiscovery",
+            "role=webPageClients source=dexkit candidates=${candidates.size} " +
+                "selected=${candidates.joinToString { it.name }}",
+        )
+        if (candidates.isEmpty()) {
+            Log.w("DexKit 网页回调类未命中，将使用稳定回退列表")
+        } else {
+            Log.d("DexKit 网页回调类：${candidates.joinToString { it.name }}")
         }
     }
 

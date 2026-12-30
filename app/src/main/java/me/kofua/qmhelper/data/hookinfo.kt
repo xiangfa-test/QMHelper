@@ -297,6 +297,8 @@ class LocatedHostMethod(val owner: String, val name: String, val parameters: Lis
 class HookInfo : Serializable {
     /** Host class names discovered by DexKit. Keys are semantic roles, values are runtime names. */
     val hostClasses = HashMap<String, String>()
+    /** Host WebView callback implementations. Framework WebViewClient classes stay in QmLocators. */
+    val webPageClients = ArrayList<String>()
     val liteViews = HashMap<FeatureMethod, String>()
     val featureMethods = HashMap<FeatureMethod, LocatedHostMethod>()
     val settingsBadgeFields = HashMap<FeatureMethod, List<String>>()

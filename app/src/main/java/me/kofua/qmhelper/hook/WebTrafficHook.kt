@@ -3,6 +3,7 @@ package me.kofua.qmhelper.hook
 import android.webkit.WebResourceRequest
 import me.kofua.qmhelper.host.ClassLocator
 import me.kofua.qmhelper.host.HostApi
+import me.kofua.qmhelper.hookInfo
 import me.kofua.qmhelper.utils.Log
 import me.kofua.qmhelper.utils.WebTraffic
 import me.kofua.qmhelper.utils.sPrefs
@@ -40,7 +41,9 @@ object WebTrafficHook : BaseHook("WebTrafficHook") {
 
     private fun hookClients(host: HostApi): Int {
         var installed = 0
-        for (name in QmLocators.webPageClients) {
+        val callbackNames = hookInfo.webPageClients.takeIf { it.isNotEmpty() }
+            ?: QmLocators.webPageClients
+        for (name in callbackNames) {
             val clazz = host.clazz(ClassLocator(name, "H5 页面回调")) ?: continue
             for (method in clazz.declaredMethods) {
                 // 接口/抽象类上的声明没有方法体，挂上去会抛 Cannot hook abstract methods
