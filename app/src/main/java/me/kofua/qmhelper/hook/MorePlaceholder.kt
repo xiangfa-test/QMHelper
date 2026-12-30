@@ -12,7 +12,7 @@ import java.lang.reflect.Field
 /**
  * Keeps the host adapter's positions stable when a completely hidden settings group leaves
  * only its header/footer spacer rows. DexKit supplies the adapter, list and holder names. The
- * version table remains only as a migration fallback for an older locator cache.
+ * the current host version remains only as a fallback for an older locator cache.
  */
 internal object MorePlaceholder {
     private const val EMPTY = 0x514D48
@@ -32,7 +32,6 @@ internal object MorePlaceholder {
     }
 
     internal fun adapterName(version: Int): String? = when (version) {
-        7858 -> "com.tencent.qqmusic.fragment.morefeatures.n0"
         7903 -> "com.tencent.qqmusic.fragment.morefeatures.l0"
         else -> null
     }

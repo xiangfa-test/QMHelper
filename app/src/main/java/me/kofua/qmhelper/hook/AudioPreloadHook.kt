@@ -4,11 +4,9 @@ import me.kofua.qmhelper.QMPackage
 import me.kofua.qmhelper.data.FeatureMethod
 import me.kofua.qmhelper.data.LocatedHostMethod
 import me.kofua.qmhelper.host.HostApi
-import me.kofua.qmhelper.host.MethodLocator
 import java.lang.reflect.Method
 import me.kofua.qmhelper.utils.ModuleDiagnostics
 import me.kofua.qmhelper.utils.Log
-import me.kofua.qmhelper.utils.currentContext
 import me.kofua.qmhelper.utils.sPrefs
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -19,10 +17,7 @@ object AudioPreloadHook : BaseHook("AudioPreloadHook") {
     override fun install(host: HostApi) {
         if (!sPrefs.getBoolean(PREF_LIMIT_AUDIO_PRELOAD, false)) return ModuleDiagnostics.result("audioPreload", "DISABLED")
 
-        val context = currentContext
-        @Suppress("DEPRECATION")
-        val version = context.packageManager.getPackageInfo(context.packageName, 0).versionCode
-        val (maxCount, nextNext) = targets(host, version, QMPackage.readCachedFeatureMethods(), trace = true) ?: return
+        val (maxCount, nextNext) = targets(host, QMPackage.readCachedFeatureMethods(), trace = true) ?: return
         if (!valid(maxCount, nextNext)) {
             ModuleDiagnostics.result("audioPreload", "BAD_SIGNATURE", true)
             return failed("歌曲预取方法签名不匹配")
@@ -46,19 +41,15 @@ object AudioPreloadHook : BaseHook("AudioPreloadHook") {
     }
 
     // 设置页使用主进程已定位的方法，播放进程独立启动时只读缓存。
-    internal fun isSupported(host: HostApi, version: Int, located: Map<FeatureMethod, LocatedHostMethod>) =
-        targets(host, version, located)?.let { (count, next) -> valid(count, next) } == true
+    internal fun isSupported(host: HostApi, located: Map<FeatureMethod, LocatedHostMethod>) =
+        targets(host, located)?.let { (count, next) -> valid(count, next) } == true
 
     private fun valid(count: Method, next: Method) =
         count.returnType == Integer.TYPE && next.returnType == Void.TYPE
 
-    private fun targets(host: HostApi, version: Int, located: Map<FeatureMethod, LocatedHostMethod>, trace: Boolean = false): Pair<Method, Method>? {
-        val legacy = version == QmLocators.AUDIO_PRELOAD_HOST_VERSION
-        fun resolve(key: FeatureMethod, fallback: MethodLocator) =
-            if (legacy) HookReporter.probe { host.featureMethod(key, located) } ?: host.method(fallback)
-            else host.featureMethod(key, located)
-        val maxCount = resolve(FeatureMethod.AUDIO_MAX_PRELOAD, QmLocators.nextSongPreloadCount)
-        val nextNext = resolve(FeatureMethod.AUDIO_NEXT_NEXT, QmLocators.preloadNextNextSong)
+    private fun targets(host: HostApi, located: Map<FeatureMethod, LocatedHostMethod>, trace: Boolean = false): Pair<Method, Method>? {
+        val maxCount = host.featureMethod(FeatureMethod.AUDIO_MAX_PRELOAD, located)
+        val nextNext = host.featureMethod(FeatureMethod.AUDIO_NEXT_NEXT, located)
         if (trace) {
             ModuleDiagnostics.result("audioLimit", if (maxCount == null) "MISSING" else "FOUND", maxCount == null)
             ModuleDiagnostics.result("audioNext", if (nextNext == null) "MISSING" else "FOUND", nextNext == null)

@@ -74,7 +74,7 @@ internal object SettingCompatibility {
         WebViewPreloadHook.PREF_SKIP_WEBVIEW_PRELOAD ->
             WebViewPreloadHook.supported { has(WEBVIEW_POOL) }
         AudioPreloadHook.PREF_LIMIT_AUDIO_PRELOAD ->
-            AudioPreloadHook.isSupported(host, HostProfile.hostVersionCode, hookInfo.featureMethods)
+            AudioPreloadHook.isSupported(host, hookInfo.featureMethods)
         SplashHook.PREF_ENABLED -> SplashHook.supported { isSupported(host) }
         CommonAdsHook.PREF_BLOCK_COMMON_ADS -> cgi() || any(HOME_AD_LOADED, MINE_AD_INSERT, MINE_AD_BANNER, FREE_LISTEN_DIALOG,
             FREE_LISTEN_ROUTE, SERVER_POPUP_QUERY, SERVER_POPUP_SCHEDULED, SERVER_POPUP_KUIKLY, POPUP_REWARD_FETCH) || all(GREEN_TRIAL_DIALOG, GREEN_TRIAL_RESET) ||

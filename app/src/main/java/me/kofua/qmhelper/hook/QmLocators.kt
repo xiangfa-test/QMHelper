@@ -103,16 +103,6 @@ object QmLocators {
     )
     const val HOME_FEED_SEARCH_REFRESH_MESSAGE = 0x13029 // MSG_USER_DO_SEARCH
 
-    // 旧宿主播放器进程独立启动时的兼容入口。
-    const val AUDIO_PRELOAD_HOST_VERSION = 7758
-    val nextSongPreloadCount = MethodLocator(
-        "com.tencent.qqmusicplayerprocess.audio.playermanager.p2p.AudioStreamNewP2PPreloadManager",
-        "A", note = "后续歌曲预取数量上限",
-    )
-    val preloadNextNextSong = MethodLocator(
-        "com.tencent.qqmusicplayerprocess.audio.playlist.w", "Y6", note = "独立的下下首歌曲预取",
-    )
-
     // 广告页面与会员推广
     val rewardAdActivity = ClassLocator(
         "com.tencent.qqmusic.business.ad.reward.QQMusicRewardADActivity",

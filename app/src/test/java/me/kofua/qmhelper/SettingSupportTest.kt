@@ -27,11 +27,11 @@ class SettingSupportTest {
     @Test
     fun audioPreloadRequiresBothMatchingTargets() {
         val methods = mapOf(AUDIO_MAX_PRELOAD to method("count"), AUDIO_NEXT_NEXT to method("preload"))
-        assertTrue(AudioPreloadHook.isSupported(host, 7855, methods))
-        assertFalse(AudioPreloadHook.isSupported(host, 7855, methods - AUDIO_NEXT_NEXT))
-        assertFalse(AudioPreloadHook.isSupported(host, 7855, methods - AUDIO_MAX_PRELOAD))
+        assertTrue(AudioPreloadHook.isSupported(host, methods))
+        assertFalse(AudioPreloadHook.isSupported(host, methods - AUDIO_NEXT_NEXT))
+        assertFalse(AudioPreloadHook.isSupported(host, methods - AUDIO_MAX_PRELOAD))
         for (key in methods.keys) {
-            assertFalse(AudioPreloadHook.isSupported(host, 7855, methods + (key to method("invalid"))))
+            assertFalse(AudioPreloadHook.isSupported(host, methods + (key to method("invalid"))))
         }
     }
 

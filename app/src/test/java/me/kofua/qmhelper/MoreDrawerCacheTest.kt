@@ -22,11 +22,10 @@ class MoreDrawerCacheTest {
     }
 
     @Test fun onlyKnownSpacerTypesSkipTextDecoration() {
-        for (type in listOf(null, 0, 1, 2, 3, 4, 5, 7, 10)) {
-            assertFalse(me.kofua.qmhelper.hook.isSettingSpacer(type, 7858))
+        for (type in listOf(null, 0, 1, 2, 3, 4, 5, 7, 8, 9, 10)) {
+            assertFalse(me.kofua.qmhelper.hook.isSettingSpacer(type))
         }
-        for (type in listOf(6, 8, 9)) assertTrue(me.kofua.qmhelper.hook.isSettingSpacer(type, 7858))
-        assertFalse(me.kofua.qmhelper.hook.isSettingSpacer(8, 7859))
+        assertTrue(me.kofua.qmhelper.hook.isSettingSpacer(6))
     }
 
     private class Row(var title: String)

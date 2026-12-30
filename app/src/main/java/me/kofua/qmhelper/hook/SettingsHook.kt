@@ -296,7 +296,7 @@ object SettingsHook : BaseHook("SettingsHook") {
     private fun decorateSettingRow(viewGroup: ViewGroup, model: Any?) {
         // type belongs to Setting, not the recycled SettingView. Never probe the view for it.
         val type = model?.let { runCatchingOrNull { settingType?.getInt(it) } }
-        if (isSettingSpacer(type, HostProfile.hostVersionCode)) {
+        if (isSettingSpacer(type)) {
             if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.result("settingStyle", "SPACER")
             return
         }
@@ -592,9 +592,8 @@ internal fun windowCallback(owner: Class<*>, name: String, types: Array<Class<*>
         }
     }
 
-// 消息信封是独立入口，不能替代设置行和旧版红点回退。
-internal fun isSettingSpacer(type: Int?, version: Int) =
-    type == Setting.Type.DIVIDER.key || (version == 7858 && (type == 8 || type == 9))
+// 消息信封是独立入口，不能替代设置行。
+internal fun isSettingSpacer(type: Int?) = type == Setting.Type.DIVIDER.key
 
 internal fun reportSettingsBadgeCoverage(installed: Int) {
     if (installed == 0) {
