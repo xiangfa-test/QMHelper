@@ -175,7 +175,7 @@ class XposedInit : XposedModule() {
             }
 
             val hookStart = SystemClock.elapsedRealtime()
-            StartupDiagnostics.measure("初始化", "定位和安装 Hook", logcat = true) { startHook(allHooks()) }
+            StartupDiagnostics.measure("初始化", "定位和安装 Hook", logcat = true) { installHooks() }
             val hookTime = SystemClock.elapsedRealtime() - hookStart
             Log.i("模块启动：准备 ${hookStart - moduleStart} ms，定位和安装 Hook $hookTime ms")
             DailySignIn.schedule()
@@ -233,68 +233,8 @@ class XposedInit : XposedModule() {
         Log.step("已挂 Activity#onResume（用于定位模块设置面板的宿主窗口）")
     }.onFailure { Log.w("挂 Activity#onResume 失败：${it.message}") }
 
-    private fun allHooks(): List<BaseHook> {
-        val debugHooks = buildVariantHooks()
-        val normalHooks = listOf(
-            SettingsHook,
-            SplashHook,
-            VideoPreloadHook,
-            WebViewPreloadHook,
-            LockScreenHook,
-            EKeyHook,
-            HomeTopTabHook,
-            HomePageHook,
-            LiquidGlassHook,
-            HomeFeedRefreshHook,
-            MusicPetHook,
-            PlayerTopEntrancesHook,
-            AdPageHook,
-            VipPromoHook,
-            CoinSignInPopupHook,
-            CgiHook,
-            SearchPageHook,
-            CopyHook,
-            NetworkReminderHook,
-            MiscHook,
-            SingerPromotionHook,
-            CommonAdsHook,
-            PushNotificationHook,
-            WebViewHook,
-            WebTrafficHook,
-            JceHook,
-        )
-        return buildList {
-            addAll(debugHooks)
-            addAll(normalHooks)
-        }
-    }
-
-    /** 逐个安装 Hook 并汇总报告；单个功能失败不影响其它功能。 */
-    private fun startHook(hooks: List<BaseHook>) {
-        val results = hooks.map { hook ->
-            StartupDiagnostics.measure("安装功能", hook.feature) { hook.hook() }
-        }
-        HookReporter.remember(results)
-
-        val failed = results.firstOrNull { !it.ok }
-        Log.done(
-            "钩子汇总：${HookReporter.counts(results)}" +
-                "（host=${HostProfile.describe()}，历史验证=${HostProfile.verifiedVersionCodes.joinToString("/")}）"
-        )
-        for (r in results) {
-            fun line() = r.toLogLine(HostProfile.hostVersionCode, HostProfile.targetVersionCode)
-            if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.event(
-                "hookPlan", "feature=${r.feature} status=${r.status} installed=${r.installed} host=${HostProfile.hostVersionCode} locator=${r.locator}",
-            )
-            when {
-                r.status == HookStatus.SUCCESS || r.status == HookStatus.SKIPPED -> Log.stepWhenEnabled { line() }
-                else -> Log.w(line())
-            }
-        }
-        if (failed != null) {
-            BannerTips.error(string(R.string.hook_error, failed.toLogLine(HostProfile.hostVersionCode, HostProfile.targetVersionCode)))
-        }
-    }
+    /** Installs the ordered Hook plan and reports every feature. */
+    private fun installHooks() = HookInstallCoordinator().installAll()
 
     /** 在创建 Application 前禁用 Tinker 补丁 Dex，确保定位使用宿主 APK 的代码。 */
     private fun disableTinker(loader: ClassLoader) {
