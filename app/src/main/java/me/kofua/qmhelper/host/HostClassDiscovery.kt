@@ -121,6 +121,15 @@ internal class HostClassDiscovery(
         find("com.tencent.qqmusic.ui.commercial", "identityTextView") { data ->
             !data.name.contains("$") && data.simpleName.contains("LightText", ignoreCase = true)
         }
+        // 7903 moved the home earning icon from the old ViewStub into a controller
+        // that creates HomeEarningView directly. Keep the semantic classes in the
+        // DexKit role table for the feature hook to consume.
+        find("com.tencent.qqmusic.ui.desktopheader", "homeEarningView") { data ->
+            !data.name.contains("$") && data.simpleName.contains("HomeEarningView", ignoreCase = true)
+        }
+        find("com.tencent.qqmusic.ui.desktopheader", "homeEarningController") { data ->
+            !data.name.contains("$") && data.simpleName.contains("HomeEarningController", ignoreCase = true)
+        }
         find("com.tencent.qqmusic.modular.module.musichall.views.widget", "cornerArtView") { data ->
             !data.name.contains("$") && data.simpleName.contains("BgCornerImageView", ignoreCase = true)
         }

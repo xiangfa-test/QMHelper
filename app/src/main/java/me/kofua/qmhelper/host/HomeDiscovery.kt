@@ -6,10 +6,9 @@ import me.kofua.qmhelper.data.clazz
 import me.kofua.qmhelper.data.method
 import org.luckypray.dexkit.result.FieldUsingType
 import org.luckypray.dexkit.result.MethodData
+import me.kofua.qmhelper.utils.ModuleDiagnostics
 
 private const val DESKTOP_HEADER = QQ + "ui.desktopheader.BaseDesktopHeaderNew"
-private const val EARNING_VIEW = QQ + "business.ad.vipearningmode.VipEarningModeEntranceView"
-private const val EARNING_PAG_VIEW = QQ + "business.ad.vipearningmode.VipEarningModeEntrancePagView"
 private const val FREE_MODE_HEADER = "[showFreeModeView] from="
 private const val FREE_MODE_VIEW = QQ + "business.ad.freemode.view.FreeModeTimeView"
 private const val HOME_REFRESH_AD = "triggerFakeRefreshForBgAd"
@@ -56,18 +55,60 @@ internal fun FeatureHookDiscovery.resolveMineBadges(info: HookInfo) {
 
 internal fun FeatureHookDiscovery.resolveHomeEarning(info: HookInfo) {
     val header = dex.classData(DESKTOP_HEADER) ?: return
+    val legacyEarningNames = dex.classesInPackage(QQ + "business.ad.vipearningmode")
+        .filter { data ->
+            !data.name.contains("$") && data.simpleName.contains("VipEarningModeEntrance", ignoreCase = true)
+        }
+        .map { it.name }
+        .toSet()
     val init = header.methods.unique {
         if (!signature("void", "int", "boolean")) return@unique false
         val calls = invokes
         calls.any {
             it.declaredClassName == "android.view.ViewStub" && it.name == "inflate" && it.signature(VIEW)
-        } && calls.any {
-            it.declaredClassName == EARNING_VIEW && it.name == "setFakeView" && it.signature("void", "boolean")
-        } && calls.any {
-            it.declaredClassName == EARNING_PAG_VIEW && it.name == "setFakeView" && it.signature("void", "boolean")
-        }
+        } && calls.count {
+            it.declaredClassName in legacyEarningNames &&
+                it.name == "setFakeView" && it.signature("void", "boolean")
+        } >= 1
     }
     info.record(HOME_EARNING_INIT, init)
+
+    // 7903 added a second path. HomeEarningController creates a HomeEarningView
+    // directly and adds it to the header slot after the legacy ViewStub path.
+    // Locate both classes through their host package and call relationship so
+    // the hook does not depend on their obfuscated runtime names.
+    val desktopClasses = dex.classesInPackage(QQ + "ui.desktopheader")
+    val earningView = desktopClasses.firstOrNull { data ->
+        !data.name.contains("$") && data.simpleName.contains("HomeEarningView", ignoreCase = true)
+    }
+    earningView?.let { info.hostClasses["homeEarningView"] = it.name }
+    val controller = desktopClasses.firstOrNull { data ->
+        !data.name.contains("$") && data.methods.any { method ->
+            method.signature("boolean", "boolean") && method.invokes.any { call ->
+                earningView != null && call.declaredClassName == earningView.name
+            }
+        }
+    } ?: desktopClasses.firstOrNull { data ->
+        !data.name.contains("$") && data.simpleName.contains("HomeEarningController", ignoreCase = true)
+    }
+    val update = controller?.methods?.unique {
+        signature("boolean", "boolean") &&
+            (earningView == null || invokes.any { it.declaredClassName == earningView.name })
+    }
+    info.record(HOME_EARNING_UPDATE, update)
+    controller?.let { info.hostClasses["homeEarningController"] = it.name }
+    if (earningView != null || controller != null) {
+        ModuleDiagnostics.event(
+            "dexkitDiscovery",
+            "role=homeEarningModern source=dexkit view=${earningView?.name.orEmpty()} " +
+                "controller=${controller?.name.orEmpty()} update=${update?.descriptor.orEmpty()}",
+        )
+    }
+
+    legacyEarningNames.firstOrNull { it.endsWith("VipEarningModeEntranceView") }
+        ?.let { info.hostClasses["homeEarningLegacyView"] = it }
+    legacyEarningNames.firstOrNull { it.endsWith("VipEarningModeEntrancePagView") }
+        ?.let { info.hostClasses["homeEarningLegacyPagView"] = it }
 }
 
 internal fun FeatureHookDiscovery.resolveDesktopFreeEntry(info: HookInfo) {

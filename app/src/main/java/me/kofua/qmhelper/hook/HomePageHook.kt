@@ -60,7 +60,44 @@ object HomePageHook : BaseHook("HomePageHook") {
     private fun homeEarningMethod(host: HostApi) = host.featureMethod(FeatureMethod.HOME_EARNING_INIT)
         ?.takeIf { it.returnType == Void.TYPE }
 
-    internal fun supportsHomeEarning(host: HostApi) = homeEarningInstalled ?: (homeEarningMethod(host) != null)
+    private fun hookEarningViewConstructors(host: HostApi): Int {
+        var count = 0
+        listOf(
+            hookInfo.hostClasses["homeEarningLegacyView"],
+            hookInfo.hostClasses["homeEarningLegacyPagView"],
+            hookInfo.hostClasses["homeEarningView"],
+        ).forEach { name ->
+            if (name.isNullOrEmpty()) return@forEach
+            val owner = name.findHostClass(classLoader) ?: return@forEach
+            owner.declaredConstructors.forEach { constructor ->
+                if (host.hookAfterConstructor(owner, constructor.parameterTypes) { call ->
+                        if (!prefs.getBoolean(PREF_HOME_EARNING, false)) return@hookAfterConstructor
+                        (call.thisObject as? View)?.let { view ->
+                            view.visibility = View.GONE
+                            ModuleDiagnostics.changed("homeEarning", "已隐藏赚钱入口视图 ${owner.name}")
+                        }
+                    }) count++
+            }
+            owner.declaredMethods.filter {
+                it.name == "setFakeView" && it.parameterTypes.size == 1 &&
+                    it.parameterTypes[0] == Boolean::class.javaPrimitiveType
+            }.forEach { method ->
+                if (host.hookAfter(method) { call ->
+                        if (!prefs.getBoolean(PREF_HOME_EARNING, false)) return@hookAfter
+                        (call.thisObject as? View)?.let { view ->
+                            view.visibility = View.GONE
+                            ModuleDiagnostics.changed("homeEarning", "已隐藏赚钱入口视图 ${owner.name} 更新")
+                        }
+                    }) count++
+            }
+        }
+        if (count > 0) Log.done("首页赚钱入口：已接管视图创建与更新 $count 处")
+        return count
+    }
+
+    internal fun supportsHomeEarning(host: HostApi) = homeEarningInstalled ?: (
+        homeEarningMethod(host) != null || host.featureMethod(FeatureMethod.HOME_EARNING_UPDATE) != null
+    )
 
     internal fun supportsMineCalendar() = mineHeaderInstalled != false && calendarFields.isNotEmpty()
 
@@ -129,6 +166,21 @@ object HomePageHook : BaseHook("HomePageHook") {
 
     private fun hookSearchBarEntrances(host: HostApi): Int {
         var count = 0
+        count += hookEarningViewConstructors(host)
+        var modernInstalled = false
+        host.featureMethod(FeatureMethod.HOME_EARNING_UPDATE)?.let { method ->
+            val installed = host.hookBefore(method) {
+                if (!prefs.getBoolean(PREF_HOME_EARNING, false)) return@hookBefore
+                it.result = false
+                ModuleDiagnostics.changed("homeEarning", "已阻止新版赚钱入口控制器创建")
+            }
+            modernInstalled = installed
+            if (installed) {
+                Log.done("首页：已接管新版赚钱入口控制器")
+                count++
+            }
+        }
+        var legacyInstalled = false
         homeEarningMethod(host)?.let { method ->
             // 普通图标和 PAG 变体使用同一个 ViewStub。
             val installed = host.hookBefore(method) {
@@ -136,12 +188,13 @@ object HomePageHook : BaseHook("HomePageHook") {
                 it.result = null
                 ModuleDiagnostics.changed("homeEarning", "已阻止首页赚钱入口创建")
             }
-            homeEarningInstalled = installed
+            legacyInstalled = installed
             if (installed) {
                 Log.done("首页：已接管赚钱入口")
                 count++
             }
         }
+        homeEarningInstalled = legacyInstalled || modernInstalled
 
         if (calendarFields.isEmpty() && skinFields.isEmpty()) return count
         val constructor = mineHeaderConstructor ?: return count
