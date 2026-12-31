@@ -179,6 +179,10 @@ internal class SettingsRowsHook(
 
     private fun decorateSettingRow(viewGroup: ViewGroup, model: Any?) {
         // type belongs to Setting, not the recycled SettingView. Never probe the view for it.
+        // The same SettingView is also used by QQ Music's own settings page. Restrict
+        // layout changes to objects created by NativeSettingsPage so host rows retain
+        // their original section spacing and card geometry.
+        if (!NativeSettingsPage.isManagedSetting(model)) return
         val type = model?.let { runCatchingOrNull { settingType?.getInt(it) } }
         if (isSettingSpacer(type)) {
             if (ModuleDiagnostics.isRecording()) ModuleDiagnostics.result("settingStyle", "SPACER")

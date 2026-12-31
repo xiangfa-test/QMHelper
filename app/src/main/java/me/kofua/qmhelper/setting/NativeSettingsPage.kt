@@ -64,6 +64,8 @@ object NativeSettingsPage {
     }
 
     private val disabledSettings = WeakHashMap<Any, Unit>()
+    /** Host Setting objects created by the module's native pages. */
+    private val managedSettings = WeakHashMap<Any, Unit>()
     private val originalOpacity = WeakHashMap<ViewGroup, Float>()
     private val originalIconFilters = WeakHashMap<ImageView, ColorFilter?>()
     private val grayscale by lazy { ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) }) }
@@ -87,6 +89,9 @@ object NativeSettingsPage {
         }
         if (disabledSettings.containsKey(setting)) dimRow(row)
     }
+
+    internal fun isManagedSetting(setting: Any?): Boolean =
+        setting != null && managedSettings.containsKey(setting)
 
     private fun bindDependent(row: ViewGroup, spec: Setting) {
         boundRows[row] = WeakReference(spec)
@@ -306,6 +311,7 @@ object NativeSettingsPage {
         val list = CopyOnWriteArrayList<Any>()
         for (spec in settings) {
             val hostSetting = checkNotNull(spec.toHostSetting(activity)) { "无法构建设置项：${spec.title}" }
+            managedSettings[hostSetting] = Unit
             if (spec.confirmEnable != null || spec.disabledBy?.confirmEnable != null) {
                 val target = WeakReference(hostSetting)
                 spec.refreshSwitch = {
