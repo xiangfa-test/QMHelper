@@ -73,7 +73,7 @@ jobs:
             package="$package.preview"
           fi
           "$sdk_tools/apksigner" verify --print-certs "$apk"
-          actual_package=$("$sdk_tools/aapt2" dump packagename "$apk")
+          actual_package="$("$sdk_tools/aapt2" dump packagename "$apk")"
           if [[ "$actual_package" != "$package" ]]; then
             echo "::error::Unexpected APK package: $actual_package"
             exit 1
@@ -83,7 +83,9 @@ jobs:
           grep -Fxq 'targetApiVersion=102' <<< "$module_properties"
           grep -Fxq 'staticScope=true' <<< "$module_properties"
           test "$(unzip -p "$apk" META-INF/xposed/java_init.list | tr -d '\r')" = "me.kofua.qmhelper.XposedInit"
-          test "$(unzip -p "$apk" META-INF/xposed/scope.list | tr -d '\r')" = "com.tencent.qqmusic"
+          scope_list="$(unzip -p "$apk" META-INF/xposed/scope.list | tr -d '\r')"
+          grep -Fxq 'com.tencent.qqmusic' <<< "$scope_list"
+          grep -Fxq 'com.miui.player' <<< "$scope_list"
           if unzip -Z1 "$apk" assets/xposed_init > /dev/null 2>&1; then
             echo "::error::Legacy Xposed entry found in APK"
             exit 1
@@ -140,3 +142,4 @@ jobs:
           curl --fail --silent --show-error --output /dev/null \
             --form-string "chat_id=$CHANNEL_ID" --form "document=@ci-output/$APK_NAME.apk" \
             "https://api.telegram.org/bot${BOT_TOKEN}/sendDocument"
+
