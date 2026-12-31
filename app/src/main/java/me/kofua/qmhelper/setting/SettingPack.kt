@@ -1,7 +1,6 @@
 package me.kofua.qmhelper.setting
 
 import android.app.Activity
-import android.os.SystemClock
 import me.kofua.qmhelper.ui.MusicDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -42,8 +41,7 @@ class SettingPack private constructor(host: Activity) {
     private val diagnostics = SettingsDiagnostics { activity }
     private val fileActions = SettingsFileActions({ activity }, ::restartApplication)
     private val optionDialogs = SettingsOptionDialogs { activity }
-    private var clickCounter = 0
-    private val hiddenEggClickCounter = HiddenEggClickCounter()
+    private val easterEggCounter = EasterEggCounter()
 
     companion object {
         // Host callbacks and both settings UIs must share the pending actions of this window.
@@ -461,9 +459,23 @@ class SettingPack private constructor(host: Activity) {
             }
         })
         if (sPrefs.getString(unlockKey, null) == egg.unlockToken) {
+            if (BuildConfig.DEBUG) {
+                add(Setting.button(
+                    R.string.prefs_reset_easter_egg_counter_title,
+                    summary = R.string.prefs_debug_only,
+                    arrow = false,
+                ) {
+                    easterEggCounter.reset()
+                    BannerTips.success(R.string.prefs_easter_egg_counter_reset)
+                })
+            }
             add(Setting.button(egg.menuTitle) {
                 playEasterEgg(egg)
-                if (hiddenEggClickCounter.click(SystemClock.uptimeMillis())) showHiddenEggDialog()
+            }.apply {
+                longClickListener = android.view.View.OnLongClickListener {
+                    showHiddenEggDialog()
+                    true
+                }
             })
             add(pageEntry(R.string.prefs_egg_history) {
                 MusicEasterEgg.history.map { item ->
@@ -505,12 +517,11 @@ class SettingPack private constructor(host: Activity) {
 
     private fun onVersionClicked() {
         if (sPrefs.getBoolean("hidden", false)) return
-        if (++clickCounter == 7) {
-            clickCounter = 0
+        if (easterEggCounter.click()) {
             sPrefs.edit { putBoolean("hidden", true) }
             BannerTips.success(R.string.hidden_enabled)
-        } else if (clickCounter >= 4) {
-            BannerTips.success(string(R.string.hidden_remain_click_count, 7 - clickCounter))
+        } else easterEggCounter.remaining()?.let {
+            BannerTips.success(string(R.string.hidden_remain_click_count, it))
         }
     }
 

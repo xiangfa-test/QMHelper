@@ -1,6 +1,6 @@
 package me.kofua.qmhelper
 
-import me.kofua.qmhelper.setting.HiddenEggClickCounter
+import me.kofua.qmhelper.setting.EasterEggCounter
 import me.kofua.qmhelper.setting.HiddenEasterEgg
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -9,20 +9,20 @@ import org.junit.Test
 import java.util.Base64
 
 class HiddenEasterEggTest {
-    @Test fun sixClicksWithinWindowTriggerAndReset() {
-        val counter = HiddenEggClickCounter()
-        for (index in 0 until 5) assertFalse(counter.click(index * 800L))
-        assertTrue(counter.click(4000L))
-        for (index in 1..5) assertFalse(counter.click(4000L + index * 800L))
-        assertTrue(counter.click(8800L))
+    @Test fun sevenVersionClicksTriggerAndReset() {
+        val counter = EasterEggCounter()
+        repeat(6) { assertFalse(counter.click()) }
+        assertTrue(counter.click())
+        repeat(6) { assertFalse(counter.click()) }
+        assertTrue(counter.click())
     }
 
-    @Test fun gapOver800MillisecondsStartsANewSequence() {
-        val counter = HiddenEggClickCounter()
-        repeat(5) { index -> assertFalse(counter.click(index * 800L)) }
-        assertFalse(counter.click(4801L))
-        repeat(4) { index -> assertFalse(counter.click(5601L + index * 800L)) }
-        assertTrue(counter.click(8801L))
+    @Test fun debugResetStartsANewVersionClickSequence() {
+        val counter = EasterEggCounter()
+        repeat(6) { assertFalse(counter.click()) }
+        counter.reset()
+        repeat(6) { assertFalse(counter.click()) }
+        assertTrue(counter.click())
     }
 
     @Test fun encodedMessageDecodesWithUtf8() {

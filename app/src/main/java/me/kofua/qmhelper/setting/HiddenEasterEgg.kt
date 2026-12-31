@@ -2,28 +2,28 @@ package me.kofua.qmhelper.setting
 
 import android.util.Base64
 
-/** Counts consecutive taps without retaining any View or Activity reference. */
-internal class HiddenEggClickCounter(
-    private val threshold: Int = 6,
-    private val timeoutMs: Long = 800L,
+/** Counts the version-row taps used to unlock hidden settings. */
+internal class EasterEggCounter(
+    private val threshold: Int = 7,
 ) {
     private var count = 0
-    private var lastClickAt = Long.MIN_VALUE
 
     init {
         require(threshold > 0)
-        require(timeoutMs >= 0)
     }
 
-    fun click(nowMs: Long): Boolean {
-        if (lastClickAt != Long.MIN_VALUE && nowMs - lastClickAt > timeoutMs) count = 0
+    fun click(): Boolean {
         count++
-        lastClickAt = nowMs
         if (count < threshold) return false
-        count = 0
-        lastClickAt = Long.MIN_VALUE
+        reset()
         return true
     }
+
+    fun reset() {
+        count = 0
+    }
+
+    fun remaining(): Int? = (threshold - count).takeIf { count >= threshold - 3 && it > 0 }
 }
 
 internal object HiddenEasterEgg {
