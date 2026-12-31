@@ -184,12 +184,27 @@ object NativeSettingsPage {
     }
 
     /** 开关回调代理（SettingView$d 接口）：读/写配置。 */
-    fun switchListenerProxy(isSwitchOn: () -> Boolean, onChange: (Boolean) -> Unit): Any? {
-        val viewD = qmPackage.switchListenerClass ?: return null
+    fun switchListenerProxy(
+        builder: Any? = null,
+        isSwitchOn: () -> Boolean,
+        onChange: (Boolean) -> Unit,
+    ): Any? {
+        // Prefer the parameter type declared by this host Builder. 7903 moved the
+        // listener out of Setting's nested classes, so the cached discovery role
+        // can be empty even though Builder.switcher is still usable.
+        val viewD = builder?.let { target ->
+            generateSequence(target.javaClass) { it.superclass }
+                .flatMap { it.declaredMethods.asSequence() }
+                .firstOrNull { it.name == "switcher" && it.parameterCount == 1 }
+                ?.parameterTypes?.firstOrNull()
+        } ?: qmPackage.switchListenerClass ?: return null
+        if (!viewD.isInterface) return null
         return Proxy.newProxyInstance(classLoader, arrayOf(viewD)) { _, method, args ->
-            when (method.name) {
-                hookInfo.setting.switchListener.isSwitchOn.name -> isSwitchOn()
-                hookInfo.setting.switchListener.onSwitchStatusChange.name -> {
+            when {
+                method.name == hookInfo.setting.switchListener.isSwitchOn.name ||
+                    method.name == "isSwitchOn" -> isSwitchOn()
+                method.name == hookInfo.setting.switchListener.onSwitchStatusChange.name ||
+                    method.name == "onSwitchStatusChange" -> {
                     onChange(args?.getOrNull(0) as? Boolean ?: false)
                     null
                 }

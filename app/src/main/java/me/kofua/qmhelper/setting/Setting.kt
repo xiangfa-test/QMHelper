@@ -190,14 +190,22 @@ class Setting {
     }
 
     /** 显式传入 context，避免原生设置项依赖全局上下文。 */
-    fun toHostSetting(context: android.content.Context): Any? = runCatchingOrNull {
+    fun toHostSetting(context: android.content.Context): Any? = try {
         val settingClass = qmPackage.settingClass ?: return null
         val builder = settingClass
             .callStaticMethodOrNull(hookInfo.setting.with, context) ?: return null
         val hostType = hostTypeValue(settingClass, type.key) ?: return null
         builder.callMethod("type", hostType)
         builder.callMethod("title", title ?: "")
-        if (!enabled && disabledBy == null) builder.callMethod("setEnable", false)
+        // 旧版 Setting.Builder 暴露 setEnable，新版有的宿主移除了这个方法。
+        // 禁用状态仍由 SettingsRowsHook 在绑定原生行时渲染，因此这里不能让可选
+        // 的 Builder 方法缺失导致整页构建失败并回退到模块 Dialog。
+        if (!enabled && disabledBy == null) {
+            val disabled = builder.callMethodOrNull("setEnable", false)
+            if (disabled == null && ModuleDiagnostics.isRecording()) {
+                ModuleDiagnostics.event("settingBuilder", "setEnable unavailable: ${title.orEmpty()}")
+            }
+        }
         summary?.takeIf { it.isNotBlank() }?.let {
             builder.callMethodOrNull("bottomTitle", it)
         }
@@ -208,6 +216,7 @@ class Setting {
             val changed = onSwitchChanged
             if (on != null && changed != null) {
                 NativeSettingsPage.switchListenerProxy(
+                    builder,
                     { runCatching { on() }.getOrDefault(false) },
                     { changeSwitch(it) }
                 )?.let { listener ->
@@ -222,5 +231,10 @@ class Setting {
             builder.callMethod("longClick", View.OnLongClickListener { enabled && listener.onLongClick(it) })
         }
         builder.callMethod("build")
+    } catch (t: Throwable) {
+        ModuleDiagnostics.event("settingBuilder", "failed=${title.orEmpty()} ${t.javaClass.simpleName}: ${t.message.orEmpty()}")
+        Log.e("设置项构建失败：${title.orEmpty()}")
+        Log.e(t)
+        null
     }
 }
